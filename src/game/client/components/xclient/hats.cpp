@@ -200,7 +200,7 @@ void CXcHats::RenderOnTee(vec2 Pos, float TeeSize, bool LookingLeft, float Tilt,
 	// the hat turns around the tee center with the tilt, like it sits on the head
 	Center = Rotate(Center, Pos, Tilt);
 	// pushed down = a little squashed, pulled up = stretched
-	const float Squash = std::clamp(1.0f - Spring / SPRING_MAX * 0.15f, 0.85f, 1.15f);
+	const float Squash = std::clamp(1.0f - Spring / HAT_MOTION.m_MaxOffset * 0.15f, 0.85f, 1.15f);
 	const float Rotation = (Flip ? -1.0f : 1.0f) * g_Config.m_XcHatRotation * pi / 180.0f + Tilt;
 	m_Images.RenderQuad(Center, vec2(Size.x * (2.0f - Squash), Size.y * Squash), Rotation, Alpha * g_Config.m_XcHatAlpha / 100.0f, Flip);
 }
