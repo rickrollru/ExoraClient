@@ -122,6 +122,9 @@ class Handler(BaseHTTPRequestHandler):
 			with lock:
 				out = {}
 				for addr, players in presence.items():
+					# Only publish server-name keys, never legacy IP addresses.
+					if not re.fullmatch(r"ff[0-9a-f]{24}", addr):
+						continue
 					names = [p[1] for p in players.values() if now - p[3] < PRESENCE_TTL]
 					if names:
 						out[addr] = names[:64]
