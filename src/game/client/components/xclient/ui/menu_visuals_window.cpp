@@ -24,15 +24,6 @@
 
 using namespace XcUi;
 
-namespace
-{
-	float EaseOut(float x)
-	{
-		x = std::clamp(x, 0.0f, 1.0f);
-		return 1.0f - std::pow(1.0f - x, 3.0f);
-	}
-}
-
 void CXcMenu::RenderVisualsWindow(float Dt) { RenderPanelWindow(Dt, false); }
 void CXcMenu::RenderSettingsWindow(float Dt) { RenderPanelWindow(Dt, true); }
 
@@ -54,29 +45,18 @@ ImVec2 CXcMenu::PreparePanelWindow(float Dt, ImVec2 Display, float W, float H)
 	{
 		m_aVisWinPos[0] = m_aVisWinTarget[0];
 		m_aVisWinPos[1] = m_aVisWinTarget[1];
-		m_aVisWinVel[0] = m_aVisWinVel[1] = 0.0f;
 	}
-	const float Stiff = AnimationSpeed() > 0.0f ? 260.0f : 0.0f;
-	for(int a = 0; a < 2; a++)
+	// Follow the drag target with the same response at every render rate.
+	const float Speed = AnimationSpeed();
+	const float Follow = Speed > 0.0f ? -std::expm1(-32.0f * Dt) : 1.0f;
+	for(int a = 0; a < 2; ++a)
 	{
-		if(Stiff <= 0.0f)
-		{
-			m_aVisWinPos[a] = m_aVisWinTarget[a];
-			continue;
-		}
-		const float Damp = 2.0f * std::sqrt(Stiff) * 0.85f;
-		const int Steps = std::max(1, (int)std::ceil(Dt / 0.008f));
-		for(int s = 0; s < Steps; s++)
-		{
-			const float h = Dt / Steps;
-			m_aVisWinVel[a] += ((m_aVisWinTarget[a] - m_aVisWinPos[a]) * Stiff - m_aVisWinVel[a] * Damp) * h;
-			m_aVisWinPos[a] += m_aVisWinVel[a] * h;
-		}
+		const float Distance = m_aVisWinTarget[a] - m_aVisWinPos[a];
+		m_aVisWinPos[a] += std::abs(Distance) < 0.01f ? Distance : Distance * Follow;
 	}
-	// opens: fades in, rises a little
-	m_VisWinOpen = std::min(m_VisWinOpen + Dt / 0.4f, 1.0f);
-	const float Open = EaseOut(m_VisWinOpen);
-	const ImVec2 Min(m_aVisWinPos[0], m_aVisWinPos[1] + (1.0f - Open) * S(14.0f));
+	m_VisWinOpen = Speed > 0.0f ? std::min(m_VisWinOpen + Dt * Speed / 0.2f, 1.0f) : 1.0f;
+	const float Open = SmoothStep01(m_VisWinOpen);
+	const ImVec2 Min(m_aVisWinPos[0], m_aVisWinPos[1] + (1.0f - Open) * S(22.0f));
 
 	ImGui::GetStyle().Alpha *= Open;
 	ImGui::SetNextWindowPos(Min);
@@ -107,7 +87,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	const float Reveal = SmoothStep01(m_RailProgress);
 	const float LabelAlpha = SmoothStep01((Reveal - 0.42f) / 0.52f);
 	const float FullRail = std::clamp(W * 0.21f, S(178.0f), S(224.0f));
-	const float RailW = std::round(S(60.0f) + (FullRail - S(60.0f)) * Reveal);
+	const float RailW = S(60.0f) + (FullRail - S(60.0f)) * Reveal;
 	const float TopH = S(52.0f);
 	const ImVec2 Min = PreparePanelWindow(Dt, Display, W, H);
 	const ImVec2 Max(Min.x + W, Min.y + H);
@@ -185,7 +165,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	}
 
 	const float BottomY = Max.y - S(26.0f);
-	const float Stack = 1.0f - SmoothStep01((RailW - S(80.0f)) / S(80.0f));
+	const float Stack = 1.0f - SmoothStep01((Reveal - 0.22f) / 0.60f);
 	const float FooterW = std::max(S(40.0f), (RailW - S(26.0f)) * 0.5f);
 	const float FooterX = Min.x + S(10.0f);
 	const float SwitchY = BottomY - S(34.0f) * Stack;
@@ -238,19 +218,23 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	ImGui::PopStyleVar();
 	ImDrawList *pNav = ImGui::GetWindowDrawList();
 	const float RowH = S(33.0f);
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, S(2.0f)));
+	// ImGui rounds the cursor after each item. Accumulate fractional group offsets only once.
+	const float Gap = S(2.0f);
+	float NavY = ImGui::GetCursorScreenPos().y;
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, Gap));
 	const auto Group = [&](const char *pTitle, std::initializer_list<int> Items) {
-		const float Y = ImGui::GetCursorScreenPos().y;
+		const float Y = NavY;
 		const float HeadingH = S(16.0f) + S(12.0f) * Reveal;
 		if(LabelAlpha > 0.0f)
 			Text(pNav, pSmall, pTitle, Min.x + S(19.0f), Y + HeadingH * 0.55f, Col(t.m_TextMuted, LabelAlpha));
 		if(LabelAlpha < 1.0f)
 			pNav->AddLine(ImVec2(Min.x + S(18.0f), Y + HeadingH * 0.5f), ImVec2(Split - S(18.0f), Y + HeadingH * 0.5f), Col(t.m_Border, 1.0f - LabelAlpha));
-		ImGui::Dummy(ImVec2(1.0f, HeadingH));
+		NavY += HeadingH + Gap;
 		for(int i : Items)
 		{
 			ImGui::PushID(i);
-			const ImVec2 P(Min.x + S(9.0f), ImGui::GetCursorScreenPos().y);
+			const ImVec2 P(Min.x + S(9.0f), NavY);
+			NavY += RowH + Gap;
 			ImGui::SetCursorScreenPos(P);
 			const bool Clicked = ImGui::InvisibleButton("##nav_item", ImVec2(RailW - S(18.0f), RowH));
 			const bool Active = Section == i;
