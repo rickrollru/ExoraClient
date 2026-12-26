@@ -1070,7 +1070,7 @@ void CXcMenu::RenderServers()
 	const float FooterY = Origin.y + Area.y - S(40.0f);
 	const float ListH = std::max(1.0f, FooterY - S(10.0f) - y);
 	ImGui::SetCursorScreenPos(ImVec2(Left - S(6.0f), y));
-	BeginInnerScroll("##server_rows", ImVec2(Width + S(12.0f), ListH));
+	BeginInnerScroll("##server_rows", ImVec2(Width + S(12.0f), ListH), ImGuiWindowFlags_NoScrollbar);
 	const int NumServers = ServerBrowser()->NumSortedServers();
 	if(m_BrowserExoraOnly && g_Config.m_UiPage != CMenus::PAGE_INTERNET)
 		m_BrowserExoraOnly = false;
