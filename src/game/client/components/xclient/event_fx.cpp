@@ -47,7 +47,7 @@ void CXcEventFx::OnShutdown()
 
 void CXcEventFx::PlayEventSound(int Sound)
 {
-	if(!g_Config.m_XcEventSounds || Sound < 0 || Sound >= NUM_EVENT_SOUNDS || m_aSounds[Sound] < 0)
+	if(!g_Config.m_SndEnable || !g_Config.m_XcEventSounds || Sound < 0 || Sound >= NUM_EVENT_SOUNDS || m_aSounds[Sound] < 0)
 		return;
 	const int *apEnabled[NUM_EVENT_SOUNDS] = {&g_Config.m_XcEventSoundFinish, &g_Config.m_XcEventSoundFinish, &g_Config.m_XcEventSoundFreeze,
 		&g_Config.m_XcEventSoundFreeze, &g_Config.m_XcEventSoundDeath, &g_Config.m_XcEventSoundTeleport};

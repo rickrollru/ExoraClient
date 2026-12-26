@@ -98,7 +98,7 @@ void CXcMenu::OnInit()
 void CXcMenu::PlayUiSoundCallback(void *pUser, int Sound)
 {
 	CXcMenu *pSelf = static_cast<CXcMenu *>(pUser);
-	if(!g_Config.m_XcUiSounds || Sound < 0 || Sound >= XcUi::NUM_SOUNDS)
+	if(!g_Config.m_SndEnable || !g_Config.m_XcUiSounds || Sound < 0 || Sound >= XcUi::NUM_SOUNDS)
 		return;
 	if(Sound == XcUi::SOUND_TICK && !g_Config.m_XcUiSoundTicks)
 		return;

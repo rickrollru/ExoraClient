@@ -57,7 +57,12 @@ unsigned CSound::AdvanceVoice(CVoice &Voice, unsigned Frames)
 
 void CSound::Mix(short *pFinalOut, unsigned Frames)
 {
-	Frames = std::min(Frames, m_MaxFrames);
+	// XClient: silence any callback tail beyond the allocated mix buffer.
+	if(Frames > m_MaxFrames)
+	{
+		mem_zero(pFinalOut + m_MaxFrames * 2, (Frames - m_MaxFrames) * 2 * sizeof(short));
+		Frames = m_MaxFrames;
+	}
 	mem_zero(m_pMixBuffer, Frames * 2 * sizeof(int));
 
 	// acquire lock while we are mixing
@@ -171,9 +176,9 @@ void CSound::Mix(short *pFinalOut, unsigned Frames)
 
 	m_SoundLock.unlock();
 
-	// clamp accumulated values
+	// XClient: scale overlapping voices in 64 bits before clipping to PCM16.
 	for(unsigned i = 0; i < Frames * 2; i++)
-		pFinalOut[i] = std::clamp<int>(((m_pMixBuffer[i] * MasterVol) / 101) >> 8, std::numeric_limits<short>::min(), std::numeric_limits<short>::max());
+		pFinalOut[i] = static_cast<short>(std::clamp<int64_t>(((static_cast<int64_t>(m_pMixBuffer[i]) * MasterVol) / 101) >> 8, std::numeric_limits<short>::min(), std::numeric_limits<short>::max()));
 
 #if defined(CONF_ARCH_ENDIAN_BIG)
 	swap_endian(pFinalOut, sizeof(short), Frames * 2);
@@ -378,7 +383,8 @@ void CSound::AdvancePlayback()
 
 void CSound::UpdateVolume()
 {
-	int WantedVolume = g_Config.m_SndVolume;
+	// XClient: muting at runtime must also silence loops and queued voices.
+	int WantedVolume = g_Config.m_SndEnable ? g_Config.m_SndVolume : 0;
 	if(!m_pGraphics->WindowActive() && g_Config.m_SndNonactiveMute)
 		WantedVolume = 0;
 	m_SoundVolume.store(WantedVolume, std::memory_order_relaxed);
