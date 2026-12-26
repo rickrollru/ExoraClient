@@ -45,6 +45,7 @@ namespace XcUi
 	const STheme &Theme();
 	// colors of a theme without making it the current one (previews)
 	STheme MakeTheme(int Theme, int Accent);
+	STheme MakeTheme(int Theme, int Accent, unsigned CustomAccent, int TintAmount, unsigned TintColor);
 	void SetTheme(int Theme, int Accent);
 	ImVec4 AccentColor(int Accent, bool Dark);
 

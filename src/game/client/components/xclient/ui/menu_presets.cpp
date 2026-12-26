@@ -17,6 +17,7 @@
 #include <game/client/gameclient.h>
 
 #include <algorithm>
+#include <charconv>
 
 using namespace XcUi;
 
@@ -56,72 +57,228 @@ void CXcMenu::LoadThemePresets()
 	const char *pRest = pFile;
 	while((pRest = str_next_token(pRest, "\n", aLine, sizeof(aLine))))
 	{
-		char aaFields[8][160] = {};
-		int NumFields = 0;
-		const char *pField = aLine;
-		while(NumFields < 8 && (pField = str_next_token(pField, "\t", aaFields[NumFields], sizeof(aaFields[NumFields]))))
-			NumFields++;
-		if(NumFields < 6 || !aaFields[0][0])
-			continue;
 		SThemePreset Preset;
-		Preset.m_Name = aaFields[0];
-		Preset.m_Theme = std::clamp(str_toint(aaFields[1]), 0, 1);
-		Preset.m_Accent = std::clamp(str_toint(aaFields[2]), 0, NUM_ACCENTS - 1);
-		Preset.m_Font = std::clamp(str_toint(aaFields[3]), 0, 2);
-		Preset.m_Background = std::clamp(str_toint(aaFields[4]), 0, 3);
-		Preset.m_Dim = std::clamp(str_toint(aaFields[5]), 0, 90);
-		Preset.m_BgFile = NumFields > 6 && str_comp(aaFields[6], "-") != 0 ? aaFields[6] : "";
-		Preset.m_MenuMap = NumFields > 7 && str_comp(aaFields[7], "-") != 0 ? aaFields[7] : "";
+		std::string Line = aLine;
+		if(!Line.empty() && Line.back() == '\r')
+			Line.pop_back();
+		if(!ParseThemePreset(Line, Preset))
+			continue;
+		// Legacy records never stored the custom palette or animation options.
+		if(std::count(Line.begin(), Line.end(), '\t') < 8)
+		{
+			Preset.m_AccentColor = g_Config.m_XcUiAccentColor;
+			Preset.m_Tint = g_Config.m_XcUiTint;
+			Preset.m_TintColor = g_Config.m_XcUiTintColor;
+			Preset.m_AnimStyle = g_Config.m_XcMenuAnimStyle;
+			Preset.m_Blur = g_Config.m_XcMenuBgBlur;
+			Preset.m_GameBackground = g_Config.m_XcMenuBackgroundGame;
+			Preset.m_GifSpeed = g_Config.m_XcMenuBgGifSpeed;
+		}
 		m_vThemePresets.push_back(Preset);
 	}
 	free(pFile);
 }
 
-void CXcMenu::SaveThemePresets()
+static constexpr const char *THEME_PREFIX = "EXORA-THEME-1:";
+
+bool CXcMenu::ParseThemePreset(const std::string &Line, SThemePreset &Preset)
 {
-	IOHANDLE File = Storage()->OpenFile(THEME_PRESETS_FILE, IOFLAG_WRITE, IStorage::TYPE_SAVE);
-	if(!File)
+	if(Line.empty() || Line.size() >= 512 || !str_utf8_check(Line.c_str()))
+		return false;
+	for(unsigned char Ch : Line)
+		if(Ch < 32 && Ch != '\t')
+			return false;
+	std::vector<std::string> vFields;
+	size_t Start = 0;
+	for(;;)
 	{
-		Toast(Tr("Could not save"), TOAST_ERROR);
-		return;
+		const size_t End = Line.find('\t', Start);
+		vFields.push_back(Line.substr(Start, End - Start));
+		if(End == std::string::npos)
+			break;
+		Start = End + 1;
 	}
-	for(const SThemePreset &Preset : m_vThemePresets)
+	if(vFields.size() < 6 || (vFields.size() > 8 && vFields.size() != 15))
+		return false;
+	Preset = SThemePreset{};
+	Preset.m_Name = vFields[0];
+	if(Preset.m_Name.size() >= 32 || Preset.m_Name.find_first_not_of(' ') == std::string::npos)
+		return false;
+	if(vFields.size() > 6 && vFields[6] != "-")
+		Preset.m_BgFile = vFields[6];
+	if(vFields.size() > 7)
+		Preset.m_MenuMap = vFields[7] == "-" ? "" : vFields[7];
+	const auto ValidFile = [](const std::string &File, size_t Capacity) {
+		return File.size() < Capacity && File.find_first_of("/\\:") == std::string::npos && File != "." && File != "..";
+	};
+	if(!ValidFile(Preset.m_BgFile, sizeof(g_Config.m_XcMenuBgFile)) || !ValidFile(Preset.m_MenuMap, sizeof(g_Config.m_ClMenuMap)))
+		return false;
+	const auto Read = [&](int Index, auto &Value, unsigned Max) {
+		const auto &Field = vFields[Index];
+		unsigned Number = 0;
+		const char *pEnd = Field.data() + Field.size();
+		const auto Result = std::from_chars(Field.data(), pEnd, Number);
+		if(Result.ec != std::errc{} || Result.ptr != pEnd || Number > Max)
+			return false;
+		Value = Number;
+		return true;
+	};
+	if(!Read(1, Preset.m_Theme, 1) || !Read(2, Preset.m_Accent, NUM_ACCENTS - 1) ||
+		!Read(3, Preset.m_Font, 2) || !Read(4, Preset.m_Background, 3) || !Read(5, Preset.m_Dim, 90))
+		return false;
+	return vFields.size() <= 8 ||
+		(Read(8, Preset.m_AccentColor, 0xffffffffu) && Read(9, Preset.m_Tint, 100) &&
+			Read(10, Preset.m_TintColor, 0xffffffffu) && Read(11, Preset.m_AnimStyle, 2) &&
+			Read(12, Preset.m_Blur, 1) && Read(13, Preset.m_GameBackground, 4) &&
+			Read(14, Preset.m_GifSpeed, 300) && Preset.m_GifSpeed >= 25);
+}
+
+std::string CXcMenu::EncodeThemePreset(const SThemePreset &Preset)
+{
+	return Preset.m_Name + "\t" + std::to_string(Preset.m_Theme) + "\t" + std::to_string(Preset.m_Accent) +
+		"\t" + std::to_string(Preset.m_Font) + "\t" + std::to_string(Preset.m_Background) + "\t" + std::to_string(Preset.m_Dim) +
+		"\t" + (Preset.m_BgFile.empty() ? "-" : Preset.m_BgFile) + "\t" + (Preset.m_MenuMap.empty() ? "-" : Preset.m_MenuMap) +
+		"\t" + std::to_string(Preset.m_AccentColor) + "\t" + std::to_string(Preset.m_Tint) + "\t" + std::to_string(Preset.m_TintColor) +
+		"\t" + std::to_string(Preset.m_AnimStyle) + "\t" + std::to_string(Preset.m_Blur) + "\t" + std::to_string(Preset.m_GameBackground) +
+		"\t" + std::to_string(Preset.m_GifSpeed);
+}
+
+bool CXcMenu::SaveThemePresets()
+{
+	static const char *const TEMP_FILE = "xclient/theme_presets.cfg.tmp";
+	Storage()->CreateFolder("xclient", IStorage::TYPE_SAVE);
+	IOHANDLE File = Storage()->OpenFile(TEMP_FILE, IOFLAG_WRITE, IStorage::TYPE_SAVE);
+	if(File)
 	{
-		if(Preset.m_Builtin)
-			continue;
-		char aLine[512];
-		str_format(aLine, sizeof(aLine), "%s\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n", Preset.m_Name.c_str(), Preset.m_Theme, Preset.m_Accent, Preset.m_Font, Preset.m_Background, Preset.m_Dim,
-			Preset.m_BgFile.empty() ? "-" : Preset.m_BgFile.c_str(), Preset.m_MenuMap.empty() ? "-" : Preset.m_MenuMap.c_str());
-		io_write(File, aLine, str_length(aLine));
+		bool Ok = true;
+		for(const SThemePreset &Preset : m_vThemePresets)
+		{
+			if(Preset.m_Builtin)
+				continue;
+			const std::string Line = EncodeThemePreset(Preset) + "\n";
+			if(io_write(File, Line.data(), (unsigned)Line.size()) != Line.size())
+			{
+				Ok = false;
+				break;
+			}
+		}
+		if(io_close(File) == 0 && Ok && Storage()->RenameFile(TEMP_FILE, THEME_PRESETS_FILE, IStorage::TYPE_SAVE))
+			return true;
+		Storage()->RemoveFile(TEMP_FILE, IStorage::TYPE_SAVE);
 	}
-	io_close(File);
+	LoadThemePresets();
+	m_SelectedPreset = -1;
+	Toast(Tr("Could not save"), TOAST_ERROR);
+	return false;
+}
+
+CXcMenu::SThemePreset CXcMenu::CurrentThemePreset()
+{
+	SThemePreset Preset;
+	Preset.m_Theme = g_Config.m_XcUiTheme;
+	Preset.m_Accent = g_Config.m_XcUiAccent;
+	Preset.m_Font = g_Config.m_XcUiFont;
+	Preset.m_Background = g_Config.m_XcMenuBackground;
+	Preset.m_Dim = g_Config.m_XcMenuBgDim;
+	Preset.m_AccentColor = g_Config.m_XcUiAccentColor;
+	Preset.m_Tint = g_Config.m_XcUiTint;
+	Preset.m_TintColor = g_Config.m_XcUiTintColor;
+	Preset.m_AnimStyle = g_Config.m_XcMenuAnimStyle;
+	Preset.m_Blur = g_Config.m_XcMenuBgBlur;
+	Preset.m_GameBackground = g_Config.m_XcMenuBackgroundGame;
+	Preset.m_GifSpeed = g_Config.m_XcMenuBgGifSpeed;
+	Preset.m_BgFile = g_Config.m_XcMenuBgFile;
+	Preset.m_MenuMap = g_Config.m_ClMenuMap;
+	return Preset;
 }
 
 bool CXcMenu::ThemePresetActive(const SThemePreset &Preset) const
 {
-	if(Preset.m_Theme != g_Config.m_XcUiTheme || Preset.m_Accent != g_Config.m_XcUiAccent || Preset.m_Font != g_Config.m_XcUiFont || Preset.m_Background != g_Config.m_XcMenuBackground)
-		return false;
 	if(Preset.m_Builtin)
-		return true;
-	return (Preset.m_Background != 3 || Preset.m_BgFile == g_Config.m_XcMenuBgFile) && (Preset.m_Background != 2 || Preset.m_MenuMap == g_Config.m_ClMenuMap);
+		return Preset.m_Theme == g_Config.m_XcUiTheme && Preset.m_Accent == g_Config.m_XcUiAccent && Preset.m_Font == g_Config.m_XcUiFont && !g_Config.m_XcUiTint;
+	return Preset.m_Theme == g_Config.m_XcUiTheme &&
+		Preset.m_Accent == g_Config.m_XcUiAccent &&
+		Preset.m_Font == g_Config.m_XcUiFont &&
+		Preset.m_Background == g_Config.m_XcMenuBackground &&
+		Preset.m_Dim == g_Config.m_XcMenuBgDim &&
+		Preset.m_AccentColor == g_Config.m_XcUiAccentColor &&
+		Preset.m_Tint == g_Config.m_XcUiTint &&
+		Preset.m_TintColor == g_Config.m_XcUiTintColor &&
+		Preset.m_AnimStyle == g_Config.m_XcMenuAnimStyle &&
+		Preset.m_Blur == g_Config.m_XcMenuBgBlur &&
+		Preset.m_GameBackground == g_Config.m_XcMenuBackgroundGame &&
+		Preset.m_GifSpeed == g_Config.m_XcMenuBgGifSpeed &&
+		Preset.m_BgFile == g_Config.m_XcMenuBgFile && Preset.m_MenuMap == g_Config.m_ClMenuMap;
 }
 
 void CXcMenu::ApplyThemePreset(const SThemePreset &Preset)
 {
-	SetConfigInt("xc_ui_theme", Preset.m_Theme);
-	SetConfigInt("xc_ui_accent", Preset.m_Accent);
-	SetConfigInt("xc_ui_font", Preset.m_Font);
-	if(Preset.m_Builtin)
-		return; // keep the own background
-	SetConfigInt("xc_menu_background", Preset.m_Background);
-	SetConfigInt("xc_menu_bg_dim", Preset.m_Dim);
-	if(Preset.m_Background == 3)
-		SetConfigString("xc_menu_bg_file", Preset.m_BgFile.c_str());
-	if(Preset.m_Background == 2 && str_comp(g_Config.m_ClMenuMap, Preset.m_MenuMap.c_str()) != 0)
+	g_Config.m_XcUiTheme = Preset.m_Theme;
+	g_Config.m_XcUiAccent = Preset.m_Accent;
+	g_Config.m_XcUiFont = Preset.m_Font;
+	g_Config.m_XcMenuBackground = Preset.m_Background;
+	g_Config.m_XcMenuBgDim = Preset.m_Dim;
+	g_Config.m_XcUiAccentColor = Preset.m_AccentColor;
+	g_Config.m_XcUiTint = Preset.m_Tint;
+	g_Config.m_XcUiTintColor = Preset.m_TintColor;
+	g_Config.m_XcMenuAnimStyle = Preset.m_AnimStyle;
+	g_Config.m_XcMenuBgBlur = Preset.m_Blur;
+	g_Config.m_XcMenuBackgroundGame = Preset.m_GameBackground;
+	g_Config.m_XcMenuBgGifSpeed = Preset.m_GifSpeed;
+	str_copy(g_Config.m_XcMenuBgFile, Preset.m_BgFile.c_str());
+	if(Preset.m_MenuMap != g_Config.m_ClMenuMap)
 	{
-		SetConfigString("cl_menu_map", Preset.m_MenuMap.c_str());
+		str_copy(g_Config.m_ClMenuMap, Preset.m_MenuMap.c_str());
 		GameClient()->m_MenuBackground.LoadMenuBackground();
 	}
+}
+
+void CXcMenu::PreviewTheme(SThemePreset Preset, int Index)
+{
+	if(!m_ThemePreview)
+		m_BeforePreview = CurrentThemePreset();
+	m_ThemePreview = true;
+	m_SelectedPreset = Index;
+	m_PresetDeleteArmed.clear();
+	str_copy(m_aPresetName, Preset.m_Name.c_str());
+	if(Preset.m_Builtin)
+	{
+		auto Base = m_BeforePreview;
+		Base.m_Theme = Preset.m_Theme;
+		Base.m_Accent = Preset.m_Accent;
+		Base.m_Font = Preset.m_Font;
+		Base.m_Tint = 0;
+		ApplyThemePreset(Base);
+	}
+	else
+		ApplyThemePreset(Preset);
+}
+
+void CXcMenu::CancelThemePreview()
+{
+	if(!m_ThemePreview)
+		return;
+	m_ThemePreview = false;
+	m_SelectedPreset = -1;
+	m_aPresetName[0] = '\0';
+	ApplyThemePreset(m_BeforePreview);
+}
+
+void CXcMenu::RenderThemePreview()
+{
+	if(!m_ThemePreview)
+		return;
+	ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y - S(10.0f)), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+	ImGui::Begin("##theme_preview", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted(Tr("Theme preview"));
+	ImGui::SameLine();
+	if(Button(Tr("Apply"), true))
+		m_ThemePreview = false;
+	ImGui::SameLine();
+	if(Button(Tr("Cancel")))
+		CancelThemePreview();
+	ImGui::End();
 }
 
 void CXcMenu::RenderThemePresets()
@@ -159,7 +316,7 @@ void CXcMenu::RenderThemePresets()
 		const float Select = Animate(ImGui::GetID("##select"), Active ? 1.0f : 0.0f);
 
 		// small picture of the menu in the preset's colors: background, panel, a card with an accent button
-		const STheme Look = MakeTheme(Preset.m_Theme, Preset.m_Accent);
+		const STheme Look = MakeTheme(Preset.m_Theme, Preset.m_Accent, Preset.m_AccentColor, Preset.m_Tint, Preset.m_TintColor);
 		const ImVec2 Max(Pos.x + Width, Pos.y + PreviewHeight);
 		const float Rounding = S(10.0f);
 		pDraw->AddRectFilled(Pos, Max, Col(ImVec4(Look.m_Background.x, Look.m_Background.y, Look.m_Background.z, 1.0f)), Rounding);
@@ -221,49 +378,82 @@ void CXcMenu::RenderThemePresets()
 
 	if(Apply >= 0)
 	{
-		ApplyThemePreset(m_vThemePresets[Apply]);
+		PreviewTheme(m_vThemePresets[Apply], Apply);
 		PlayUiSound(SOUND_TAB);
 	}
 	if(Remove >= 0)
 	{
+		if(m_SelectedPreset == Remove)
+		{
+			CancelThemePreview();
+			m_SelectedPreset = -1;
+			m_aPresetName[0] = '\0';
+		}
+		else if(m_SelectedPreset > Remove)
+			m_SelectedPreset--;
 		m_vThemePresets.erase(m_vThemePresets.begin() + Remove);
 		m_PresetDeleteArmed.clear();
-		SaveThemePresets();
-		Toast(Tr("Deleted"));
+		if(SaveThemePresets())
+			Toast(Tr("Deleted"));
 	}
 
-	// save the current look as a new preset
 	ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
-	const float ButtonWidth = S(150.0f);
-	InputText("##preset_name", m_aPresetName, sizeof(m_aPresetName), Tr("Preset name"), std::max(AvailWidth() - ButtonWidth - S(8.0f), S(80.0f)));
+	InputText("##preset_name", m_aPresetName, sizeof(m_aPresetName), Tr("Preset name"), AvailWidth());
 	const bool Enter = ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
-	ImGui::SameLine(0.0f, S(8.0f));
-	if(Button(Tr("Save current"), true, ButtonWidth) || Enter)
+	const bool Save = Button(Tr("Save current"), true, -1.0f) || Enter;
+	const bool Rename = m_SelectedPreset >= 0 && !m_vThemePresets[m_SelectedPreset].m_Builtin && Button(Tr("Rename"), false, -1.0f);
+	if(Save || Rename)
 	{
-		char aName[32];
-		str_copy(aName, m_aPresetName[0] ? m_aPresetName : Tr("My preset"));
-		// tabs and new lines would break the file
-		for(char *p = aName; *p; p++)
-			if(*p == '\t' || *p == '\n' || *p == '\r')
-				*p = ' ';
-		SThemePreset Preset;
-		Preset.m_Name = aName;
-		Preset.m_Theme = g_Config.m_XcUiTheme;
-		Preset.m_Accent = g_Config.m_XcUiAccent;
-		Preset.m_Font = g_Config.m_XcUiFont;
-		Preset.m_Background = g_Config.m_XcMenuBackground;
-		Preset.m_Dim = g_Config.m_XcMenuBgDim;
-		Preset.m_BgFile = g_Config.m_XcMenuBgFile;
-		Preset.m_MenuMap = g_Config.m_ClMenuMap;
-		// the same name replaces the old preset
-		auto It = std::find_if(m_vThemePresets.begin(), m_vThemePresets.end(), [&](const SThemePreset &p) { return !p.m_Builtin && p.m_Name == Preset.m_Name; });
-		if(It != m_vThemePresets.end())
-			*It = Preset;
+		SThemePreset Preset = Rename ? m_vThemePresets[m_SelectedPreset] : CurrentThemePreset();
+		Preset.m_Name = m_aPresetName[0] || Rename ? m_aPresetName : Tr("My preset");
+		SThemePreset Checked;
+		const auto It = std::find_if(m_vThemePresets.begin(), m_vThemePresets.end(), [&](const SThemePreset &Other) {
+			return str_comp_nocase(Other.m_Name.c_str(), Preset.m_Name.c_str()) == 0;
+		});
+		if(Preset.m_Name.find('\t') != std::string::npos || !ParseThemePreset(EncodeThemePreset(Preset), Checked))
+			Toast(Tr("Invalid theme preset"), TOAST_ERROR);
+		else if(It != m_vThemePresets.end() && (It->m_Builtin || It - m_vThemePresets.begin() != m_SelectedPreset))
+			Toast(Tr("Choose another preset name"), TOAST_ERROR);
 		else
-			m_vThemePresets.push_back(Preset);
-		SaveThemePresets();
-		m_aPresetName[0] = '\0';
-		Toast(Tr("Preset saved"));
+		{
+			if(Rename || It != m_vThemePresets.end())
+				m_vThemePresets[m_SelectedPreset] = Preset;
+			else
+			{
+				m_SelectedPreset = (int)m_vThemePresets.size();
+				m_vThemePresets.push_back(Preset);
+			}
+			m_PresetDeleteArmed.clear();
+			if(SaveThemePresets())
+			{
+				str_copy(m_aPresetName, Preset.m_Name.c_str());
+				Toast(Tr("Preset saved"));
+			}
+		}
+	}
+
+	Description(Tr("Theme codes include file names only. Install custom backgrounds separately."));
+	if(Button(Tr("Copy theme code"), false, -1.0f))
+	{
+		auto Preset = CurrentThemePreset();
+		Preset.m_Name = m_aPresetName[0] ? m_aPresetName : Tr("My preset");
+		Input()->SetClipboardText((THEME_PREFIX + EncodeThemePreset(Preset)).c_str());
+		Toast(Tr("Theme code copied"));
+	}
+	if(Button(Tr("Preview from clipboard"), false, -1.0f))
+	{
+		const std::string Code = Input()->GetClipboardText();
+		SThemePreset Preset;
+		if(Code.size() < 540 && Code.rfind(THEME_PREFIX, 0) == 0 && ParseThemePreset(Code.substr(str_length(THEME_PREFIX)), Preset))
+			PreviewTheme(Preset);
+		else
+			Toast(Tr("Invalid theme preset"), TOAST_ERROR);
+	}
+	if(Button(Tr("Reset menu design"), false, -1.0f))
+	{
+		SThemePreset Default;
+		Default.m_Tint = 40; // Match XcInitNewProfile.
+		PreviewTheme(Default);
 	}
 }
 

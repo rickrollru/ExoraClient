@@ -18,7 +18,7 @@ namespace XcUi
 		return ImVec4(((Rgb >> 16) & 0xFF) / 255.0f, ((Rgb >> 8) & 0xFF) / 255.0f, (Rgb & 0xFF) / 255.0f, Alpha);
 	}
 
-	ImVec4 AccentColor(int Accent, bool Dark)
+	static ImVec4 ResolveAccent(int Accent, bool Dark, unsigned CustomAccent)
 	{
 		switch(Accent)
 		{
@@ -31,7 +31,7 @@ namespace XcUi
 		case ACCENT_WHITE: return Dark ? Hex(0xF2F3F5) : Hex(0x15171C);
 		case ACCENT_CUSTOM:
 		{
-			const ColorRGBA Color = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_XcUiAccentColor));
+			const ColorRGBA Color = color_cast<ColorRGBA>(ColorHSLA(CustomAccent));
 			return ImVec4(Color.r, Color.g, Color.b, 1.0f);
 		}
 		default: return Hex(0x4F8CFF);
@@ -43,7 +43,17 @@ namespace XcUi
 		return s_Theme;
 	}
 
+	ImVec4 AccentColor(int Accent, bool Dark)
+	{
+		return ResolveAccent(Accent, Dark, g_Config.m_XcUiAccentColor);
+	}
+
 	STheme MakeTheme(int Theme, int Accent)
+	{
+		return MakeTheme(Theme, Accent, g_Config.m_XcUiAccentColor, g_Config.m_XcUiTint, g_Config.m_XcUiTintColor);
+	}
+
+	STheme MakeTheme(int Theme, int Accent, unsigned CustomAccent, int TintAmount, unsigned TintColor)
 	{
 		STheme t;
 		t.m_Dark = Theme != THEME_LIGHT;
@@ -74,10 +84,10 @@ namespace XcUi
 			t.m_Shadow = ImVec4(0.0f, 0.0f, 0.0f, 0.12f);
 		}
 		// own tint: the backgrounds lean toward a color, the alpha stays
-		if(g_Config.m_XcUiTint > 0)
+		if(TintAmount > 0)
 		{
-			const ColorRGBA Tint = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_XcUiTintColor));
-			const float Amount = g_Config.m_XcUiTint / 100.0f * (t.m_Dark ? 0.3f : 0.18f);
+			const ColorRGBA Tint = color_cast<ColorRGBA>(ColorHSLA(TintColor));
+			const float Amount = TintAmount / 100.0f * (t.m_Dark ? 0.3f : 0.18f);
 			for(ImVec4 *pColor : {&t.m_Background, &t.m_Panel, &t.m_Card, &t.m_CardHover})
 			{
 				pColor->x += (Tint.r * (t.m_Dark ? 0.35f : 1.0f) - pColor->x) * Amount;
@@ -85,7 +95,7 @@ namespace XcUi
 				pColor->z += (Tint.b * (t.m_Dark ? 0.35f : 1.0f) - pColor->z) * Amount;
 			}
 		}
-		t.m_Accent = AccentColor(Accent, t.m_Dark);
+		t.m_Accent = ResolveAccent(Accent, t.m_Dark, CustomAccent);
 		// dark text on light accents (white, lime, mint), white text on the others
 		const float Luma = 0.299f * t.m_Accent.x + 0.587f * t.m_Accent.y + 0.114f * t.m_Accent.z;
 		t.m_OnAccent = Luma > 0.6f ? Hex(0x0A0B0E) : Hex(0xFFFFFF);

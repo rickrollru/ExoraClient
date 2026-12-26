@@ -84,7 +84,7 @@ namespace
 		{CXcMenu::PAGE_DEMOS, -1, nullptr, "Demos", "Watch, rename and delete recorded demos", "демки демо demo replay запись повтор"},
 		{CXcMenu::PAGE_VOTES, -1, nullptr, "Votes", "Vote yes or no, start server votes, kick or move players to the spectators", "голосование голос голосовать кик зрители vote votes kick spectate"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##theme", "Theme", "Look of the menu: dark or light, and the accent color", "тема тёмная светлая dark light акцент accent цвет color"},
-		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##presets", "Theme presets", "Save theme, accent, font and background together", "пресеты темы сохранённые saved presets стиль style"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##presets", "Theme presets", "Choose a theme to preview it. Apply to keep it or press Esc to cancel.", "пресеты темы сохранённые конфиги дизайна оформление импорт экспорт буфер сброс saved presets design style import export clipboard reset"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##font", "Font", "Main font of the menu", "шрифт font manrope onest unbounded"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##scale", "Scale", "Size of the menu for your screen", "масштаб размер scale size 1080p 2k 4k"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##animations", "Animations", "How smooth the menu moves", "анимации плавность animations smooth"},

@@ -181,18 +181,9 @@ void CXcMenu::RenderSettingsInterface()
 {
 	BeginCardGrid("##interface", 2);
 
-	RenderUpdateCard();
-
-	if(BeginCard("##start_screen", Tr("Start screen"), Tr("A clock when the client starts, a click opens the home"), &g_Config.m_XcStartClock))
+	if(BeginCard("##presets", Tr("Theme presets"), Tr("Choose a theme to preview it. Apply to keep it or press Esc to cancel.")))
 	{
-		ToggleRow(Tr("24 hours"), "xc_start_clock_24h", &g_Config.m_XcStartClock24h);
-		ToggleRow(Tr("Date"), "xc_start_clock_date", &g_Config.m_XcStartClockDate);
-		EndCard();
-	}
-	if(BeginCard("##home_style", Tr("Home page"), g_Config.m_XcHomeStyle == 0 ? Tr("Only the tee, Play and a row of icons") : Tr("Music, friends, news and the stage")))
-	{
-		const char *apStyles[] = {Tr("Minimal"), Tr("Detailed")};
-		ConfigSegmented("##home_style_seg", "xc_home_style", &g_Config.m_XcHomeStyle, apStyles, 2);
+		RenderThemePresets();
 		EndCard();
 	}
 
@@ -215,36 +206,6 @@ void CXcMenu::RenderSettingsInterface()
 		ConfigSlider(Tr("Background tint"), "xc_ui_tint", &g_Config.m_XcUiTint, 0, 100, "%d%%");
 		if(g_Config.m_XcUiTint > 0)
 			ConfigColorRow(Tr("Tint color"), &g_Config.m_XcUiTintColor, false);
-		EndCard();
-	}
-
-	if(BeginCard("##presets", Tr("Theme presets"), Tr("Save theme, accent, font and background together")))
-	{
-		RenderThemePresets();
-		EndCard();
-	}
-
-	if(BeginCard("##cursor", Tr("Cursor"), Tr("The mouse cursor of the menus, the HUD editor and the wheels")))
-	{
-		const char *apCursors[] = {Tr("Standard"), Tr("Arrow"), Tr("Dot"), Tr("Triangle"), Tr("Picture")};
-		ConfigSegmented("##cursor_style", "xc_cursor", &g_Config.m_XcCursor, apCursors, 5);
-		if(g_Config.m_XcCursor != 0 && g_Config.m_XcCursor != 4)
-		{
-			ParamLabel(Tr("Color"));
-			const char *apColors[] = {Tr("Accent"), Tr("Own"), Tr("Rainbow")};
-			ConfigSegmented("##cursor_color_mode", "xc_cursor_color_mode", &g_Config.m_XcCursorColorMode, apColors, 3);
-			if(g_Config.m_XcCursorColorMode == 1)
-				ConfigColorRow(Tr("Own color"), &g_Config.m_XcCursorColor, false);
-			ToggleRow(Tr("Dark outline"), "xc_cursor_outline", &g_Config.m_XcCursorOutline);
-			ToggleRow(Tr("Glow"), "xc_cursor_glow", &g_Config.m_XcCursorGlow);
-		}
-		if(g_Config.m_XcCursor != 0)
-			ConfigSlider(Tr("Size"), "xc_cursor_size", &g_Config.m_XcCursorSize, 50, 200, "%d%%");
-		if(g_Config.m_XcCursor == 4)
-		{
-			ConfigText(Tr("Picture name"), "xc_cursor_file", g_Config.m_XcCursorFile, sizeof(g_Config.m_XcCursorFile));
-			Description(Tr("A PNG in the folder xclient/cursors of the game settings, the top left corner points"));
-		}
 		EndCard();
 	}
 
@@ -282,6 +243,43 @@ void CXcMenu::RenderSettingsInterface()
 		EndCard();
 	}
 
+	if(BeginCard("##cursor", Tr("Cursor"), Tr("The mouse cursor of the menus, the HUD editor and the wheels")))
+	{
+		const char *apCursors[] = {Tr("Standard"), Tr("Arrow"), Tr("Dot"), Tr("Triangle"), Tr("Picture")};
+		ConfigSegmented("##cursor_style", "xc_cursor", &g_Config.m_XcCursor, apCursors, 5);
+		if(g_Config.m_XcCursor != 0 && g_Config.m_XcCursor != 4)
+		{
+			ParamLabel(Tr("Color"));
+			const char *apColors[] = {Tr("Accent"), Tr("Own"), Tr("Rainbow")};
+			ConfigSegmented("##cursor_color_mode", "xc_cursor_color_mode", &g_Config.m_XcCursorColorMode, apColors, 3);
+			if(g_Config.m_XcCursorColorMode == 1)
+				ConfigColorRow(Tr("Own color"), &g_Config.m_XcCursorColor, false);
+			ToggleRow(Tr("Dark outline"), "xc_cursor_outline", &g_Config.m_XcCursorOutline);
+			ToggleRow(Tr("Glow"), "xc_cursor_glow", &g_Config.m_XcCursorGlow);
+		}
+		if(g_Config.m_XcCursor != 0)
+			ConfigSlider(Tr("Size"), "xc_cursor_size", &g_Config.m_XcCursorSize, 50, 200, "%d%%");
+		if(g_Config.m_XcCursor == 4)
+		{
+			ConfigText(Tr("Picture name"), "xc_cursor_file", g_Config.m_XcCursorFile, sizeof(g_Config.m_XcCursorFile));
+			Description(Tr("A PNG in the folder xclient/cursors of the game settings, the top left corner points"));
+		}
+		EndCard();
+	}
+
+	if(BeginCard("##start_screen", Tr("Start screen"), Tr("A clock when the client starts, a click opens the home"), &g_Config.m_XcStartClock))
+	{
+		ToggleRow(Tr("24 hours"), "xc_start_clock_24h", &g_Config.m_XcStartClock24h);
+		ToggleRow(Tr("Date"), "xc_start_clock_date", &g_Config.m_XcStartClockDate);
+		EndCard();
+	}
+	if(BeginCard("##home_style", Tr("Home page"), g_Config.m_XcHomeStyle == 0 ? Tr("Only the tee, Play and a row of icons") : Tr("Music, friends, news and the stage")))
+	{
+		const char *apStyles[] = {Tr("Minimal"), Tr("Detailed")};
+		ConfigSegmented("##home_style_seg", "xc_home_style", &g_Config.m_XcHomeStyle, apStyles, 2);
+		EndCard();
+	}
+
 	if(BeginCard("##language", Tr("Game language"), Tr("Language of the menu and the game")))
 	{
 		const char *apLanguages[] = {"Русский", "English"};
@@ -292,6 +290,7 @@ void CXcMenu::RenderSettingsInterface()
 	}
 
 	RenderTopbarCard();
+	RenderUpdateCard();
 
 	if(BeginCard("##classic", Tr("Classic menu"), Tr("The old DDNet menu, for settings that are not here yet")))
 	{
@@ -454,6 +453,68 @@ void CXcMenu::RenderSettingsPlayer()
 void CXcMenu::RenderSettingsControls()
 {
 	BeginCardGrid("##controls", 2);
+	if(BeginCard("##binds", Tr("Key binds"), Tr("Click a key and press a new one, Esc cancels")))
+	{
+		Description(Tr("Hold modifiers for a shortcut. Delete clears the displayed key."));
+		CBinds &Binds = GameClient()->m_Binds;
+		for(int i = 0; i < (int)std::size(s_aBinds); i++)
+		{
+			char aKey[128];
+			Binds.GetKey(s_aBinds[i].m_pCommand, aKey, sizeof(aKey));
+			ImFont *pFont = Fonts().m_pSmall;
+			RowLabel(Tr(s_aBinds[i].m_pLabel), std::max(S(90.0f), pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, aKey).x + S(18.0f)));
+			ImGui::PushID(i);
+			if(BindChip("##bind", aKey, m_BindWaiting == i))
+			{
+				CancelBind();
+				m_BindWaiting = i;
+			}
+			if(m_BindWaiting == i && m_ConflictKey != KEY_UNKNOWN)
+			{
+				Binds.GetKeyBindName(m_ConflictKey, m_ConflictMask, aKey, sizeof(aKey));
+				const char *pAction = Tr("Custom command");
+				for(const auto &Entry : s_aBinds)
+					if(m_ConflictCommand == Entry.m_pCommand)
+						pAction = Tr(Entry.m_pLabel);
+				char aMessage[384];
+				str_format(aMessage, sizeof(aMessage), Tr("%s is already bound to %s."), aKey, pAction);
+				Description(aMessage);
+				if(Button(Tr("Replace"), true))
+					ApplyBind(m_ConflictKey, m_ConflictMask);
+				ImGui::SameLine();
+				if(Button(Tr("Cancel")))
+					CancelBind();
+			}
+			ImGui::PopID();
+		}
+		EndCard();
+	}
+
+	if(BeginCard("##mouse", Tr("Mouse"), Tr("Sensitivity in game and in menus")))
+	{
+		ConfigSlider(Tr("In game"), "inp_mousesens", &g_Config.m_InpMousesens, 1, 500);
+		ConfigSlider(Tr("In menus"), "ui_mousesens", &g_Config.m_UiMousesens, 1, 500);
+		ConfigSlider(Tr("Max mouse distance"), "cl_mouse_max_distance", &g_Config.m_ClMouseMaxDistance, 0, 5000);
+		EndCard();
+	}
+
+	if(BeginCard("##camera", Tr("Camera"), Tr("Dynamic camera follows the mouse"), &g_Config.m_ClDyncam))
+	{
+		ConfigSlider(Tr("Max distance"), "cl_dyncam_max_distance", &g_Config.m_ClDyncamMaxDistance, 0, 2000);
+		ConfigSlider(Tr("Follow factor"), "cl_dyncam_follow_factor", &g_Config.m_ClDyncamFollowFactor, 0, 200);
+		ConfigSlider(Tr("Deadzone"), "cl_dyncam_deadzone", &g_Config.m_ClDyncamDeadzone, 1, 1300);
+		EndCard();
+	}
+
+	if(BeginCard("##zoom", Tr("Camera zoom"), Tr("How far the camera sees and how smooth it moves")))
+	{
+		ConfigSlider(Tr("Default zoom"), "cl_default_zoom", &g_Config.m_ClDefaultZoom, 0, 20);
+		ConfigSlider(Tr("Smooth zoom, ms"), "cl_smooth_zoom_time", &g_Config.m_ClSmoothZoomTime, 0, 5000);
+		ConfigSlider(Tr("Camera smoothness"), "cl_dyncam_smoothness", &g_Config.m_ClDyncamSmoothness, 0, 100);
+		ConfigSlider(Tr("Calm on fast mouse moves"), "cl_dyncam_stabilizing", &g_Config.m_ClDyncamStabilizing, 0, 100);
+		EndCard();
+	}
+
 	if(BeginCard("##prediction", Tr("Prediction"), Tr("How the game guesses ahead of the server, so it plays without delay. Only the picture: what goes to the server stays the same")))
 	{
 		ParamLabel(Tr("Preset"));
@@ -513,64 +574,6 @@ void CXcMenu::RenderSettingsControls()
 		if(g_Config.m_XcFastInputOthers)
 			Description(CXcFastInput::Others() ? Tr("This server sends the inputs of other players ahead: they are shown one tick sooner by their real keys") : Tr("Works only on servers that send the inputs of other players ahead, here they stay as they are"));
 		Description(Tr("Up to one game tick (20 ms) only hides the wait for the next tick. More shows your tee ahead of the server and can wobble. Beyond 40 ms the tee glides on with its speed and stops at walls"));
-		EndCard();
-	}
-	if(BeginCard("##mouse", Tr("Mouse"), Tr("Sensitivity in game and in menus")))
-	{
-		ConfigSlider(Tr("In game"), "inp_mousesens", &g_Config.m_InpMousesens, 1, 500);
-		ConfigSlider(Tr("In menus"), "ui_mousesens", &g_Config.m_UiMousesens, 1, 500);
-		ConfigSlider(Tr("Max mouse distance"), "cl_mouse_max_distance", &g_Config.m_ClMouseMaxDistance, 0, 5000);
-		EndCard();
-	}
-	if(BeginCard("##camera", Tr("Camera"), Tr("Dynamic camera follows the mouse"), &g_Config.m_ClDyncam))
-	{
-		ConfigSlider(Tr("Max distance"), "cl_dyncam_max_distance", &g_Config.m_ClDyncamMaxDistance, 0, 2000);
-		ConfigSlider(Tr("Follow factor"), "cl_dyncam_follow_factor", &g_Config.m_ClDyncamFollowFactor, 0, 200);
-		ConfigSlider(Tr("Deadzone"), "cl_dyncam_deadzone", &g_Config.m_ClDyncamDeadzone, 1, 1300);
-		EndCard();
-	}
-	if(BeginCard("##zoom", Tr("Camera zoom"), Tr("How far the camera sees and how smooth it moves")))
-	{
-		ConfigSlider(Tr("Default zoom"), "cl_default_zoom", &g_Config.m_ClDefaultZoom, 0, 20);
-		ConfigSlider(Tr("Smooth zoom, ms"), "cl_smooth_zoom_time", &g_Config.m_ClSmoothZoomTime, 0, 5000);
-		ConfigSlider(Tr("Camera smoothness"), "cl_dyncam_smoothness", &g_Config.m_ClDyncamSmoothness, 0, 100);
-		ConfigSlider(Tr("Calm on fast mouse moves"), "cl_dyncam_stabilizing", &g_Config.m_ClDyncamStabilizing, 0, 100);
-		EndCard();
-	}
-	if(BeginCard("##binds", Tr("Key binds"), Tr("Click a key and press a new one, Esc cancels")))
-	{
-		Description(Tr("Hold modifiers for a shortcut. Delete clears the displayed key."));
-		CBinds &Binds = GameClient()->m_Binds;
-		for(int i = 0; i < (int)std::size(s_aBinds); i++)
-		{
-			char aKey[128];
-			Binds.GetKey(s_aBinds[i].m_pCommand, aKey, sizeof(aKey));
-			ImFont *pFont = Fonts().m_pSmall;
-			RowLabel(Tr(s_aBinds[i].m_pLabel), std::max(S(90.0f), pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, aKey).x + S(18.0f)));
-			ImGui::PushID(i);
-			if(BindChip("##bind", aKey, m_BindWaiting == i))
-			{
-				CancelBind();
-				m_BindWaiting = i;
-			}
-			if(m_BindWaiting == i && m_ConflictKey != KEY_UNKNOWN)
-			{
-				Binds.GetKeyBindName(m_ConflictKey, m_ConflictMask, aKey, sizeof(aKey));
-				const char *pAction = Tr("Custom command");
-				for(const auto &Entry : s_aBinds)
-					if(m_ConflictCommand == Entry.m_pCommand)
-						pAction = Tr(Entry.m_pLabel);
-				char aMessage[384];
-				str_format(aMessage, sizeof(aMessage), Tr("%s is already bound to %s."), aKey, pAction);
-				Description(aMessage);
-				if(Button(Tr("Replace"), true))
-					ApplyBind(m_ConflictKey, m_ConflictMask);
-				ImGui::SameLine();
-				if(Button(Tr("Cancel")))
-					CancelBind();
-			}
-			ImGui::PopID();
-		}
 		EndCard();
 	}
 	EndCardGrid();
@@ -692,6 +695,19 @@ void CXcMenu::RenderSettingsSound()
 void CXcMenu::RenderSettingsChat()
 {
 	BeginCardGrid("##chat", 2);
+	if(BeginCard("##chat_look", Tr("Chat"), Tr("How the chat looks"), &g_Config.m_ClShowChat))
+	{
+		ConfigSlider(Tr("Font size"), "cl_chat_size", &g_Config.m_ClChatFontSize, 10, 100);
+		ConfigSlider(Tr("Width"), "cl_chat_width", &g_Config.m_ClChatWidth, 140, 400);
+		ToggleRow(Tr("Old chat style"), "cl_chat_old", &g_Config.m_ClChatOld);
+		ToggleRow(Tr("Only friends"), "cl_show_chat_friends", &g_Config.m_ClShowChatFriends);
+		ToggleRow(Tr("Team colors"), "cl_chat_teamcolors", &g_Config.m_ClChatTeamColors);
+		ToggleRow(Tr("System messages"), "cl_show_chat_system", &g_Config.m_ClShowChatSystem);
+		ToggleRow(Tr("New messages slide in"), "xc_chat_anim", &g_Config.m_XcChatAnim);
+		ToggleRow(Tr("Server greeting box on join"), "xc_motd", &g_Config.m_XcMotd);
+		EndCard();
+	}
+
 	if(BeginCard("##chat_new", Tr("New chat"), Tr("Five looks, avatars, time, groups and an own input line. Needs the new HUD"), &g_Config.m_XcChatNew))
 	{
 		ParamLabel(Tr("Look"));
@@ -731,18 +747,6 @@ void CXcMenu::RenderSettingsChat()
 		ConfigSlider(Tr("Messages while typing"), "xc_chat_history", &g_Config.m_XcChatHistory, 5, 64);
 		if(!g_Config.m_XcHud)
 			Description(Tr("Turn on the new HUD in Settings > HUD"));
-		EndCard();
-	}
-	if(BeginCard("##chat_look", Tr("Chat"), Tr("How the chat looks"), &g_Config.m_ClShowChat))
-	{
-		ConfigSlider(Tr("Font size"), "cl_chat_size", &g_Config.m_ClChatFontSize, 10, 100);
-		ConfigSlider(Tr("Width"), "cl_chat_width", &g_Config.m_ClChatWidth, 140, 400);
-		ToggleRow(Tr("Old chat style"), "cl_chat_old", &g_Config.m_ClChatOld);
-		ToggleRow(Tr("Only friends"), "cl_show_chat_friends", &g_Config.m_ClShowChatFriends);
-		ToggleRow(Tr("Team colors"), "cl_chat_teamcolors", &g_Config.m_ClChatTeamColors);
-		ToggleRow(Tr("System messages"), "cl_show_chat_system", &g_Config.m_ClShowChatSystem);
-		ToggleRow(Tr("New messages slide in"), "xc_chat_anim", &g_Config.m_XcChatAnim);
-		ToggleRow(Tr("Server greeting box on join"), "xc_motd", &g_Config.m_XcMotd);
 		EndCard();
 	}
 	if(!g_Config.m_XcChatNew && BeginCard("##chat_style", Tr("Chat in the HUD style"), Tr("Plates in the theme colors, marks for mentions, team chat and whispers, a framed input"), &g_Config.m_XcChatStyle))
@@ -1160,31 +1164,6 @@ void CXcMenu::RenderSettingsGraphics()
 void CXcMenu::RenderSettingsHud()
 {
 	BeginCardGrid("##hud", 2);
-	if(BeginCard("##hud_main", Tr("New HUD"), Tr("Watermark, timer, speed and weapon in the style of the menu"), &g_Config.m_XcHud))
-	{
-		if(Button(Tr("Open the HUD editor"), true, -1.0f))
-			GameClient()->m_XcHud.SetEditing(true);
-		Description(Tr("Drag the elements in the game, the mouse wheel changes their size"));
-		ToggleRow(Tr("Watermark"), "xc_hud_watermark", &g_Config.m_XcHudWatermark);
-		ToggleRow(Tr("Timer"), "xc_hud_timer", &g_Config.m_XcHudTimer);
-		ToggleRow(Tr("Speed"), "xc_hud_speed", &g_Config.m_XcHudSpeed);
-		ToggleRow(Tr("Weapon"), "xc_hud_weapon", &g_Config.m_XcHudWeapon);
-		if(g_Config.m_XcHudWeapon)
-			ToggleRow(Tr("All weapons and jumps under the weapon"), "xc_hud_weapon_list", &g_Config.m_XcHudWeaponList);
-		ToggleRow(Tr("Hide the standard HUD in the corner (weapons, jumps, states)"), "xc_hud_hide_classic", &g_Config.m_XcHudHideClassic);
-		ToggleRow(Tr("Music"), "xc_hud_music", &g_Config.m_XcHudMusic);
-		ToggleRow(Tr("Keystrokes"), "xc_hud_keys", &g_Config.m_XcHudKeys);
-		ToggleRow(Tr("Effects (freeze, jetpack, endless hook...)"), "xc_hud_effects", &g_Config.m_XcHudEffects);
-		if(g_Config.m_XcHudEffects)
-		{
-			ToggleRow(Tr("Compact: icons and timers only"), "xc_hud_effects_compact", &g_Config.m_XcHudEffectsCompact);
-			ToggleRow(Tr("Notify when an effect starts or ends"), "xc_hud_effects_notify", &g_Config.m_XcHudEffectsNotify);
-		}
-		ToggleRow(Tr("Input delay of keys and mouse"), "xc_hud_latency", &g_Config.m_XcHudLatency);
-		ToggleRow(Tr("Focus mode (timer and speed only, no chat)"), "xc_focus_mode", &g_Config.m_XcFocusMode);
-		ToggleRow(Tr("Notifications"), "xc_hud_toasts", &g_Config.m_XcHudToasts);
-		EndCard();
-	}
 	if(BeginCard("##hud_classic", Tr("Standard DDNet HUD"), Tr("Turn off the whole standard HUD or only some of its parts"), &g_Config.m_XcHudClassic))
 	{
 		ToggleRow(Tr("Health and ammo"), "cl_showhud_healthammo", &g_Config.m_ClShowhudHealthAmmo);
@@ -1211,6 +1190,32 @@ void CXcMenu::RenderSettingsHud()
 		Description(Tr("The connection warning always stays. The vote panel is in the Scoreboard card"));
 		EndCard();
 	}
+
+	if(BeginCard("##hud_main", Tr("New HUD"), Tr("Watermark, timer, speed and weapon in the style of the menu"), &g_Config.m_XcHud))
+	{
+		if(Button(Tr("Open the HUD editor"), true, -1.0f))
+			GameClient()->m_XcHud.SetEditing(true);
+		Description(Tr("Drag the elements in the game, the mouse wheel changes their size"));
+		ToggleRow(Tr("Watermark"), "xc_hud_watermark", &g_Config.m_XcHudWatermark);
+		ToggleRow(Tr("Timer"), "xc_hud_timer", &g_Config.m_XcHudTimer);
+		ToggleRow(Tr("Speed"), "xc_hud_speed", &g_Config.m_XcHudSpeed);
+		ToggleRow(Tr("Weapon"), "xc_hud_weapon", &g_Config.m_XcHudWeapon);
+		if(g_Config.m_XcHudWeapon)
+			ToggleRow(Tr("All weapons and jumps under the weapon"), "xc_hud_weapon_list", &g_Config.m_XcHudWeaponList);
+		ToggleRow(Tr("Hide the standard HUD in the corner (weapons, jumps, states)"), "xc_hud_hide_classic", &g_Config.m_XcHudHideClassic);
+		ToggleRow(Tr("Music"), "xc_hud_music", &g_Config.m_XcHudMusic);
+		ToggleRow(Tr("Keystrokes"), "xc_hud_keys", &g_Config.m_XcHudKeys);
+		ToggleRow(Tr("Effects (freeze, jetpack, endless hook...)"), "xc_hud_effects", &g_Config.m_XcHudEffects);
+		if(g_Config.m_XcHudEffects)
+		{
+			ToggleRow(Tr("Compact: icons and timers only"), "xc_hud_effects_compact", &g_Config.m_XcHudEffectsCompact);
+			ToggleRow(Tr("Notify when an effect starts or ends"), "xc_hud_effects_notify", &g_Config.m_XcHudEffectsNotify);
+		}
+		ToggleRow(Tr("Input delay of keys and mouse"), "xc_hud_latency", &g_Config.m_XcHudLatency);
+		ToggleRow(Tr("Focus mode (timer and speed only, no chat)"), "xc_focus_mode", &g_Config.m_XcFocusMode);
+		ToggleRow(Tr("Notifications"), "xc_hud_toasts", &g_Config.m_XcHudToasts);
+		EndCard();
+	}
 	if(BeginCard("##hud_sizes", Tr("Sizes"), Tr("Size of every element in percent")))
 	{
 		ConfigSlider(Tr("Watermark"), "xc_hud_watermark_scale", &g_Config.m_XcHudWatermarkScale, 50, 200, "%d%%");
@@ -1222,6 +1227,25 @@ void CXcMenu::RenderSettingsHud()
 		ConfigSlider(Tr("Effects"), "xc_hud_effects_scale", &g_Config.m_XcHudEffectsScale, 50, 200, "%d%%");
 		EndCard();
 	}
+	if(BeginCard("##hud_scoreboard", Tr("Scoreboard"), Tr("The player list on Tab and the top of the server in the HUD")))
+	{
+		ToggleRow(Tr("Own scoreboard: teams, medals, times and pings"), "xc_scoreboard", &g_Config.m_XcScoreboard);
+		if(g_Config.m_XcScoreboard)
+		{
+			ToggleRow(Tr("Show clans"), "xc_scoreboard_clan", &g_Config.m_XcScoreboardClan);
+			ConfigSlider(Tr("Size"), "xc_scoreboard_scale", &g_Config.m_XcScoreboardScale, 60, 150, "%d%%");
+		}
+		else
+			ToggleRow(Tr("Standard scoreboard in the colors of the menu"), "xc_hud_scoreboard", &g_Config.m_XcHudScoreboard);
+		ToggleRow(Tr("Vote panel"), "xc_hud_classic_vote", &g_Config.m_XcHudClassicVote);
+		if(g_Config.m_XcHudClassicVote)
+			ToggleRow(Tr("Vote panel in the same style"), "xc_hud_votes", &g_Config.m_XcHudVotes);
+		ToggleRow(Tr("Top of the server in the HUD"), "xc_hud_minitop", &g_Config.m_XcHudMinitop);
+		if(g_Config.m_XcHudMinitop)
+			ConfigSlider(Tr("Players in the list"), "xc_hud_minitop_count", &g_Config.m_XcHudMinitopCount, 1, 5);
+		EndCard();
+	}
+
 	if(BeginCard("##music_player", Tr("Music player"), Tr("What plays in the browser or a music app: YouTube, SoundCloud, Yandex Music, Spotify..."), &g_Config.m_XcMusic))
 	{
 		if(!GameClient()->m_XcMusic.Supported())
@@ -1252,24 +1276,6 @@ void CXcMenu::RenderSettingsHud()
 		ConfigSlider(Tr("Shift against the music"), "xc_lyrics_offset", &g_Config.m_XcLyricsOffset, -5000, 5000, "%d ms");
 		ToggleRow(Tr("More sources: NetEase Music and lyrics without times (marked with \xe2\x89\x88)"), "xc_lyrics_extra", &g_Config.m_XcLyricsExtra);
 		Description(Tr("The lyrics come from lrclib.net and NetEase Music by the title and the artist. A song not found is looked for again in two minutes"));
-		EndCard();
-	}
-	if(BeginCard("##hud_scoreboard", Tr("Scoreboard"), Tr("The player list on Tab and the top of the server in the HUD")))
-	{
-		ToggleRow(Tr("Own scoreboard: teams, medals, times and pings"), "xc_scoreboard", &g_Config.m_XcScoreboard);
-		if(g_Config.m_XcScoreboard)
-		{
-			ToggleRow(Tr("Show clans"), "xc_scoreboard_clan", &g_Config.m_XcScoreboardClan);
-			ConfigSlider(Tr("Size"), "xc_scoreboard_scale", &g_Config.m_XcScoreboardScale, 60, 150, "%d%%");
-		}
-		else
-			ToggleRow(Tr("Standard scoreboard in the colors of the menu"), "xc_hud_scoreboard", &g_Config.m_XcHudScoreboard);
-		ToggleRow(Tr("Vote panel"), "xc_hud_classic_vote", &g_Config.m_XcHudClassicVote);
-		if(g_Config.m_XcHudClassicVote)
-			ToggleRow(Tr("Vote panel in the same style"), "xc_hud_votes", &g_Config.m_XcHudVotes);
-		ToggleRow(Tr("Top of the server in the HUD"), "xc_hud_minitop", &g_Config.m_XcHudMinitop);
-		if(g_Config.m_XcHudMinitop)
-			ConfigSlider(Tr("Players in the list"), "xc_hud_minitop_count", &g_Config.m_XcHudMinitopCount, 1, 5);
 		EndCard();
 	}
 	if(BeginCard("##hud_wheels", Tr("Wheels"), Tr("Emote wheel and spectator menu in the colors of the menu"), &g_Config.m_XcHudWheels))

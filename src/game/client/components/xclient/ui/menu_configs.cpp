@@ -189,21 +189,36 @@ static void SanitizeName(char *pName)
 
 void CXcMenu::RenderConfigs()
 {
+	// A full config must never capture an unconfirmed theme.
+	CancelThemePreview();
 	const STheme &t = Theme();
 	if(m_ConfigsDirty)
 		RefreshConfigList();
 
-	const float DetailsWidth = S(340.0f);
 	const ImVec2 Area = ImGui::GetContentRegionAvail();
-	const float ListWidth = Area.x - DetailsWidth - S(16.0f);
+	const bool Stack = Area.x < S(660.0f);
+	const float DetailsWidth = Stack ? Area.x : S(340.0f);
+	const float ListWidth = Stack ? Area.x : Area.x - DetailsWidth - S(16.0f);
+	const float PaneHeight = Stack ? (Area.y - S(16.0f)) * 0.5f : Area.y;
 	const ImVec2 ListPos = ImGui::GetCursorScreenPos();
 
-	ImGui::BeginChild("##config_list", ImVec2(ListWidth, Area.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+	ImGui::BeginChild("##config_list", ImVec2(ListWidth, PaneHeight), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
 	Header(Tr("Configs"));
 	Description(Tr("Your Exora Client settings, saved locally. Share a config with a short code."));
 	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
 
-	BeginCardGrid("##config_actions", 2);
+	if(Button(Tr("Theme presets"), false, -1.0f))
+	{
+		m_Page = PAGE_SETTINGS;
+		m_SettingsSection = SETTINGS_INTERFACE;
+		m_aVisPickedCard[1] = "##presets";
+		m_aVisSearch[0] = 0;
+		m_ScrollTarget = 0.0f;
+		HighlightCard("##presets");
+		m_ScrollToHighlight = true;
+	}
+
+	BeginCardGrid("##config_actions", ListWidth < S(500.0f) ? 1 : 2);
 	if(BeginCard("##new", Tr("New config"), Tr("Saves your current settings")))
 	{
 		InputText("##new_name", m_aNewConfigName, sizeof(m_aNewConfigName), Tr("Config name"));
@@ -291,13 +306,13 @@ void CXcMenu::RenderConfigs()
 	ImGui::EndChild();
 
 	// details of the selected config
-	ImGui::SetCursorScreenPos(ImVec2(ListPos.x + ListWidth + S(16.0f), ListPos.y));
-	ImGui::BeginChild("##config_details_area", ImVec2(DetailsWidth, Area.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+	ImGui::SetCursorScreenPos(Stack ? ImVec2(ListPos.x, ListPos.y + PaneHeight + S(16.0f)) : ImVec2(ListPos.x + ListWidth + S(16.0f), ListPos.y));
+	ImGui::BeginChild("##config_details_area", ImVec2(DetailsWidth, PaneHeight), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 	const ImVec2 PanelMin = ImGui::GetCursorScreenPos();
-	PanelRect(ImGui::GetWindowDrawList(), PanelMin, ImVec2(PanelMin.x + DetailsWidth, PanelMin.y + Area.y), S(14.0f), t.m_Card);
+	PanelRect(ImGui::GetWindowDrawList(), PanelMin, ImVec2(PanelMin.x + DetailsWidth, PanelMin.y + PaneHeight), S(14.0f), t.m_Card);
 	const float Pad = S(18.0f);
 	ImGui::SetCursorScreenPos(ImVec2(PanelMin.x + Pad, PanelMin.y + Pad));
-	ImGui::BeginChild("##config_details", ImVec2(DetailsWidth - Pad * 2.0f, Area.y - Pad * 2.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+	ImGui::BeginChild("##config_details", ImVec2(DetailsWidth - Pad * 2.0f, PaneHeight - Pad * 2.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
 	const auto Selected = std::find_if(m_vConfigs.begin(), m_vConfigs.end(), [&](const SConfigEntry &Entry) { return Entry.m_Name == m_SelectedConfig; });
 	// the rename field follows the selection, however it changed (click, save, import, rename)
 	if(m_RenameFor != m_SelectedConfig)

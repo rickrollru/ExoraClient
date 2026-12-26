@@ -145,11 +145,23 @@ bool CXcMenu::IsOnline() const
 	return Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK;
 }
 
+void CXcMenu::ClearDeleteConfirmations()
+{
+	m_PresetDeleteArmed.clear();
+	m_BgDeleteArmed.clear();
+	m_CosmeticDeleteArmed.clear();
+	m_DemoDeleteArmed.clear();
+	m_DeleteArmedUntil = 0.0f;
+}
+
 void CXcMenu::SetActive(bool Active)
 {
 	if(Active == m_Active)
 		return;
 	m_Active = Active;
+	if(!Active)
+		CancelThemePreview();
+	ClearDeleteConfirmations();
 	CancelBind();
 	m_SearchOpen = false;
 	m_aVisSearch[0] = '\0';
@@ -180,6 +192,7 @@ void CXcMenu::OpenClassicMenu()
 
 void CXcMenu::OnStateChange(int NewState, int OldState)
 {
+	CancelThemePreview();
 	if(!g_Config.m_XcNewMenu)
 		return;
 	// joining a server shows the game, leaving it shows the menu again;
@@ -273,12 +286,36 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 	{
 		if(ImGui::GetIO().WantTextInput || m_StartLocked)
 			m_Backend.OnInput(Event);
+		else if((m_Page == PAGE_CONFIGS && ImGui::GetTime() < m_DeleteArmedUntil) ||
+			(m_Page == PAGE_DEMOS && !m_DemoDeleteArmed.empty() && ImGui::GetTime() < m_DemoDeleteArmedUntil) ||
+			(m_Page == PAGE_SETTINGS && !m_PresetDeleteArmed.empty() && ImGui::GetTime() < m_PresetDeleteArmedUntil) ||
+			(!m_BgDeleteArmed.empty() && ImGui::GetTime() < m_BgDeleteArmedUntil) ||
+			(!m_CosmeticDeleteArmed.empty() && ImGui::GetTime() < m_CosmeticDeleteArmedUntil))
+			ClearDeleteConfirmations();
+		else if(m_ThemePreview)
+			CancelThemePreview();
+		else if(m_Page == PAGE_DEMOS && m_aDemoSearch[0])
+		{
+			m_aDemoSearch[0] = '\0';
+			m_DemosViewDirty = true;
+		}
+		else if(m_Page == PAGE_VOTES && m_aVoteFilter[0])
+			m_aVoteFilter[0] = '\0';
 		else if(m_Page == PAGE_SERVERS && m_BrowserDrawerOpen)
 			m_BrowserDrawerOpen = false;
 		else if(m_Page == PAGE_SERVERS && m_ServerExpanded)
 			m_ServerExpanded = false;
+		else if(m_Page == PAGE_SERVERS && g_Config.m_BrFilterString[0])
+		{
+			g_Config.m_BrFilterString[0] = '\0';
+			Client()->ServerBrowserUpdate();
+		}
 		else if(m_Page == PAGE_VISUALS && m_aVisSearch[0])
 			m_aVisSearch[0] = '\0';
+		else if(m_Page == PAGE_SETTINGS && m_SettingsSection == SETTINGS_TCLIENT && m_aTcSearch[0])
+			m_aTcSearch[0] = '\0';
+		else if(m_Page == PAGE_SETTINGS && m_SettingsSection == SETTINGS_DDNET && m_aDdSearch[0])
+			m_aDdSearch[0] = '\0';
 		else if(m_Page == PAGE_HOME && GameHome() && GameHomeEscape())
 			return true;
 		else if(m_Page != PAGE_HOME)
@@ -608,7 +645,11 @@ void CXcMenu::OnRender()
 
 	m_Backend.NewFrame(Dt, Ui()->UpdatedMousePos());
 	SetCursorSlowsDown(true); // OnCursorMove slows the mouse during Shift drags of the menu
+	const int PreviousPage = m_Page;
 	RenderFrame();
+	if(m_Page != PreviousPage)
+		ClearDeleteConfirmations();
+	RenderThemePreview();
 	SetCursorSlowsDown(false);
 	m_Backend.Render();
 	// the HUD island stays on the screen over the menu in game
