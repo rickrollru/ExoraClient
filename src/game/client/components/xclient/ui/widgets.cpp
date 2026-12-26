@@ -883,7 +883,7 @@ namespace XcUi
 			Appear = 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x); // ease out
 		}
 		Grid.m_NumCards++;
-		Grid.m_Rise = (1.0f - Appear) * S(s_PanelColumns ? 5.0f : 16.0f);
+		Grid.m_Rise = (1.0f - Appear) * S(s_PanelColumns ? 9.0f : 16.0f);
 		Grid.m_CardPos.y += Grid.m_Rise;
 		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Appear);
 		Grid.m_CardId = ImGui::GetID(pId);
@@ -937,8 +937,6 @@ namespace XcUi
 			const bool TitleHit = ImGui::ItemAdd(Header, HeaderId) && (!OverSwitch || ImGui::GetActiveID() == HeaderId) &&
 				ImGui::ButtonBehavior(Header, HeaderId, &OverTitle, &Held) && !OverSwitch;
 			Grid.m_HeaderHovered = OverTitle && !OverSwitch;
-			if(Grid.m_HeaderHovered)
-				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			ImFont *pFont = Fonts().m_pLabel;
 			char aTitle[256];
 			XcFitText(pFont, pFont->FontSize, pTitle, LabelWidth, aTitle, sizeof(aTitle));

@@ -101,11 +101,11 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	else
 	{
 		// Reverse in place on a second click. Never animate between absolute screen coordinates.
-		const float Delta = Dt * AnimationSpeed() / 0.235f;
+		const float Delta = Dt * AnimationSpeed() / 0.28f;
 		m_RailProgress += std::clamp(Target - m_RailProgress, -Delta, Delta);
 	}
-	const float Reveal = m_RailProgress * m_RailProgress * (3.0f - 2.0f * m_RailProgress);
-	const float LabelAlpha = std::clamp((Reveal - 0.23f) / 0.77f, 0.0f, 1.0f);
+	const float Reveal = SmoothStep01(m_RailProgress);
+	const float LabelAlpha = SmoothStep01((Reveal - 0.42f) / 0.52f);
 	const float FullRail = std::clamp(W * 0.21f, S(178.0f), S(224.0f));
 	const float RailW = std::round(S(60.0f) + (FullRail - S(60.0f)) * Reveal);
 	const float TopH = S(52.0f);
@@ -147,11 +147,14 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		const bool Hit = ImGui::InvisibleButton(pId, ImVec2(Width, S(28.0f)));
 		const bool Over = ImGui::IsItemHovered();
 		const float Hover = Animate(ImGui::GetID(pId) + 1, Over || Active ? 1.0f : 0.0f, 19.0f);
-		const ImVec2 End(X + Width, Y + S(14.0f));
-		pDraw->AddRectFilled(P, End, Col(t.m_Text, 0.012f + Hover * 0.056f), S(7.0f));
-		pDraw->AddRect(P, End, Col(t.m_Border), S(7.0f));
+		const float Press = Animate(ImGui::GetID(pId) + 2, ImGui::IsItemActive() ? 1.0f : 0.0f, 32.0f);
+		const float Inset = S(1.5f) * Press;
+		const ImVec2 Start(P.x + Inset, P.y + Inset);
+		const ImVec2 End(X + Width - Inset, Y + S(14.0f) - Inset);
+		pDraw->AddRectFilled(Start, End, Col(t.m_Text, 0.012f + Hover * 0.056f), S(7.0f));
+		pDraw->AddRect(Start, End, Col(t.m_Border), S(7.0f));
 		const ImU32 Color = Col(Mix(t.m_TextMuted, t.m_Text, Hover));
-		DrawIcon(pDraw, pLabel, S(13.0f), ImVec2(X + (pCaption ? S(15.0f) : Width * 0.5f), Y), Color, pIcon);
+		DrawIcon(pDraw, pLabel, S(13.0f + Hover - Press), ImVec2(X + (pCaption ? S(15.0f) : Width * 0.5f), Y), Color, pIcon);
 		if(pCaption)
 			Text(pDraw, pSmall, pCaption, X + S(28.0f), Y, Col(t.m_TextSecondary));
 		if(Over && pHint && !pCaption && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
@@ -169,12 +172,11 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		PlayUiSound(SOUND_CLICK);
 	}
 	const bool OverLogo = ImGui::IsItemHovered();
-	if(OverLogo)
-		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-	if(OverLogo && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+	const float LogoHover = Animate(ImGui::GetID("##logo_hover"), OverLogo ? 1.0f : 0.0f, 16.0f);
+	if(OverLogo && m_RailProgress == Target && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
 		ImGui::SetTooltip("%s", Compact ? Tr("Expand sidebar") : Tr("Collapse sidebar"));
 	const float IconX = Min.x + S(30.0f);
-	DrawLogo(pDraw, ImVec2(IconX, Mid), S(27.0f), t.m_Accent, 1.0f, !t.m_Dark);
+	DrawLogo(pDraw, ImVec2(IconX, Mid), S(27.0f + 2.0f * LogoHover), t.m_Accent, 1.0f, !t.m_Dark);
 	if(LabelAlpha > 0.0f)
 	{
 		pDraw->PushClipRect(Min, ImVec2(Split - S(30.0f), Max.y), true);
@@ -183,16 +185,25 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	}
 
 	const float BottomY = Max.y - S(26.0f);
-	const bool StackFooter = RailW < S(142.0f);
-	const float FooterW = StackFooter ? S(40.0f) : (RailW - S(32.0f)) / 3.0f;
+	// Fade the middle action before the outer buttons slide into a stack.
+	const float ThemeAlpha = SmoothStep01((RailW - S(142.0f)) / S(36.0f));
+	const float Stack = 1.0f - SmoothStep01((RailW - S(80.0f)) / S(80.0f));
+	const float FooterW = std::clamp((RailW - S(32.0f)) / 3.0f, S(36.0f), S(64.0f)) + S(4.0f) * Stack;
 	const float FooterX = Min.x + S(10.0f);
-	const float SwitchY = BottomY - (StackFooter ? S(34.0f) : 0.0f);
+	const float SwitchY = BottomY - S(34.0f) * Stack;
 	if(Action("##find", FooterX, BottomY, FooterW, XC_ICON_SEARCH, Tr("Search (Ctrl+F)"), nullptr, m_SearchOpen))
 		OpenSearch();
-	if(!StackFooter && Action("##themes", FooterX + FooterW + S(6.0f), BottomY, FooterW, XC_ICON_PALETTE, Tr("Theme presets"), nullptr))
-		OpenThemePresets();
+	if(ThemeAlpha > 0.0f)
+	{
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ThemeAlpha);
+		ImGui::BeginDisabled(ThemeAlpha < 0.1f);
+		if(Action("##themes", FooterX + FooterW + S(6.0f), BottomY, FooterW, XC_ICON_PALETTE, Tr("Theme presets"), nullptr))
+			OpenThemePresets();
+		ImGui::EndDisabled();
+		ImGui::PopStyleVar();
+	}
 	const char *pOther = SettingsKind ? Tr("Visuals") : Tr("Settings");
-	if(Action("##switch", StackFooter ? FooterX : Split - S(10.0f) - FooterW, SwitchY, FooterW, SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR, pOther, nullptr))
+	if(Action("##switch", Split - S(10.0f) - FooterW, SwitchY, FooterW, SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR, pOther, nullptr))
 	{
 		m_Page = SettingsKind ? PAGE_VISUALS : PAGE_SETTINGS;
 		m_PageAppear = 0.0f;
@@ -200,7 +211,20 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	const float LabelX = Min.x + S(47.0f) - S(4.0f) * (1.0f - Reveal);
 	// Keep the equipped tee above the scrolling categories, also in icon-only mode.
 	const float ProfileY = Min.y + TopH + S(30.0f);
-	const float Half = S(23.0f);
+	const ImVec2 ProfileMin(Min.x + S(9.0f), ProfileY - S(20.0f));
+	ImGui::SetCursorScreenPos(ProfileMin);
+	if(ImGui::InvisibleButton("##player_profile", ImVec2(RailW - S(18.0f), S(40.0f))))
+	{
+		m_Page = PAGE_SETTINGS;
+		m_SettingsSection = SETTINGS_PLAYER;
+		m_ScrollTarget = 0.0f;
+		PlayUiSound(SOUND_TAB);
+	}
+	const bool ProfileHovered = ImGui::IsItemHovered();
+	const float ProfileHover = Animate(ImGui::GetID("##profile_hover"), ProfileHovered ? 1.0f : 0.0f, 18.0f);
+	const float Selected = Animate(ImGui::GetID("##profile_selected"), SettingsKind && Section == SETTINGS_PLAYER ? 1.0f : 0.0f, 18.0f);
+	pDraw->AddRectFilled(ProfileMin, ImVec2(Split - S(9.0f), ProfileY + S(20.0f)), Col(t.m_Text, Selected * 0.058f + ProfileHover * 0.034f), S(7.0f));
+	const float Half = S(23.0f + ProfileHover);
 	STeeDraw Avatar = {this, {IconX - Half, ProfileY - Half, IconX + Half, ProfileY + Half}, false, 0, ""};
 	Avatar.m_Profile = true;
 	Avatar.m_Alpha = ImGui::GetStyle().Alpha;
@@ -215,8 +239,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		Text(pDraw, pLabel, aName, LabelX + S(6.0f), ProfileY, Col(t.m_Text, LabelAlpha));
 		pDraw->PopClipRect();
 	}
-	if((Compact || str_comp(aName, pProfile)) && ImGui::IsMouseHoveringRect(ImVec2(Min.x, ProfileY - Half), ImVec2(Split, ProfileY + Half)))
-		ImGui::SetTooltip("%s", pProfile);
+	if(ProfileHovered && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+		ImGui::SetTooltip("%s", LabelAlpha == 0.0f || str_comp(aName, pProfile) ? pProfile : Tr("Player"));
 
 	const float NavTop = ProfileY + S(25.0f);
 	ImGui::SetCursorScreenPos(ImVec2(Min.x, NavTop));
@@ -228,11 +252,11 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, S(2.0f)));
 	const auto Group = [&](const char *pTitle, std::initializer_list<int> Items) {
 		const float Y = ImGui::GetCursorScreenPos().y;
-		const float HeadingH = S(12.0f) + S(16.0f) * Reveal;
+		const float HeadingH = S(16.0f) + S(12.0f) * Reveal;
 		if(LabelAlpha > 0.0f)
 			Text(pNav, pSmall, pTitle, Min.x + S(19.0f), Y + HeadingH * 0.55f, Col(t.m_TextMuted, LabelAlpha));
-		else
-			pNav->AddLine(ImVec2(Min.x + S(18.0f), Y + HeadingH * 0.5f), ImVec2(Split - S(18.0f), Y + HeadingH * 0.5f), Col(t.m_Border));
+		if(LabelAlpha < 1.0f)
+			pNav->AddLine(ImVec2(Min.x + S(18.0f), Y + HeadingH * 0.5f), ImVec2(Split - S(18.0f), Y + HeadingH * 0.5f), Col(t.m_Border, 1.0f - LabelAlpha));
 		ImGui::Dummy(ImVec2(1.0f, HeadingH));
 		for(int i : Items)
 		{
@@ -247,12 +271,12 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			const float Center = P.y + RowH * 0.5f;
 			pNav->AddRectFilled(P, ImVec2(Split - S(9.0f), P.y + RowH), Col(t.m_Text, On * 0.058f + Hover * 0.034f), S(7.0f));
 			const ImU32 IconColor = Col(Mix(t.m_TextMuted, t.m_Text, std::max(On, Hover)));
-			DrawIcon(pNav, pLabel, S(15.0f), ImVec2(IconX, Center), IconColor, apIcons[i]);
+			DrawIcon(pNav, pLabel, S(15.0f), ImVec2(IconX + S(2.0f) * Hover * Reveal, Center), IconColor, apIcons[i]);
 			char aLabel[128];
 			XcFitText(pLabel, pLabel->FontSize, apLabels[i], FullRail - S(62.0f), aLabel, sizeof(aLabel));
 			if(LabelAlpha > 0.0f)
-				Text(pNav, pLabel, aLabel, LabelX, Center, Col(Mix(t.m_TextMuted, t.m_Text, std::max(On, Hover)), LabelAlpha));
-			if(Hovered && (Compact || str_comp(aLabel, apLabels[i])))
+				Text(pNav, pLabel, aLabel, LabelX + S(2.0f) * Hover * Reveal, Center, Col(Mix(t.m_TextMuted, t.m_Text, std::max(On, Hover)), LabelAlpha));
+			if(Hovered && m_RailProgress == Target && (LabelAlpha == 0.0f || str_comp(aLabel, apLabels[i])))
 				ImGui::SetTooltip("%s", apLabels[i]);
 			if(NewSection && Active && !ImGui::IsItemVisible())
 				ImGui::SetScrollHereY(0.5f);
@@ -266,7 +290,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	};
 	if(SettingsKind)
 	{
-		Group(Tr("Game"), {SETTINGS_PLAYER, SETTINGS_CONTROLS, SETTINGS_GRAPHICS, SETTINGS_SOUND});
+		Group(Tr("Game"), {SETTINGS_CONTROLS, SETTINGS_GRAPHICS, SETTINGS_SOUND});
 		Group(Tr("Appearance"), {SETTINGS_INTERFACE, SETTINGS_BACKGROUND, SETTINGS_HUD, SETTINGS_TEXTURES});
 		Group(Tr("Social"), {SETTINGS_ONLINE, SETTINGS_CHAT, SETTINGS_WARLIST});
 		Group(Tr("Advanced"), {SETTINGS_TCLIENT, SETTINGS_DDNET});
@@ -308,7 +332,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			Fold = m_AllFolded ? 1 : -1;
 		float X = Split + Pad;
 		pDraw->PushClipRect(ImVec2(X, Min.y), ImVec2(FoldX - S(8.0f), Min.y + TopH), true);
-		if(BodyW > S(495.0f))
+		if(W - FullRail - Pad * 2.0f > S(495.0f))
 		{
 			const char *pGroup = SettingsKind ? Tr("Settings") : Tr("Visuals");
 			Text(pDraw, pSmall, pGroup, X, Mid, Col(t.m_TextMuted));
