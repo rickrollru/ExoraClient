@@ -169,6 +169,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		PlayUiSound(SOUND_CLICK);
 	}
 	const bool OverLogo = ImGui::IsItemHovered();
+	if(OverLogo)
+		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 	if(OverLogo && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
 		ImGui::SetTooltip("%s", Compact ? Tr("Expand sidebar") : Tr("Collapse sidebar"));
 	const float IconX = Min.x + S(30.0f);
@@ -179,11 +181,6 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		Text(pDraw, Fonts().m_pTitle, "Exora", Min.x + S(49.0f), Mid, Col(t.m_Text, LabelAlpha));
 		pDraw->PopClipRect();
 	}
-	const float ChevronX = Min.x + RailW - S(10.0f) - S(10.0f) * Reveal;
-	const float Offset = S(3.0f) * (1.0f - 2.0f * Reveal);
-	const ImU32 Ink = Col(OverLogo ? t.m_Text : t.m_TextMuted, 0.5f + Reveal * 0.5f);
-	pDraw->AddLine(ImVec2(ChevronX - Offset, Mid - S(4.0f)), ImVec2(ChevronX + Offset, Mid), Ink, S(1.5f));
-	pDraw->AddLine(ImVec2(ChevronX + Offset, Mid), ImVec2(ChevronX - Offset, Mid + S(4.0f)), Ink, S(1.5f));
 
 	const float BottomY = Max.y - S(26.0f);
 	const bool StackFooter = RailW < S(142.0f);
