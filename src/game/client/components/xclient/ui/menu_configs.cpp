@@ -194,8 +194,6 @@ void CXcMenu::OpenThemePresets()
 	else
 		m_Page = PAGE_SETTINGS;
 	m_SettingsSection = SETTINGS_INTERFACE;
-	m_PanelSearch = m_FocusPanelSearch = false;
-	m_aVisSearch[0] = 0;
 	m_ScrollTarget = 0.0f;
 	HighlightCard("##presets");
 	m_ScrollToHighlight = true;

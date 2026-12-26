@@ -186,42 +186,48 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	pDraw->AddLine(ImVec2(ChevronX + Offset, Mid), ImVec2(ChevronX - Offset, Mid + S(4.0f)), Ink, S(1.5f));
 
 	const float BottomY = Max.y - S(26.0f);
-	const float FooterW = (RailW - S(32.0f)) / 3.0f;
+	const bool StackFooter = RailW < S(142.0f);
+	const float FooterW = StackFooter ? S(40.0f) : (RailW - S(32.0f)) / 3.0f;
 	const float FooterX = Min.x + S(10.0f);
-	if(!Compact && Reveal > 0.85f)
-	{
-		if(Action("##find", FooterX, BottomY, FooterW, XC_ICON_SEARCH, Tr("Search (Ctrl+F)"), nullptr, m_PanelSearch))
-			m_PanelSearch = m_FocusPanelSearch = true;
-		if(Action("##themes", FooterX + FooterW + S(6.0f), BottomY, FooterW, XC_ICON_PALETTE, Tr("Theme presets"), nullptr))
-			OpenThemePresets();
-	}
+	const float SwitchY = BottomY - (StackFooter ? S(34.0f) : 0.0f);
+	if(Action("##find", FooterX, BottomY, FooterW, XC_ICON_SEARCH, Tr("Search (Ctrl+F)"), nullptr, m_SearchOpen))
+		OpenSearch();
+	if(!StackFooter && Action("##themes", FooterX + FooterW + S(6.0f), BottomY, FooterW, XC_ICON_PALETTE, Tr("Theme presets"), nullptr))
+		OpenThemePresets();
 	const char *pOther = SettingsKind ? Tr("Visuals") : Tr("Settings");
-	if(Action("##switch", Split - S(10.0f) - std::max(S(40.0f), FooterW), BottomY, std::max(S(40.0f), FooterW), SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR, pOther, nullptr))
+	if(Action("##switch", StackFooter ? FooterX : Split - S(10.0f) - FooterW, SwitchY, FooterW, SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR, pOther, nullptr))
 	{
 		m_Page = SettingsKind ? PAGE_VISUALS : PAGE_SETTINGS;
-		m_PanelSearch = m_FocusPanelSearch = false;
-		m_aVisSearch[0] = 0;
 		m_PageAppear = 0.0f;
 	}
-	const float NavTop = Min.y + TopH + S(6.0f);
+	const float LabelX = Min.x + S(47.0f) - S(4.0f) * (1.0f - Reveal);
+	// Keep the equipped tee above the scrolling categories, also in icon-only mode.
+	const float ProfileY = Min.y + TopH + S(30.0f);
+	const float Half = S(23.0f);
+	STeeDraw Avatar = {this, {IconX - Half, ProfileY - Half, IconX + Half, ProfileY + Half}, false, 0, ""};
+	Avatar.m_Profile = true;
+	Avatar.m_Alpha = ImGui::GetStyle().Alpha;
+	pDraw->AddCallback(TeePreviewCallback, &Avatar, sizeof(Avatar));
+	pDraw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+	const char *pProfile = XcStreamer::OwnName(g_Config.m_PlayerName[0] ? g_Config.m_PlayerName : Client()->PlayerName());
+	char aName[128];
+	XcFitText(pLabel, pLabel->FontSize, pProfile, FullRail - S(68.0f), aName, sizeof(aName));
+	if(LabelAlpha > 0.0f)
+	{
+		pDraw->PushClipRect(Min, ImVec2(Split - S(8.0f), Max.y), true);
+		Text(pDraw, pLabel, aName, LabelX + S(6.0f), ProfileY, Col(t.m_Text, LabelAlpha));
+		pDraw->PopClipRect();
+	}
+	if((Compact || str_comp(aName, pProfile)) && ImGui::IsMouseHoveringRect(ImVec2(Min.x, ProfileY - Half), ImVec2(Split, ProfileY + Half)))
+		ImGui::SetTooltip("%s", pProfile);
+
+	const float NavTop = ProfileY + S(25.0f);
 	ImGui::SetCursorScreenPos(ImVec2(Min.x, NavTop));
 	ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, S(5.0f));
-	ImGui::BeginChild(SettingsKind ? "##settings_nav" : "##visuals_nav", ImVec2(RailW, H - TopH - S(60.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+	ImGui::BeginChild(SettingsKind ? "##settings_nav" : "##visuals_nav", ImVec2(RailW, SwitchY - NavTop - S(28.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
 	ImGui::PopStyleVar();
 	ImDrawList *pNav = ImGui::GetWindowDrawList();
 	const float RowH = S(33.0f);
-	const float LabelX = Min.x + S(47.0f) - S(4.0f) * (1.0f - Reveal);
-	const char *pProfile = XcStreamer::OwnName(g_Config.m_PlayerName[0] ? g_Config.m_PlayerName : Client()->PlayerName());
-	const float ProfileY = ImGui::GetCursorScreenPos().y + S(19.0f);
-	pNav->AddCircleFilled(ImVec2(IconX, ProfileY), S(12.0f), Col(t.m_Accent, 0.13f), 24);
-	DrawIcon(pNav, pLabel, S(12.0f), ImVec2(IconX, ProfileY), Col(t.m_Accent), XC_ICON_USER);
-	if(LabelAlpha > 0.0f)
-	{
-		char aName[128];
-		XcFitText(pLabel, pLabel->FontSize, pProfile, FullRail - S(62.0f), aName, sizeof(aName));
-		Text(pNav, pLabel, aName, LabelX, ProfileY, Col(t.m_Text, LabelAlpha));
-	}
-	ImGui::Dummy(ImVec2(1.0f, S(35.0f)));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, S(2.0f)));
 	const auto Group = [&](const char *pTitle, std::initializer_list<int> Items) {
 		const float Y = ImGui::GetCursorScreenPos().y;
@@ -237,7 +243,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			const ImVec2 P(Min.x + S(9.0f), ImGui::GetCursorScreenPos().y);
 			ImGui::SetCursorScreenPos(P);
 			const bool Clicked = ImGui::InvisibleButton("##nav_item", ImVec2(RailW - S(18.0f), RowH));
-			const bool Active = Section == i && !m_PanelSearch;
+			const bool Active = Section == i;
 			const bool Hovered = ImGui::IsItemHovered();
 			const float Hover = Animate(ImGui::GetID("##over"), Hovered ? 1.0f : 0.0f, 20.0f);
 			const float On = Animate(ImGui::GetID("##on"), Active ? 1.0f : 0.0f, 18.0f);
@@ -256,8 +262,6 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			if(Clicked)
 			{
 				Section = i;
-				m_PanelSearch = m_FocusPanelSearch = false;
-				m_aVisSearch[0] = 0;
 				PlayUiSound(SOUND_TAB);
 			}
 			ImGui::PopID();
@@ -282,8 +286,6 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	const float CloseX = Max.x - Pad - S(30.0f);
 	if(Action("##vis_close", CloseX, Mid, S(30.0f), XC_ICON_XMARK, Tr("Close"), nullptr))
 	{
-		m_PanelSearch = false;
-		m_aVisSearch[0] = 0;
 		if(IsOnline())
 			SetActive(false);
 		else
@@ -294,19 +296,14 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	const bool FitsTwo = W - FullRail - Pad * 2.0f >= S(720.0f);
 	const int Columns = FitsTwo ? g_Config.m_XcMenuColumns : 1;
 	int Fold = 0;
-	if(!m_PanelSearch && !m_FocusPanelSearch)
 	{
-		const bool ShowFind = Compact || Reveal <= 0.85f;
-		const float FindX = CloseX - (ShowFind ? S(36.0f) : 0.0f);
-		if(ShowFind && Action("##panel_find", FindX, Mid, S(30.0f), XC_ICON_SEARCH, Tr("Search (Ctrl+F)"), nullptr))
-			m_PanelSearch = m_FocusPanelSearch = true;
 		const bool Wide = W - FullRail - Pad * 2.0f > S(635.0f);
 		const char *pFold = m_AllFolded ? Tr("Expand all") : Tr("Collapse all");
 		const char *pColumns = Columns == 1 ? Tr("One column") : Tr("Two columns");
 		const auto WidthFor = [&](const char *pText) {
 			return Wide ? S(39.0f) + pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, pText).x : S(30.0f);
 		};
-		const float ColumnX = FindX - (FitsTwo ? WidthFor(pColumns) + S(6.0f) : 0.0f);
+		const float ColumnX = CloseX - (FitsTwo ? WidthFor(pColumns) + S(6.0f) : 0.0f);
 		if(FitsTwo && Action("##columns", ColumnX, Mid, WidthFor(pColumns), XC_ICON_LAYERS, pColumns, Wide ? pColumns : nullptr))
 			g_Config.m_XcMenuColumns = Columns == 1 ? 2 : 1;
 		const float FoldX = ColumnX - WidthFor(pFold) - S(6.0f);
@@ -334,97 +331,34 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		}
 	}
 	// Keep the input and its clear button stationary while focus changes.
-	bool QueryChanged = false;
-	if(m_PanelSearch || m_FocusPanelSearch)
-	{
-		m_PanelSearch = true;
-		const float X = Min.x + RailW;
-		const float CenterY = Min.y + TopH * 0.5f;
-		const float FieldH = S(36.0f);
-		const float FieldW = std::min(S(540.0f), CloseX - X - Pad * 2.0f);
-		const ImVec2 SMin(X + Pad, std::round(CenterY - FieldH * 0.5f));
-		const ImVec2 SMax(SMin.x + FieldW, SMin.y + FieldH);
-		const bool Focused = ImGui::GetID("##vis_search") == ImGui::GetActiveID();
-		const bool Over = ImGui::IsMouseHoveringRect(SMin, SMax);
-		const float Focus = Animate(ImGui::GetID("##vis_search_f"), Focused ? 1.0f : Over ? 0.35f : 0.0f, 18.0f);
-		pDraw->AddRectFilled(SMin, SMax, Col(t.m_Text, 0.048f + 0.022f * Focus), S(10.0f));
-		pDraw->AddRect(SMin, SMax, Col(Mix(t.m_Border, t.m_Accent, 0.40f * Focus)), S(10.0f));
-		ImFont *pLabel = Fonts().m_pLabel;
-		const bool HasText = m_aVisSearch[0] != 0;
-		const float EndSpace = S(34.0f);
-		if(m_FocusPanelSearch)
-		{
-			QueryChanged = true;
-			ImGui::SetKeyboardFocusHere();
-			m_FocusPanelSearch = false;
-		}
-		ImGui::SetCursorScreenPos(SMin);
-		ImGui::PushFont(pLabel);
-		ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
-		ImGui::PushStyleColor(ImGuiCol_TextDisabled, t.m_TextMuted);
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(36.0f), (FieldH - pLabel->FontSize) * 0.5f));
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-		ImGui::SetNextItemWidth(FieldW - EndSpace);
-		QueryChanged |= ImGui::InputTextWithHint("##vis_search", SettingsKind ? Tr("Search settings") : Tr("Search the visuals"), m_aVisSearch, sizeof(m_aVisSearch), ImGuiInputTextFlags_EscapeClearsAll);
-		ImGui::PopStyleVar(2);
-		ImGui::PopStyleColor(2);
-		ImGui::PopFont();
-		DrawIcon(pDraw, pLabel, pLabel->FontSize, ImVec2(SMin.x + S(18.0f), CenterY), Col(Mix(t.m_TextMuted, t.m_Text, Focus)), XC_ICON_SEARCH);
-		{
-			ImGui::SetCursorScreenPos(ImVec2(SMax.x - EndSpace, SMin.y));
-			if(ImGui::InvisibleButton("##clear_search", ImVec2(EndSpace, FieldH)))
-			{
-				m_aVisSearch[0] = '\0';
-				m_FocusPanelSearch = HasText;
-				m_PanelSearch = HasText;
-				QueryChanged = true;
-			}
-			const bool ClearHover = ImGui::IsItemHovered();
-			DrawIcon(pDraw, pLabel, S(13.0f), ImVec2(SMax.x - EndSpace * 0.5f, CenterY), Col(ClearHover ? t.m_Text : t.m_TextMuted), XC_ICON_XMARK);
-			if(ClearHover)
-				ImGui::SetTooltip("%s", HasText ? Tr("Clear search") : Tr("Close"));
-		}
-		if(QueryChanged)
-			m_InlineSelected = 0;
-	}
-
 	const ImVec2 Content(Split + Pad, Min.y + TopH + S(14.0f));
 	const ImVec2 Area(BodyW, H - TopH - S(28.0f));
 	ImGui::SetCursorScreenPos(Content);
-	if(m_PanelSearch)
+	if(Section != m_VisLastSection || Kind != m_VisLastKind)
 	{
-		ImGui::BeginChild("##inline_results", Area, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
-		RenderInlineSearch(!SettingsKind, QueryChanged);
-		ImGui::EndChild();
-	}
-	else
-	{
-		if(Section != m_VisLastSection || Kind != m_VisLastKind)
-		{
-			m_VisLastKind = Kind;
-			m_VisLastSection = Section;
-			PageEntered();
-			m_ScrollTarget = 0.0f;
-			if(SettingsKind)
-				g_Config.m_XcMenuSettingsSection = Section;
-			else
-				g_Config.m_XcMenuVisualsSection = Section;
-			CancelBind();
-		}
-		BeginSmoothScroll("##vis_window_scroll", Area, ImGuiWindowFlags_NoScrollbar);
-		ImGui::PushID(Kind);
-		ImGui::PushID(Section);
-		BeginPanelCards(Columns, Fold);
+		m_VisLastKind = Kind;
+		m_VisLastSection = Section;
+		PageEntered();
+		m_ScrollTarget = 0.0f;
 		if(SettingsKind)
-			RenderSettingsSection(Section);
+			g_Config.m_XcMenuSettingsSection = Section;
 		else
-			RenderVisualsSection(Section);
-		m_AllFolded = EndPanelCards();
-		ImGui::PopID();
-		ImGui::PopID();
-		EndCardScroll();
+			g_Config.m_XcMenuVisualsSection = Section;
+		CancelBind();
 	}
-	if(SettingsKind || Section != VISUALS_COSMETICS || m_PanelSearch)
+	BeginSmoothScroll("##vis_window_scroll", Area, ImGuiWindowFlags_NoScrollbar);
+	ImGui::PushID(Kind);
+	ImGui::PushID(Section);
+	BeginPanelCards(Columns, Fold);
+	if(SettingsKind)
+		RenderSettingsSection(Section);
+	else
+		RenderVisualsSection(Section);
+	m_AllFolded = EndPanelCards();
+	ImGui::PopID();
+	ImGui::PopID();
+	EndCardScroll();
+	if(SettingsKind || Section != VISUALS_COSMETICS)
 		m_WheelCaptured = false;
 	ResizeGrip(pDraw, Max);
 	ImGui::PopFont();

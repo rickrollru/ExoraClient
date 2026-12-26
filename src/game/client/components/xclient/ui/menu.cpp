@@ -164,8 +164,6 @@ void CXcMenu::SetActive(bool Active)
 	ClearDeleteConfirmations();
 	CancelBind();
 	m_SearchOpen = false;
-	m_PanelSearch = m_FocusPanelSearch = false;
-	m_aVisSearch[0] = '\0';
 	m_BrowserDrawerOpen = false;
 	m_ServerExpanded = false;
 	if(Active)
@@ -285,13 +283,7 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 
 	if(EscapePressed)
 	{
-		if(m_PanelSearch && (m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS))
-		{
-			m_PanelSearch = m_FocusPanelSearch = false;
-			m_aVisSearch[0] = 0;
-			ImGui::ClearActiveID();
-		}
-		else if(ImGui::GetIO().WantTextInput || m_StartLocked)
+		if(ImGui::GetIO().WantTextInput || m_StartLocked)
 			m_Backend.OnInput(Event);
 		else if((m_Page == PAGE_CONFIGS && ImGui::GetTime() < m_DeleteArmedUntil) ||
 			(m_Page == PAGE_DEMOS && !m_DemoDeleteArmed.empty() && ImGui::GetTime() < m_DemoDeleteArmedUntil) ||
@@ -317,8 +309,6 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 			g_Config.m_BrFilterString[0] = '\0';
 			Client()->ServerBrowserUpdate();
 		}
-		else if((m_Page == PAGE_VISUALS || m_Page == PAGE_SETTINGS) && m_aVisSearch[0])
-			m_aVisSearch[0] = '\0';
 		else if(m_Page == PAGE_SETTINGS && m_SettingsSection == SETTINGS_TCLIENT && m_aTcSearch[0])
 			m_aTcSearch[0] = '\0';
 		else if(m_Page == PAGE_SETTINGS && m_SettingsSection == SETTINGS_DDNET && m_aDdSearch[0])
@@ -725,12 +715,7 @@ void CXcMenu::RenderFrame()
 	m_LastShownPage = m_Page;
 	if(m_Active && !m_StartLocked && !m_SearchOpen && !CapturingBind() && Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false) &&
 		!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && GameClient()->m_Menus.m_Popup == CMenus::POPUP_NONE)
-	{
-		if(PanelWindow() && (m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS))
-			m_FocusPanelSearch = true;
-		else
-			OpenSearch();
-	}
+		OpenSearch();
 	if(m_StartLocked || (m_Page == PAGE_HOME && (MinimalHome() || GameHome())))
 	{
 		ImGui::GetStyle().Alpha = Open * Settled();
@@ -1009,8 +994,9 @@ void CXcMenu::DrawTeePreview(const STeeDraw &Data)
 	const float Alpha = Data.m_Alpha >= 0.0f ? Data.m_Alpha : ImGui::GetStyle().Alpha;
 	// the tiny avatar in the top bar stays without the hat, it would stick out of the bar
 	const bool Extras = !Dummy && !Data.m_aSkin[0];
-	const bool Hat = Extras && g_Config.m_XcHat && g_Config.m_XcHatSelf && Max.y - Min.y > 64.0f;
-	const bool Cloth = Extras && (g_Config.m_XcCapeSelf || g_Config.m_XcScarfSelf) && Max.y - Min.y > 64.0f;
+	const bool ShowClothing = Extras && (Data.m_Profile || Max.y - Min.y > 64.0f);
+	const bool Hat = ShowClothing && g_Config.m_XcHat && g_Config.m_XcHatSelf;
+	const bool Cloth = ShowClothing && (g_Config.m_XcCapeSelf || g_Config.m_XcScarfSelf);
 	// the big preview of your own tee shows its neon outline and shader too (the render module captures the tee)
 	XcRender::SGlowSettings GlowSettings;
 	const bool Neon = Extras && Max.y - Min.y > 96.0f && GameClient()->m_TeeGlow.PreviewSettings(Info.m_Size / 64.0f, Alpha, GlowSettings);
@@ -1039,7 +1025,7 @@ void CXcMenu::DrawTeePreview(const STeeDraw &Data)
 	if(Hat && !g_Config.m_XcHatBehind)
 		GameClient()->m_XcHats.RenderOnTee(Center + vec2(0.0f, Bob), Info.m_Size, Dir.x < 0.0f, 0.0f, 0.0f, Alpha);
 	// the accessory (cone, halo, horns...) of the big preview, over the outline like in the game
-	if(Extras && Max.y - Min.y > 96.0f && g_Config.m_XcAccessorySelf)
+	if(Extras && (Data.m_Profile || Max.y - Min.y > 96.0f) && g_Config.m_XcAccessorySelf)
 		GameClient()->m_Accessory.RenderPreview(Center + vec2(0.0f, Bob), Info.m_Size, Alpha, Client()->GlobalTime());
 	Graphics()->WrapClamp();
 }

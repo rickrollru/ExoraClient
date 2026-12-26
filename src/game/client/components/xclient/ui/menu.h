@@ -357,6 +357,7 @@ private:
 		int m_Feet = 0;
 		float m_Alpha = -1.0f; // -1: the alpha of the menu
 		vec2 m_Look = vec2(0.0f, 0.0f); // 0, 0: the eyes follow the cursor
+		bool m_Profile = false; // show equipped cosmetics even in a small avatar
 	};
 	static void TeePreviewCallback(const struct ImDrawList *pList, const struct ImDrawCmd *pCmd);
 	void DrawTeePreview(const STeeDraw &Data);
@@ -412,11 +413,7 @@ private:
 	int m_SearchSelected = 0;
 	int m_SearchFirst = 0;
 	bool m_ScrollToHighlight = false;
-	int m_InlineSelected = 0;
-	bool m_PanelSearch = false;
 	bool m_AllFolded = false;
-	bool m_FocusPanelSearch = false;
-	void RenderInlineSearch(bool VisualsOnly, bool QueryChanged);
 	void SelectSearchEntry(int Index);
 	void OpenSearch();
 	void RenderSearch();
@@ -451,7 +448,6 @@ private:
 	float m_aVisWinTarget[2] = {-1.0f, -1.0f};
 	float m_aVisWinVel[2] = {};
 	float m_VisWinOpen = 0.0f;
-	char m_aVisSearch[64] = {};
 	int m_VisLastSection = -1;
 	float m_RailProgress = -1.0f;
 	int m_aLastFxStyle[32] = {}; // last chosen style of each style card, to turn it back on
