@@ -72,9 +72,7 @@ namespace
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_WORLD, "##fx_vignette", "Vignette", "Darker screen edges to focus on the center", "виньетка затемнение края vignette"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_COSMETICS, "##hat_editor", "Own hat", "Any picture or gif on your tee. Drag it on the tee, pull the corner to resize, the circle to turn it", "шапка шляпа косметика редактор кепка уши очки hat cosmetics editor gif png"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_COSMETICS, "##hat_gallery", "My hats", "Pictures and gifs with a transparent background work best. Drag a file onto the game window, paste its path or open the folder", "мои шапки галерея добавить hats gallery add"},
-		{CXcMenu::PAGE_HOME, -1, "##music", "Music", "What plays in the browser or a music app", "музыка плеер трек песня ютуб саундклауд яндекс спотифай music player youtube soundcloud yandex spotify"},
 		{CXcMenu::PAGE_HOME, -1, "##mapinfo", "Current map", "Mapper, difficulty, points and the best players of the map", "карта инфо маппер автор сложность топ рекорды map info mapper top mapinfo"},
-		{CXcMenu::PAGE_HOME, -1, "##tools", "Tools", "Make your own maps and play them on a server right on your computer", "редактор карт локальный сервер инструменты editor map local server tools"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_EVENTS, "##fx_finish", "Finish", "Confetti or fireworks when you finish the map", "финиш конфетти салют рекорд finish confetti fireworks record"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_EVENTS, "##fx_death", "Death", "A tee bursts into pieces", "смерть килл осколки пепел кровь death kill blood"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_EVENTS, "##fx_spawn", "Spawn", "Rings close in where a tee appears", "появление респавн спавн spawn respawn"},
@@ -99,11 +97,11 @@ namespace
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_BACKGROUND, "##bg_own", "My backgrounds", "Pictures and gifs", "свой фон картинка гифка фото обои picture image gif wallpaper"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_BACKGROUND, "##bg_maps", "Maps", "Animated DDNet maps behind the main menu", "карты карта темы map maps themes"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_PLAYER, "##profile", "Profile", "Name and clan of you and your dummy", "ник имя клан дамми name nick clan dummy"},
-		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_PLAYER, "##skin", "Skin", "Skin name and custom colors", "скин цвет skin color colour"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_PLAYER, "##skins", "Skins", "Skin name and custom colors", "скин цвет skin color colour"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##fast_input", "Exora input", "Your tee on the screen answers your keys sooner and without jerks. Only the picture: what goes to the server stays the same", "быстрый ввод фаст инпут задержка инпут лаг отклик fast input delay latency input lag"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##mouse", "Mouse", "Sensitivity in game and in menus", "мышь чувствительность сенса mouse sensitivity sens"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##camera", "Camera", "Dynamic camera follows the mouse", "камера динамическая dyncam camera"},
-		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##binds", "Key binds", "Click a key and press a new one, Esc cancels", "бинды клавиши кнопки управление binds keys jump hook прыжок хук"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##binds", "Key binds", "Click a key and press a new one, Esc cancels", "бинды биндинг клавиши горячие хоткеи сочетания кнопки управление hotkeys shortcuts binds keys jump hook прыжок хук"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_SOUND, "##volume", "Sound", "Sound and volume", "звук громкость музыка sound volume music"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_SOUND, "##chat_sounds", "Sounds of the game and chat", "Turn single sounds on and off", "звук чата сообщений сервера упоминание пистолет музыка меню chat sound highlight server gun"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CHAT, "##chat_look", "Chat", "How the chat looks", "чат сообщения chat messages"},
@@ -139,6 +137,24 @@ namespace
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##zoom", "Camera zoom", "How far the camera sees and how smooth it moves", "зум приближение камера плавность zoom camera"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##prediction", "Prediction and ping", "How the client shows the game ahead of the server, so it feels without lag", "предсказание антипинг пинг лаг prediction antiping ping lag"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##hud_wheels", "Wheels", "Emote wheel and spectator menu in the colors of the menu", "колесо эмоции эмоций спектатор наблюдение wheel emote spectator"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##start_screen", "Start screen", "", "clock часы запуск заставка"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##home_style", "Home page", "", "главная старт меню home"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##updates", "Updates", "", "версия обновления github version"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_PLAYER, "##dummy", "Dummy", "", "дамми второй игрок"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##prediction", "Prediction", "", "предсказание задержка antiping ping"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CHAT, "##discord", "Discord status", "", "дискорд статус rpc"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##resolution", "Resolution", "", "разрешение размер экрана герцы hz refresh rate"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##aspect", "Aspect ratio", "", "растяжение растяг 4:3 экран stretch"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##quality", "Picture", "", "качество сглаживание рендер вулкан vulkan opengl antialiasing renderer"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##hud_sizes", "Sizes", "", "размер масштаб худ hud scale"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_ONLINE, "##online_mine", "My cosmetics", "", "моя косметика обмен sharing"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_WARLIST, "##war_form", "Add a player or clan", "", "варлист добавить клан"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_WARLIST, "##war_players", "On this server", "", "варлист игроки"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_WARLIST, "##war_groups", "Groups", "", "варлист группы"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_WARLIST, "##war_show", "Where to show", "", "варлист цвета"},
+		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_COSMETICS, "##fx_shared", "Shared cosmetics", "", "обмен косметика значок exora online"},
+		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_COSMETICS, "##cosmetic_presets", "Cosmetics sets", "", "пресеты косметика наборы presets"},
+		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_WORLD, "##fx_3d", "3D view", "", "3д объём камера мир first person"},
 	};
 	// clang-format on
 
@@ -162,7 +178,7 @@ namespace
 				Best = 4;
 			else if(Contains(Entry.m_pKeywords, aWord))
 				Best = 2;
-			else if(Contains(Tr(Entry.m_pDescription), aWord) || Contains(Entry.m_pDescription, aWord))
+			else if(Entry.m_pDescription[0] && (Contains(Tr(Entry.m_pDescription), aWord) || Contains(Entry.m_pDescription, aWord)))
 				Best = 1;
 			if(Best == 0)
 				return 0;
@@ -174,7 +190,10 @@ namespace
 
 void CXcMenu::OpenSearch()
 {
+	CancelBind();
+	m_HomeLeaveTo = -1;
 	m_SearchOpen = true;
+	m_SearchFirst = 0;
 	m_SearchFocus = true;
 	m_aSearch[0] = '\0';
 	m_SearchSelected = 0;
@@ -188,18 +207,10 @@ void CXcMenu::RenderSearch()
 	const STheme &t = Theme();
 	const ImGuiIO &Io = ImGui::GetIO();
 
-	// results: everything matching, best first; an empty query shows all pages and sections
-	std::vector<std::pair<int, const SSearchEntry *>> vResults;
-	for(const SSearchEntry &Entry : gs_aSearchEntries)
-	{
-		const int s = m_aSearch[0] ? Score(Entry, m_aSearch) : (Entry.m_pCard ? 0 : 1);
-		if(s > 0)
-			vResults.emplace_back(s, &Entry);
-	}
-	std::stable_sort(vResults.begin(), vResults.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-	const int MaxShown = 8;
-	const int NumShown = std::min((int)vResults.size(), MaxShown);
-	m_SearchSelected = std::clamp(m_SearchSelected, 0, std::max(NumShown - 1, 0));
+	// Keep the input fixed while paging through the ranked results.
+	const float RowHeight = S(52.0f);
+	const float InputHeight = S(52.0f);
+	const int MaxShown = std::clamp((int)((Io.DisplaySize.y - S(196.0f)) / RowHeight), 1, 8);
 
 	// dim everything behind
 	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -220,18 +231,10 @@ void CXcMenu::RenderSearch()
 	}
 
 	const float Width = std::min(S(640.0f), Io.DisplaySize.x - S(40.0f));
-	const float RowHeight = S(52.0f);
-	const float InputHeight = S(52.0f);
-	const float Height = InputHeight + S(8.0f) + std::max(NumShown, 1) * RowHeight + S(12.0f);
 	const ImVec2 Min((Io.DisplaySize.x - Width) * 0.5f, S(110.0f) - (1.0f - Open) * S(12.0f));
-	const ImVec2 Max(Min.x + Width, Min.y + Height);
-	// a click outside the box closes the search
-	if(ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(Min, Max))
-		m_SearchOpen = false;
-
-	for(int s = 4; s >= 1; s--)
-		pDraw->AddRectFilled(ImVec2(Min.x - s * 3.0f, Min.y - s * 2.0f + S(6.0f)), ImVec2(Max.x + s * 3.0f, Max.y + s * 3.0f + S(6.0f)), Col(ImVec4(0, 0, 0, 1), 0.07f), S(16.0f) + s * 3.0f);
-	PanelRect(pDraw, Min, Max, S(16.0f), ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, 1.0f));
+	// Reserve the panel behind the input. Its height depends on this frame's query.
+	pDraw->ChannelsSplit(2);
+	pDraw->ChannelsSetCurrent(1);
 
 	// input with a search icon
 	ImFont *pIcons = Fonts().m_pLabel;
@@ -245,19 +248,55 @@ void CXcMenu::RenderSearch()
 	ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
 	ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
 	ImGui::PushFont(Fonts().m_pTitle);
+	ImGui::SetNextItemWidth(Width - S(144.0f));
 	if(ImGui::InputTextWithHint("##search", Tr("Search settings and pages"), m_aSearch, sizeof(m_aSearch)))
-		m_SearchSelected = 0;
+		m_SearchSelected = m_SearchFirst = 0;
 	ImGui::PopFont();
 	ImGui::PopStyleColor(2);
+	std::vector<std::pair<int, const SSearchEntry *>> vResults;
+	for(const SSearchEntry &Entry : gs_aSearchEntries)
+	{
+		if(Entry.m_Page == PAGE_HOME && Entry.m_pCard && (!IsOnline() || !g_Config.m_XcMenuMapInfo))
+			continue;
+		if(g_Config.m_XcChatNew && Entry.m_pCard && str_comp(Entry.m_pCard, "##chat_style") == 0)
+			continue;
+		const int Rank = m_aSearch[0] ? Score(Entry, m_aSearch) : (Entry.m_pCard ? 0 : 1);
+		if(Rank > 0)
+			vResults.emplace_back(Rank, &Entry);
+	}
+	std::stable_sort(vResults.begin(), vResults.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+	const int Count = (int)vResults.size();
+	const int NumShown = std::min(Count, MaxShown);
+	const float Height = InputHeight + S(20.0f) + std::max(NumShown, 1) * RowHeight;
+	const ImVec2 Max(Min.x + Width, Min.y + Height);
+	pDraw->ChannelsSetCurrent(0);
+	PanelRect(pDraw, Min, Max, S(16.0f), ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, 1.0f));
 	pDraw->AddLine(ImVec2(Min.x, Min.y + InputHeight), ImVec2(Max.x, Min.y + InputHeight), Col(t.m_Border));
+	pDraw->ChannelsMerge();
+	if(ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(Min, Max))
+		m_SearchOpen = false;
 
-	// keyboard: arrows move, Enter opens
 	if(ImGui::IsKeyPressed(ImGuiKey_DownArrow))
-		m_SearchSelected = std::min(m_SearchSelected + 1, NumShown - 1);
+		++m_SearchSelected;
 	if(ImGui::IsKeyPressed(ImGuiKey_UpArrow))
-		m_SearchSelected = std::max(m_SearchSelected - 1, 0);
+		--m_SearchSelected;
+	if(Io.MouseWheel != 0.0f && ImGui::IsMouseHoveringRect(Min, Max))
+	{
+		m_SearchFirst = std::clamp(m_SearchFirst + (Io.MouseWheel > 0.0f ? -1 : 1), 0, Count - NumShown);
+		m_SearchSelected = std::clamp(m_SearchSelected, m_SearchFirst, m_SearchFirst + std::max(0, NumShown - 1));
+	}
+	m_SearchSelected = std::clamp(m_SearchSelected, 0, std::max(Count - 1, 0));
+	m_SearchFirst = std::clamp(m_SearchFirst, std::max(0, m_SearchSelected - MaxShown + 1), std::min(m_SearchSelected, Count - NumShown));
+	if(Count > NumShown)
+	{
+		char aRange[48];
+		str_format(aRange, sizeof(aRange), "%d–%d / %d", m_SearchFirst + 1, m_SearchFirst + NumShown, Count);
+		ImFont *pCounter = Fonts().m_pSmall;
+		const ImVec2 Size = pCounter->CalcTextSizeA(pCounter->FontSize, FLT_MAX, 0.0f, aRange);
+		pDraw->AddText(pCounter, pCounter->FontSize, ImVec2(Max.x - S(14.0f) - Size.x, Min.y + (InputHeight - Size.y) * 0.5f), Col(t.m_TextMuted), aRange);
+	}
 	int Chosen = -1;
-	if(NumShown > 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)))
+	if(m_SearchOpen && NumShown > 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
 		Chosen = m_SearchSelected;
 
 	static const char *const s_apPageIcons[] = {XC_ICON_HOME, XC_ICON_SERVER, XC_ICON_WAND, XC_ICON_FOLDER, XC_ICON_FILM, XC_ICON_CHECK, XC_ICON_GEAR};
@@ -272,7 +311,7 @@ void CXcMenu::RenderSearch()
 		ImGui::SetCursorScreenPos(ImVec2(Min.x + S(20.0f), y + S(14.0f)));
 		Description(Tr("Nothing found"));
 	}
-	for(int i = 0; i < NumShown; i++)
+	for(int i = m_SearchFirst; i < m_SearchFirst + NumShown; i++)
 	{
 		const SSearchEntry &Entry = *vResults[i].second;
 		const ImVec2 RowMin(Min.x + S(8.0f), y);
@@ -293,6 +332,7 @@ void CXcMenu::RenderSearch()
 		DrawIcon(pDraw, pIcons, pIcons->FontSize, IconCenter, Col(Mix(t.m_TextSecondary, t.m_Accent, Select)), pIcon);
 		ImFont *pTitle = Fonts().m_pLabel;
 		ImFont *pSmall = Fonts().m_pSmall;
+		pDraw->PushClipRect(RowMin, ImVec2(RowMax.x - S(44.0f), RowMax.y), true);
 		pDraw->AddText(pTitle, pTitle->FontSize, ImVec2(RowMin.x + S(54.0f), y + S(8.0f)), Col(t.m_Text), Tr(Entry.m_pTitle));
 		char aPath[128];
 		static const char *const s_apVisualNames[] = {"General", "Tee", "Movement", "Cosmetics", "Weapons", "Crosshair", "World", "Events", "Names"};
@@ -302,6 +342,7 @@ void CXcMenu::RenderSearch()
 		else
 			str_copy(aPath, Tr(Entry.m_pDescription));
 		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(RowMin.x + S(54.0f), y + S(28.0f)), Col(t.m_TextMuted), aPath);
+		pDraw->PopClipRect();
 		if(m_SearchSelected == i)
 		{
 			DrawIcon(pDraw, pIcons, pIcons->FontSize, ImVec2(RowMax.x - S(24.0f), y + RowHeight * 0.5f), Col(t.m_Accent, Select), XC_ICON_ARROW_RIGHT);
@@ -314,6 +355,14 @@ void CXcMenu::RenderSearch()
 		const SSearchEntry &Entry = *vResults[Chosen].second;
 		PlayUiSound(SOUND_TAB);
 		m_Page = Entry.m_Page;
+		m_BrowserDrawerOpen = false;
+		m_ServerExpanded = false;
+		if(m_Page == PAGE_HOME && GameHome())
+			m_GameMapCard = Entry.m_pCard != nullptr;
+		m_aVisSearch[0] = '\0';
+		m_ScrollToHighlight = false;
+		if(m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS)
+			m_aVisPickedCard[m_Page == PAGE_SETTINGS ? 1 : 0] = Entry.m_pCard ? Entry.m_pCard : "";
 		if(Entry.m_Section >= 0)
 		{
 			if(Entry.m_Page == PAGE_VISUALS)
@@ -322,12 +371,13 @@ void CXcMenu::RenderSearch()
 				m_SettingsSection = Entry.m_Section;
 		}
 		m_ScrollTarget = 0.0f;
-		if(Entry.m_pCard)
+		if(Entry.m_pCard && !(m_Page == PAGE_HOME && GameHome()))
 		{
 			HighlightCard(Entry.m_pCard);
 			m_ScrollToHighlight = true;
 		}
 		m_SearchOpen = false;
+		ImGui::ClearActiveID();
 	}
 
 	ImGui::PopStyleVar();

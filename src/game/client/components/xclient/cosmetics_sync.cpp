@@ -483,25 +483,30 @@ void CXcCosmeticsSync::UpdateServers()
 	{
 		json_value *pJson = m_pServers->State() == EHttpState::DONE ? m_pServers->ResultJson() : nullptr;
 		const json_value *pServers = pJson && pJson->type == json_object ? json_object_get(pJson, "servers") : nullptr;
-		if(pServers && pServers->type == json_object)
+		m_ExoraServers.clear();
+		m_ExoraTotal = 0;
+		m_ServersKnown = pServers && pServers->type == json_object;
+		m_ServersFailed = !m_ServersKnown;
+		if(m_ServersKnown)
 		{
-			m_ExoraServers.clear();
-			m_ExoraTotal = 0;
 			for(unsigned i = 0; i < pServers->u.object.length; i++)
 			{
 				const json_value *pNames = pServers->u.object.values[i].value;
 				if(!pNames || pNames->type != json_array)
 					continue;
-				std::vector<std::string> &vNames = m_ExoraServers[pServers->u.object.values[i].name];
+				std::vector<std::string> vNames;
 				for(int j = 0; j < json_array_length(pNames); j++)
 				{
 					const json_value *pName = json_array_get(pNames, j);
 					if(pName->type == json_string)
 						vNames.emplace_back(json_string_get(pName));
 				}
-				m_ExoraTotal += (int)vNames.size();
+				if(!vNames.empty())
+				{
+					m_ExoraTotal += (int)vNames.size();
+					m_ExoraServers.emplace(pServers->u.object.values[i].name, std::move(vNames));
+				}
 			}
-			m_ServersKnown = true;
 		}
 		if(pJson)
 			json_value_free(pJson);
@@ -511,6 +516,7 @@ void CXcCosmeticsSync::UpdateServers()
 	{
 		char aUrl[256];
 		str_format(aUrl, sizeof(aUrl), "%s/v1/servers", g_Config.m_XcCosmeticsUrl);
+		m_ServersFailed = false;
 		m_pServers = HttpGet(aUrl);
 		m_pServers->Timeout(CTimeout{4000, 8000, 100, 5});
 		m_pServers->LogProgress(HTTPLOG::NONE);
@@ -524,7 +530,13 @@ void CXcCosmeticsSync::UpdateServers()
 void CXcCosmeticsSync::OnRender()
 {
 	if(!g_Config.m_XcCosmeticsUrl[0])
+	{
+		m_ServersKnown = false;
+		m_ServersFailed = true;
+		m_ExoraServers.clear();
+		m_ExoraTotal = 0;
 		return;
+	}
 	UpdateOnline();
 	UpdateServers();
 	const bool Online = Client()->State() == IClient::STATE_ONLINE;

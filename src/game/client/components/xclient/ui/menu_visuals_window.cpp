@@ -129,7 +129,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	pDraw->AddLine(ImVec2(Min.x + RailW + ColW, Min.y), ImVec2(Min.x + RailW + ColW, Max.y), Col(t.m_Border), 1.0f);
 	pDraw->AddLine(ImVec2(Min.x + RailW + ColW, Min.y + TopH), ImVec2(Max.x, Min.y + TopH), Col(t.m_Border), 1.0f);
 
-	const bool Searching = m_aVisSearch[0] != '\0';
+	const bool Searching = !SettingsKind && m_aVisSearch[0] != '\0';
 
 	// ---- the rail: the logo, the sections, the settings at the bottom
 	{
@@ -262,24 +262,35 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		const float SearchW = std::min(S(420.0f), (Max.x - X) * 0.55f);
 		const float FieldH = S(36.0f);
 		const ImVec2 SMin(X + S(16.0f), Min.y + (TopH - FieldH) * 0.5f);
-		const bool Focused = ImGui::GetID("##vis_search") == ImGui::GetActiveID();
+		const bool Focused = SettingsKind ? m_SearchOpen : ImGui::GetID("##vis_search") == ImGui::GetActiveID();
 		const float Focus = Animate(ImGui::GetID("##vis_search_f"), Focused ? 1.0f : 0.0f, 14.0f);
 		const float FieldW = SearchW + Focus * S(60.0f);
 		pDraw->AddRectFilled(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(ImVec4(1, 1, 1, 0.04f + 0.03f * Focus)), S(10.0f));
 		pDraw->AddRect(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(Mix(t.m_Border, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.5f), Focus)), S(10.0f), 0, 1.0f);
 		DrawIcon(pDraw, Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(SMin.x + S(18.0f), SMin.y + FieldH * 0.5f), Col(t.m_TextMuted), XC_ICON_SEARCH);
-		ImGui::SetCursorScreenPos(ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - Fonts().m_pLabel->FontSize) * 0.5f - S(3.0f)));
-		ImGui::PushFont(Fonts().m_pLabel);
-		ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
-		ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
-		ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
-		ImGui::PushStyleColor(ImGuiCol_TextDisabled, t.m_TextMuted);
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, S(3.0f)));
-		ImGui::SetNextItemWidth(FieldW - S(44.0f));
-		ImGui::InputTextWithHint("##vis_search", SettingsKind ? Tr("Search the settings") : Tr("Search the visuals"), m_aVisSearch, sizeof(m_aVisSearch));
-		ImGui::PopStyleVar();
-		ImGui::PopStyleColor(4);
-		ImGui::PopFont();
+		if(SettingsKind)
+		{
+			ImGui::SetCursorScreenPos(SMin);
+			if(ImGui::InvisibleButton("##settings_search", ImVec2(FieldW, FieldH)))
+				OpenSearch();
+			ImFont *pFont = Fonts().m_pLabel;
+			pDraw->AddText(pFont, pFont->FontSize, ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - pFont->FontSize) * 0.5f), Col(t.m_TextMuted), Tr("Search (Ctrl+F)"));
+		}
+		else
+		{
+			ImGui::SetCursorScreenPos(ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - Fonts().m_pLabel->FontSize) * 0.5f - S(3.0f)));
+			ImGui::PushFont(Fonts().m_pLabel);
+			ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+			ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
+			ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
+			ImGui::PushStyleColor(ImGuiCol_TextDisabled, t.m_TextMuted);
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, S(3.0f)));
+			ImGui::SetNextItemWidth(FieldW - S(44.0f));
+			ImGui::InputTextWithHint("##vis_search", Tr("Search the visuals"), m_aVisSearch, sizeof(m_aVisSearch));
+			ImGui::PopStyleVar();
+			ImGui::PopStyleColor(4);
+			ImGui::PopFont();
+		}
 
 		// close: back to the home
 		const float B = S(32.0f);
@@ -330,7 +341,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	// ---- the cards: the section, or all sections filtered by the search
 	{
 		const float X = Min.x + RailW + ColW;
-		const std::string Query = m_aVisSearch;
+		const std::string Query = SettingsKind ? "" : m_aVisSearch;
 		if(Section != m_VisLastSection || Kind != m_VisLastKind || Query != m_VisLastQuery || Picked != m_VisLastPicked)
 		{
 			// the list on the left comes in again only for a new section or search; picking a card in it only
@@ -346,7 +357,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			if(SettingsKind)
 			{
 				g_Config.m_XcMenuSettingsSection = Section;
-				m_BindWaiting = -1;
+				CancelBind();
 			}
 			else
 				g_Config.m_XcMenuVisualsSection = Section;
@@ -382,16 +393,15 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		else
 		{
 			// one card at a time, the whole width: the column on the left picks it, like the modules of a click menu
-			// a page whose cards are not known yet shows its first card at once (no empty frame before it)
-			const bool Known = !Picked.empty() && std::any_of(m_vVisCards.begin(), m_vVisCards.end(), [&](const auto &Card) { return Card.first == Picked; });
-			SetCardOnly(Known ? Picked.c_str() : "\x02");
+			// A search can select a card before the column has been populated for this section.
+			SetCardOnly(!Picked.empty() ? Picked.c_str() : "\x02");
 			BeginCardGrid("##vis_one", 1);
 			MergeCardGrids(true);
 			RenderSection(Section);
 			MergeCardGrids(false);
 			EndCardGrid();
 			SetCardOnly("");
-			if(!Known && !DrawnCards().empty())
+			if(!DrawnCards().empty() && std::none_of(DrawnCards().begin(), DrawnCards().end(), [&](const auto &Card) { return Card.m_Id == Picked; }))
 				Picked = DrawnCards().front().m_Id;
 			for(const SDrawnCard &Card : DrawnCards())
 				m_aVisCardSection[Card.m_Id] = Section;

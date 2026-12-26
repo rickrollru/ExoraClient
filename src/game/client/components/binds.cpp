@@ -22,6 +22,10 @@ bool CBinds::CBindsSpecial::OnInput(const IInput::CEvent &Event)
 	if((Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) == 0)
 		return false;
 
+	// XClient: key capture takes precedence over function-key shortcuts.
+	if(GameClient()->m_XcMenu.CapturingBind() && (Event.m_Flags & IInput::FLAG_PRESS))
+		return false;
+
 	// only handle F and composed F binds
 	// do not handle F5 bind while menu is active
 	if(((Event.m_Key >= KEY_F1 && Event.m_Key <= KEY_F12) || (Event.m_Key >= KEY_F13 && Event.m_Key <= KEY_F24)) &&
@@ -244,24 +248,28 @@ const char *CBinds::Get(const CBindSlot &BindSlot) const
 	return Get(BindSlot.m_Key, BindSlot.m_ModifierMask);
 }
 
-void CBinds::GetKey(const char *pBindStr, char *pBuf, size_t BufSize) const
+// XClient: editing a binding must use the same slot that GetKey displays.
+CBindSlot CBinds::FindBind(const char *pBindStr) const
 {
-	pBuf[0] = '\0';
 	for(int Modifier = KeyModifier::NONE; Modifier < KeyModifier::COMBINATION_COUNT; Modifier++)
 	{
 		for(int KeyId = KEY_FIRST; KeyId < KEY_LAST; KeyId++)
 		{
 			const char *pBind = Get(KeyId, Modifier);
-			if(!pBind[0])
-				continue;
-
-			if(str_comp(pBind, pBindStr) == 0)
-			{
-				GetKeyBindName(KeyId, Modifier, pBuf, BufSize);
-				return;
-			}
+			if(pBind[0] && str_comp(pBind, pBindStr) == 0)
+				return CBindSlot(KeyId, Modifier);
 		}
 	}
+	return EMPTY_BIND_SLOT;
+}
+
+void CBinds::GetKey(const char *pBindStr, char *pBuf, size_t BufSize) const
+{
+	const CBindSlot Slot = FindBind(pBindStr);
+	if(Slot == EMPTY_BIND_SLOT)
+		pBuf[0] = '\0';
+	else
+		GetKeyBindName(Slot.m_Key, Slot.m_ModifierMask, pBuf, BufSize);
 }
 
 void CBinds::SetDefaults()

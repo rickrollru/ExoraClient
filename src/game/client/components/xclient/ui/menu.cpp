@@ -150,7 +150,11 @@ void CXcMenu::SetActive(bool Active)
 	if(Active == m_Active)
 		return;
 	m_Active = Active;
-	m_BindWaiting = -1;
+	CancelBind();
+	m_SearchOpen = false;
+	m_aVisSearch[0] = '\0';
+	m_BrowserDrawerOpen = false;
+	m_ServerExpanded = false;
 	if(Active)
 		GameClient()->m_Menus.SetActive(false);
 	else
@@ -217,6 +221,8 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 	m_Backend.MakeCurrent(); // the HUD has its own ImGui context
 
 	const bool EscapePressed = (Event.m_Flags & IInput::FLAG_PRESS) && Event.m_Key == KEY_ESCAPE;
+	if(EscapePressed && (Event.m_Flags & IInput::FLAG_REPEAT))
+		return true;
 	if(!m_Active)
 	{
 		// in a demo Esc shows and hides our player bar; the keys of the stock player stay as they are
@@ -241,37 +247,60 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 		return false;
 	}
 
+	if(m_BindWaiting >= 0)
+	{
+		OnBindInput(Event);
+		return true;
+	}
+	const int Popup = GameClient()->m_Menus.m_Popup;
+	const bool ConnectionPopup = Popup == CMenus::POPUP_DISCONNECTED || Popup == CMenus::POPUP_PASSWORD;
+	const bool HasPopup = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
+	if(ConnectionPopup || HasPopup || m_SearchOpen)
+	{
+		if(EscapePressed && m_SearchOpen && !ConnectionPopup && !HasPopup)
+		{
+			m_SearchOpen = false;
+			ImGui::ClearActiveID();
+		}
+		else
+			m_Backend.OnInput(Event);
+		return true;
+	}
 	if(((m_Page == PAGE_HOME && GameHome()) || PanelWindow()) && GameClient()->m_XcHud.OnIslandMenuInput(Event))
 		return true;
 
-	if(m_BindWaiting >= 0 && OnBindInput(Event))
-		return true;
-	// the key of the visuals window closes it again (the menu takes the keys otherwise), not while typing
-	if((Event.m_Flags & IInput::FLAG_PRESS) && !ImGui::GetIO().WantTextInput && Event.m_Key > KEY_FIRST && Event.m_Key < KEY_LAST && str_comp(GameClient()->m_Binds.Get(Event.m_Key, KeyModifier::NONE), "xc_visuals") == 0)
+	if(EscapePressed)
 	{
-		Console()->ExecuteLine("xc_visuals", IConsole::CLIENT_ID_UNSPECIFIED);
+		if(ImGui::GetIO().WantTextInput || m_StartLocked)
+			m_Backend.OnInput(Event);
+		else if(m_Page == PAGE_SERVERS && m_BrowserDrawerOpen)
+			m_BrowserDrawerOpen = false;
+		else if(m_Page == PAGE_SERVERS && m_ServerExpanded)
+			m_ServerExpanded = false;
+		else if(m_Page == PAGE_VISUALS && m_aVisSearch[0])
+			m_aVisSearch[0] = '\0';
+		else if(m_Page == PAGE_HOME && GameHome() && GameHomeEscape())
+			return true;
+		else if(m_Page != PAGE_HOME)
+		{
+			m_Page = PAGE_HOME;
+			m_ScrollTarget = 0.0f;
+			m_VisWinOpen = 0.0f;
+			m_HomeLeaveTo = -1;
+		}
+		else if(IsOnline())
+			SetActive(false);
 		return true;
 	}
 
-	if(EscapePressed)
+	if((Event.m_Flags & IInput::FLAG_PRESS) && !(Event.m_Flags & IInput::FLAG_REPEAT) && !ImGui::GetIO().WantTextInput && Event.m_Key > KEY_FIRST && Event.m_Key < KEY_LAST)
 	{
-		// Esc first leaves a text field, then closes the menu in game
-		if(m_SearchOpen)
+		const int Mask = CBinds::GetModifierMask(Input()) & ~CBinds::GetModifierMaskOfKey(Event.m_Key);
+		if(str_comp(GameClient()->m_Binds.Get(Event.m_Key, Mask), "xc_visuals") == 0)
 		{
-			m_SearchOpen = false;
+			Console()->ExecuteLine("xc_visuals", IConsole::CLIENT_ID_UNSPECIFIED);
 			return true;
 		}
-		// a text field or the disconnected / password window takes the Esc
-		if(ImGui::GetIO().WantTextInput || GameClient()->m_Menus.m_Popup == CMenus::POPUP_DISCONNECTED || GameClient()->m_Menus.m_Popup == CMenus::POPUP_PASSWORD)
-		{
-			m_Backend.OnInput(Event);
-			return true;
-		}
-		if(m_Page == PAGE_HOME && GameHome() && GameHomeEscape())
-			return true;
-		if(IsOnline())
-			SetActive(false);
-		return true;
 	}
 
 	m_Backend.OnInput(Event);
@@ -516,8 +545,7 @@ void CXcMenu::OnRender()
 		// switched to the classic menu (or no fonts): hand the screen over to it, otherwise nothing shows
 		if(m_Active)
 		{
-			m_Active = false;
-			m_SearchOpen = false;
+			SetActive(false);
 			if(!IsOnline())
 				GameClient()->m_Menus.SetActive(true);
 		}
@@ -640,11 +668,16 @@ void CXcMenu::RenderFrame()
 
 	// the start clock and the minimal home take the whole screen, without the bar and the panel
 	const float FrameDt = std::min(Client()->RenderFrameTime(), 0.1f);
+	if(m_BindWaiting >= 0 && (m_Page != PAGE_SETTINGS || m_SettingsSection != SETTINGS_CONTROLS))
+		CancelBind();
 	if(IsOnline())
 		m_StartLocked = false;
 	if(m_Page == PAGE_HOME && m_LastShownPage != PAGE_HOME && !m_StartLocked)
 		m_HomeTime = 0.0001f; // back on the home: its parts come in again
 	m_LastShownPage = m_Page;
+	if(m_Active && !m_StartLocked && !m_SearchOpen && !CapturingBind() && Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false) &&
+		!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && GameClient()->m_Menus.m_Popup == CMenus::POPUP_NONE)
+		OpenSearch();
 	if(m_StartLocked || (m_Page == PAGE_HOME && (MinimalHome() || GameHome())))
 	{
 		ImGui::GetStyle().Alpha = Open * Settled();
@@ -663,8 +696,6 @@ void CXcMenu::RenderFrame()
 		ImGui::End();
 		if(m_StartLocked)
 			RenderStartScreen(FrameDt);
-		else if(Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
-			OpenSearch();
 		RenderSearch();
 		RenderConnectionPopup();
 		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Open);
@@ -686,8 +717,6 @@ void CXcMenu::RenderFrame()
 			RenderPageWindow(FrameDt, XC_ICON_CHECK, Tr("Votes"), &CXcMenu::RenderVotes);
 		else
 			RenderVisualsWindow(FrameDt);
-		if(Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
-			OpenSearch();
 		RenderSearch();
 		RenderConnectionPopup();
 		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Open);
@@ -711,8 +740,6 @@ void CXcMenu::RenderFrame()
 		RenderServers();
 		ImGui::PopFont();
 		ImGui::End();
-		if(Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
-			OpenSearch();
 		RenderSearch();
 		RenderConnectionPopup();
 		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Open);
@@ -776,8 +803,6 @@ void CXcMenu::RenderFrame()
 	ImGui::PopFont();
 	ImGui::End();
 
-	if(Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
-		OpenSearch();
 	RenderSearch();
 	RenderConnectionPopup();
 	RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Shown);

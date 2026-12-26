@@ -162,7 +162,7 @@ void CXcMenu::RenderSettings()
 	if(SideNav("##sections", &m_SettingsSection, apIcons, apLabels, NUM_SETTINGS, NavWidth))
 	{
 		m_ScrollTarget = 0.0f;
-		m_BindWaiting = -1;
+		CancelBind();
 	}
 
 	ImGui::SetCursorScreenPos(ImVec2(Start.x + NavWidth + S(20.0f), Start.y));
@@ -539,14 +539,36 @@ void CXcMenu::RenderSettingsControls()
 	}
 	if(BeginCard("##binds", Tr("Key binds"), Tr("Click a key and press a new one, Esc cancels")))
 	{
+		Description(Tr("Hold modifiers for a shortcut. Delete clears the displayed key."));
+		CBinds &Binds = GameClient()->m_Binds;
 		for(int i = 0; i < (int)std::size(s_aBinds); i++)
 		{
-			char aKey[64];
-			GameClient()->m_Binds.GetKey(s_aBinds[i].m_pCommand, aKey, sizeof(aKey));
-			RowLabel(Tr(s_aBinds[i].m_pLabel), S(90.0f));
+			char aKey[128];
+			Binds.GetKey(s_aBinds[i].m_pCommand, aKey, sizeof(aKey));
+			ImFont *pFont = Fonts().m_pSmall;
+			RowLabel(Tr(s_aBinds[i].m_pLabel), std::max(S(90.0f), pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, aKey).x + S(18.0f)));
 			ImGui::PushID(i);
 			if(BindChip("##bind", aKey, m_BindWaiting == i))
+			{
+				CancelBind();
 				m_BindWaiting = i;
+			}
+			if(m_BindWaiting == i && m_ConflictKey != KEY_UNKNOWN)
+			{
+				Binds.GetKeyBindName(m_ConflictKey, m_ConflictMask, aKey, sizeof(aKey));
+				const char *pAction = Tr("Custom command");
+				for(const auto &Entry : s_aBinds)
+					if(m_ConflictCommand == Entry.m_pCommand)
+						pAction = Tr(Entry.m_pLabel);
+				char aMessage[384];
+				str_format(aMessage, sizeof(aMessage), Tr("%s is already bound to %s."), aKey, pAction);
+				Description(aMessage);
+				if(Button(Tr("Replace"), true))
+					ApplyBind(m_ConflictKey, m_ConflictMask);
+				ImGui::SameLine();
+				if(Button(Tr("Cancel")))
+					CancelBind();
+			}
 			ImGui::PopID();
 		}
 		EndCard();
@@ -554,26 +576,78 @@ void CXcMenu::RenderSettingsControls()
 	EndCardGrid();
 }
 
-bool CXcMenu::OnBindInput(const IInput::CEvent &Event)
+void CXcMenu::CancelBind()
 {
-	if(!(Event.m_Flags & IInput::FLAG_PRESS) || Event.m_Key == KEY_UNKNOWN)
-		return Event.m_Flags & IInput::FLAG_TEXT; // swallow typed text while waiting
-	const int Index = m_BindWaiting;
 	m_BindWaiting = -1;
-	if(Event.m_Key == KEY_ESCAPE)
-		return true;
+	m_BindModifierKey = KEY_UNKNOWN;
+	m_ConflictKey = KEY_UNKNOWN;
+	m_ConflictMask = KeyModifier::NONE;
+	m_ConflictCommand.clear();
+}
 
-	// one key per action: free the old keys of this command first
+void CXcMenu::ApplyBind(int Key, int Mask)
+{
 	CBinds &Binds = GameClient()->m_Binds;
-	const char *pCommand = s_aBinds[Index].m_pCommand;
-	for(int Key = KEY_FIRST; Key < KEY_LAST; Key++)
+	const char *pCommand = s_aBinds[m_BindWaiting].m_pCommand;
+	if(Key != KEY_UNKNOWN)
 	{
-		const char *pBind = Binds.Get(Key, KeyModifier::NONE);
-		if(pBind[0] && str_comp(pBind, pCommand) == 0)
-			Binds.Bind(Key, "");
+		const char *pExisting = Binds.Get(Key, Mask);
+		if(str_comp(pExisting, pCommand) == 0)
+		{
+			CancelBind();
+			return;
+		}
+		// Never overwrite a binding that changed while the prompt was open.
+		if(pExisting[0] && (m_ConflictKey != Key || m_ConflictMask != Mask || m_ConflictCommand != pExisting))
+		{
+			m_ConflictKey = Key;
+			m_ConflictMask = Mask;
+			m_ConflictCommand = pExisting;
+			return;
+		}
 	}
-	Binds.Bind(Event.m_Key, pCommand);
-	return true;
+	const CBindSlot Old = Binds.FindBind(pCommand);
+	if(Old != EMPTY_BIND_SLOT)
+		Binds.Bind(Old.m_Key, "", false, Old.m_ModifierMask);
+	if(Key != KEY_UNKNOWN)
+		Binds.Bind(Key, pCommand, false, Mask);
+	CancelBind();
+}
+
+void CXcMenu::OnBindInput(const IInput::CEvent &Event)
+{
+	if(Event.m_Flags & (IInput::FLAG_TEXT | IInput::FLAG_REPEAT))
+		return;
+	const int Key = Event.m_Key;
+	const bool Press = Event.m_Flags & IInput::FLAG_PRESS;
+	if(Press && Key == KEY_ESCAPE)
+	{
+		CancelBind();
+		return;
+	}
+	if(m_ConflictKey != KEY_UNKNOWN)
+	{
+		// Only the explicit Replace button may displace another command.
+		if(Key >= KEY_MOUSE_1 && Key <= KEY_MOUSE_WHEEL_RIGHT)
+			m_Backend.OnInput(Event);
+		return;
+	}
+	if(Key <= KEY_FIRST || Key >= KEY_LAST)
+		return;
+	const int Modifier = CBinds::GetModifierMaskOfKey(Key);
+	// A modifier alone binds on release. A non-modifier pressed first captures the chord.
+	if(Press && Modifier)
+	{
+		m_BindModifierKey = Key;
+		return;
+	}
+	if(!Press && (!(Event.m_Flags & IInput::FLAG_RELEASE) || Key != m_BindModifierKey))
+		return;
+	const int Mask = CBinds::GetModifierMask(Input()) & ~Modifier;
+	if(Key == KEY_DELETE && Mask == KeyModifier::NONE)
+		ApplyBind(KEY_UNKNOWN, KeyModifier::NONE);
+	else
+		ApplyBind(Key, Mask);
 }
 
 void CXcMenu::RenderSettingsSound()

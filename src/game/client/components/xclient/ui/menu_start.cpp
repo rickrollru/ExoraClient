@@ -347,7 +347,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		}
 	}
 	// Enter plays, like the big button
-	if(Time > 0.5f && m_HomeLeaveTo < 0 && ImGui::IsKeyPressed(ImGuiKey_Enter, false) && !ImGui::GetIO().WantTextInput)
+	if(!m_SearchOpen && Time > 0.5f && m_HomeLeaveTo < 0 && ImGui::IsKeyPressed(ImGuiKey_Enter, false) && !ImGui::GetIO().WantTextInput)
 		LeaveHome(PAGE_SERVERS);
 	ImGui::SetCursorScreenPos(Origin);
 	ImGui::Dummy(Avail);

@@ -35,11 +35,17 @@ public:
 	// how many Exora clients are running now (in the game or the menu), -1 while unknown
 	int Online() const { return m_Online; }
 	// the server browser: who plays Exora on which server (asked while the browser is open)
-	void WantServers() { m_WantServers = true; }
+	void WantServers(bool Refresh = false)
+	{
+		m_WantServers = true;
+		if(Refresh && !m_pServers)
+			m_NextServers = 0.0f;
+	}
 	// the Exora players on a server (by its name), nullptr if none
 	const std::vector<std::string> *ExoraOn(const char *pServerName) const;
 	int ExoraPlayersTotal() const { return m_ExoraTotal; }
 	bool ServersKnown() const { return m_ServersKnown; }
+	bool ServersFailed() const { return m_ServersFailed; }
 	// the key of a server for the service: by its name, not by its address
 	static void ServerKey(const char *pServerName, char *pBuf, int BufSize);
 
@@ -82,6 +88,7 @@ private:
 	float m_NextServers = 0.0f;
 	bool m_WantServers = false;
 	bool m_ServersKnown = false;
+	bool m_ServersFailed = false;
 	int m_ExoraTotal = 0;
 	std::map<std::string, std::vector<std::string>> m_ExoraServers;
 	void UpdateServers();

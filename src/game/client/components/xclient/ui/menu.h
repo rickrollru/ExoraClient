@@ -7,6 +7,7 @@
 #include "map_info.h"
 
 #include <engine/console.h>
+#include <engine/keys.h>
 
 #include <engine/shared/config.h>
 
@@ -88,6 +89,7 @@ public:
 	void OnStateChange(int NewState, int OldState) override;
 
 	bool IsActive() const { return m_Active && g_Config.m_XcNewMenu; }
+	bool CapturingBind() const { return IsActive() && m_BindWaiting >= 0; }
 	void SetActive(bool Active);
 	// the connecting and loading screens in the style of the menu (menu_status.cpp);
 	// Progress 0..1, -1 = running without a known amount, -2 = no bar.
@@ -125,7 +127,13 @@ private:
 	int m_SettingsSection = SETTINGS_INTERFACE;
 	int m_LastPageKey = -1;
 	float m_LastOpenAnimation = 0.0f;
-	int m_BindWaiting = -1; // index of the bind that waits for a key
+	int m_BindWaiting = -1;
+	int m_BindModifierKey = KEY_UNKNOWN;
+	int m_ConflictKey = KEY_UNKNOWN;
+	int m_ConflictMask = 0;
+	std::string m_ConflictCommand;
+	void CancelBind();
+	void ApplyBind(int Key, int Mask);
 	float m_ScrollTarget = 0.0f;
 	bool m_WantClassic = false;
 
@@ -385,6 +393,7 @@ private:
 	bool m_SearchFocus = false;
 	char m_aSearch[64] = {};
 	int m_SearchSelected = 0;
+	int m_SearchFirst = 0;
 	bool m_ScrollToHighlight = false;
 	void OpenSearch();
 	void RenderSearch();
@@ -394,7 +403,7 @@ private:
 	void RenderServerPlayers(const CServerInfo *pInfo);
 	void RenderBrowserFilters();
 	void RenderBrowserFriends();
-	void RenderBrowserStatus();
+	void RenderBrowserStatus(int NumShown, int NumPlayers);
 	void DrawFlag(struct ImDrawList *pDraw, int Country, ImVec2 Min, float Height, float Alpha = 1.0f);
 	void DrawCommunityIcon(struct ImDrawList *pDraw, const char *pCommunityId, ImVec2 Min, float Height, bool Active = true);
 	// visuals page (menu_visuals.cpp)
@@ -582,7 +591,7 @@ private:
 	void RenderSettingsGraphics();
 	void RenderSharpStretchHint();
 	void RenderSettingsHud();
-	bool OnBindInput(const IInput::CEvent &Event);
+	void OnBindInput(const IInput::CEvent &Event);
 
 	// config helpers: go through the console so change callbacks (sending player info...) run
 	void SetConfigInt(const char *pName, int Value);

@@ -711,7 +711,7 @@ void CXcMenu::RenderBrowserFilters()
 		Client()->ServerBrowserUpdate();
 }
 
-void CXcMenu::RenderBrowserStatus()
+void CXcMenu::RenderBrowserStatus(int NumShown, int NumPlayers)
 {
 	const STheme &t = Theme();
 	ImFont *pSmall = Fonts().m_pSmall;
@@ -721,7 +721,7 @@ void CXcMenu::RenderBrowserStatus()
 	else if(ServerBrowser()->IsRefreshing())
 		str_format(aStatus, sizeof(aStatus), "%s %d%%", Tr("Refreshing"), ServerBrowser()->LoadingProgression());
 	else
-		str_format(aStatus, sizeof(aStatus), "%d %s · %d %s", ServerBrowser()->NumSortedServers(), Tr("servers"), ServerBrowser()->NumSortedPlayers(), Tr("players"));
+		str_format(aStatus, sizeof(aStatus), "%d %s · %d %s", NumShown, Tr("servers"), NumPlayers, Tr("players"));
 	const float Height = S(36.0f);
 	const ImVec2 Pos = ImGui::GetCursorScreenPos();
 	ImGui::GetWindowDrawList()->AddText(pSmall, pSmall->FontSize, ImVec2(Pos.x + S(4.0f), Pos.y + (Height - pSmall->FontSize) * 0.5f), Col(t.m_TextMuted), aStatus);
@@ -732,7 +732,7 @@ void CXcMenu::RenderBrowserStatus()
 	ImGui::SetCursorScreenPos(ImVec2(Pos.x + ImGui::GetContentRegionAvail().x - ButtonWidth - FieldWidth - S(8.0f), Pos.y));
 	ImGui::BeginChild("##address", ImVec2(FieldWidth, Height), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 	InputText("##server_address", g_Config.m_UiServerAddress, sizeof(g_Config.m_UiServerAddress), Tr("Server address"), FieldWidth);
-	const bool EnterPressed = ImGui::IsItemFocused() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+	const bool EnterPressed = !m_SearchOpen && ImGui::IsItemFocused() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
 	ImGui::EndChild();
 	ImGui::SameLine(0.0f, S(8.0f));
 	if((Button(Tr("Connect"), false, ButtonWidth) || EnterPressed) && g_Config.m_UiServerAddress[0])
@@ -1001,6 +1001,7 @@ void CXcMenu::RenderServers()
 	if(Square("##sv_refresh", XC_ICON_ROTATE, Tr("Refresh"), false))
 	{
 		GameClient()->m_Menus.RefreshBrowserTab(true);
+		GameClient()->m_XcCosmetics.WantServers(true);
 		m_BrowserAutoTime = 0.0f;
 	}
 
@@ -1043,7 +1044,10 @@ void CXcMenu::RenderServers()
 			pDraw->AddText(pFont, pFont->FontSize, ImVec2(px + S(14.0f), y + (PillH - pFont->FontSize) * 0.5f), Col(TextCol), Pill.m_pLabel);
 			if(Pressed && !On)
 			{
+				m_ServerExpanded = false;
 				m_BrowserExoraOnly = Pill.m_Page == PILL_EXORA;
+				if(m_BrowserExoraOnly)
+					GameClient()->m_XcCosmetics.WantServers(true);
 				const int Page = m_BrowserExoraOnly ? (int)CMenus::PAGE_INTERNET : Pill.m_Page;
 				if(g_Config.m_UiPage != Page)
 				{
@@ -1065,17 +1069,35 @@ void CXcMenu::RenderServers()
 	const int NumServers = ServerBrowser()->NumSortedServers();
 	if(m_BrowserExoraOnly && g_Config.m_UiPage != CMenus::PAGE_INTERNET)
 		m_BrowserExoraOnly = false;
-	int NumShown = NumServers;
+	// Resolve each key once for the filter and count only players on matching rows.
+	std::vector<const CServerInfo *> vpExora;
+	int NumPlayers = ServerBrowser()->NumSortedPlayers();
 	if(m_BrowserExoraOnly)
 	{
-		NumShown = 0;
+		NumPlayers = 0;
 		for(int i = 0; i < NumServers; i++)
-			NumShown += GameClient()->m_XcCosmetics.ExoraOn(ServerBrowser()->SortedGet(i)->m_aName) != nullptr;
+		{
+			const CServerInfo *pInfo = ServerBrowser()->SortedGet(i);
+			if(const auto *pNames = GameClient()->m_XcCosmetics.ExoraOn(pInfo->m_aName))
+			{
+				vpExora.push_back(pInfo);
+				NumPlayers += (int)pNames->size();
+			}
+		}
 	}
+	const int NumShown = m_BrowserExoraOnly ? (int)vpExora.size() : NumServers;
 	if(m_BrowserExoraOnly && NumShown == 0 && NumServers > 0)
 	{
 		ImGui::Dummy(ImVec2(0.0f, S(30.0f)));
-		Title(GameClient()->m_XcCosmetics.ServersKnown() ? Tr("Nobody plays Exora on a server now") : Tr("Asking who plays Exora..."));
+		const auto &Cosmetics = GameClient()->m_XcCosmetics;
+		if(Cosmetics.ServersFailed())
+			Title(Tr("Could not load Exora players. Try Refresh."));
+		else if(!Cosmetics.ServersKnown())
+			Title(Tr("Asking who plays Exora..."));
+		else if(Cosmetics.ExoraPlayersTotal() > 0)
+			Title(Tr("No matching Exora servers. Check the browser filters."));
+		else
+			Title(Tr("Nobody plays Exora on a server now"));
 		Description(Tr("Here are the servers where players of Exora Client are. Only those who share their cosmetics are seen (Settings, Online)."));
 	}
 	else if(NumServers == 0)
@@ -1095,11 +1117,9 @@ void CXcMenu::RenderServers()
 		const float ViewTop = ImGui::GetScrollY();
 		const float ViewBottom = ViewTop + ImGui::GetWindowHeight();
 		const float RowW = ImGui::GetContentRegionAvail().x - S(6.0f);
-		for(int i = 0; i < NumServers; i++)
+		for(int i = 0; i < NumShown; i++)
 		{
-			const CServerInfo *pInfo = ServerBrowser()->SortedGet(i);
-			if(m_BrowserExoraOnly && !GameClient()->m_XcCosmetics.ExoraOn(pInfo->m_aName))
-				continue;
+			const CServerInfo *pInfo = m_BrowserExoraOnly ? vpExora[i] : ServerBrowser()->SortedGet(i);
 			// the play button of the home page: the last server is picked, opened and scrolled into sight
 			if(m_ScrollToSelected && !m_SelectedServer.empty() && str_find(pInfo->m_aAddress, m_SelectedServer.c_str()))
 			{
@@ -1119,7 +1139,7 @@ void CXcMenu::RenderServers()
 	// the foot: how many, the address field
 	ImGui::SetCursorScreenPos(ImVec2(Left, Origin.y + Area.y - FootH + S(6.0f)));
 	ImGui::BeginChild("##browser_status", ImVec2(Width, FootH - S(6.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
-	RenderBrowserStatus();
+	RenderBrowserStatus(NumShown, NumPlayers);
 	ImGui::EndChild();
 
 	// the drawer on the right: filters (with the communities and the map types) or friends
@@ -1162,9 +1182,7 @@ void CXcMenu::RenderServers()
 			m_BrowserDrawerOpen = false;
 	}
 
-	// typing on the page goes to the search; Esc on the full screen page goes home
-	if(!ImGui::GetIO().WantTextInput && ImGui::GetIO().InputQueueCharacters.Size > 0)
+	// Typing on the page goes to the server search.
+	if(!m_SearchOpen && !ImGui::GetIO().WantTextInput && ImGui::GetIO().InputQueueCharacters.Size > 0)
 		m_SearchFocusNext = true;
-	if(m_ServersFullScreen && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput)
-		m_Page = PAGE_HOME;
 }
