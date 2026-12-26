@@ -648,6 +648,9 @@ void CXcMenu::OnRender()
 		ClearDeleteConfirmations();
 	RenderThemePreview();
 	SetCursorSlowsDown(false);
+	const bool HandCursor = m_Active && PanelWindow() && ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand;
+	if(HandCursor)
+		ImGui::RenderMouseCursor(ImGui::GetMousePos(), S(1.0f), ImGuiMouseCursor_Hand, IM_COL32_WHITE, IM_COL32_BLACK, 0);
 	m_Backend.Render();
 	// the HUD island stays on the screen over the menu in game
 	// (only where nothing of the menu is at the top: the home in game and the visuals window; the full menu has its bar)
@@ -657,7 +660,7 @@ void CXcMenu::OnRender()
 		m_Backend.MakeCurrent();
 	}
 
-	if(m_Active)
+	if(m_Active && !HandCursor)
 	{
 		const float Width = (float)Graphics()->ScreenWidth();
 		const float Height = (float)Graphics()->ScreenHeight();

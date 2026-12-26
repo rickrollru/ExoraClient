@@ -205,6 +205,7 @@ namespace XcUi
 		bool m_InCard;
 		bool m_Dimmed;
 		bool m_Highlighted;
+		bool m_HeaderHovered;
 		float m_Rise; // how far the current card is still below its place while it appears
 		int m_NumCards;
 		ImDrawListSplitter m_Splitter;
@@ -935,13 +936,14 @@ namespace XcUi
 			bool OverTitle = false, Held = false;
 			const bool TitleHit = ImGui::ItemAdd(Header, HeaderId) && (!OverSwitch || ImGui::GetActiveID() == HeaderId) &&
 				ImGui::ButtonBehavior(Header, HeaderId, &OverTitle, &Held) && !OverSwitch;
-			if(OverTitle)
+			Grid.m_HeaderHovered = OverTitle && !OverSwitch;
+			if(Grid.m_HeaderHovered)
 				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			ImFont *pFont = Fonts().m_pLabel;
 			char aTitle[256];
 			XcFitText(pFont, pFont->FontSize, pTitle, LabelWidth, aTitle, sizeof(aTitle));
 			pDraw->AddText(pFont, pFont->FontSize, ImVec2(HeaderPos.x, std::round(Center - TextMiddle(pFont, pFont->FontSize))), Col(t.m_Text), aTitle);
-			if(OverTitle && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && (str_comp(aTitle, pTitle) || (pDescription && *pDescription)))
+			if(Grid.m_HeaderHovered && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && (str_comp(aTitle, pTitle) || (pDescription && *pDescription)))
 			{
 				ImGui::BeginTooltip();
 				ImGui::PushTextWrapPos(S(320.0f));
@@ -1026,7 +1028,9 @@ namespace XcUi
 
 		ImDrawList *pDraw = ImGui::GetWindowDrawList();
 		Grid.m_Splitter.SetCurrentChannel(pDraw, 0);
-		const float Hover = Animate(Grid.m_CardId + 6, ImGui::IsMouseHoveringRect(Min, Max) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) ? 1.0f : 0.0f, 12.0f);
+		const bool Hovered = s_PanelColumns ? Grid.m_HeaderHovered :
+			ImGui::IsMouseHoveringRect(Min, Max) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+		const float Hover = Animate(Grid.m_CardId + 6, Hovered ? 1.0f : 0.0f, 12.0f);
 		const STheme &t = Theme();
 		const float Round = S(s_PanelColumns ? 10.0f : 12.0f);
 		if(s_PanelColumns)
