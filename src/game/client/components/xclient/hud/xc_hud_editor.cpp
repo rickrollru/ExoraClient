@@ -289,7 +289,8 @@ void CXcHud::RenderEditor(ImDrawList *pDraw)
 		const ImVec2 Min(m_aaRects[i][0] - 6.0f * U, m_aaRects[i][1] - 6.0f * U);
 		const ImVec2 Max(m_aaRects[i][2] + 6.0f * U, m_aaRects[i][3] + 6.0f * U);
 		const int FrameVtxStart = pDraw->VtxBuffer.Size;
-		pDraw->AddRect(Min, Max, Col(Mix(ImVec4(1, 1, 1, 0.16f), ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.85f), m_aFrame[i]), Open * m_aPop[i]), 16.0f * U, 0, 1.0f + m_aFrame[i]);
+		const float FrameRadius = PlateRadius(m_aaRects[i][3] - m_aaRects[i][1], Unit(i)) + 6.0f * U;
+		pDraw->AddRect(Min, Max, Col(Mix(ImVec4(1, 1, 1, 0.16f), ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.85f), m_aFrame[i]), Open * m_aPop[i]), FrameRadius, 0, 1.0f + m_aFrame[i]);
 		TransformElement(pDraw, FrameVtxStart, i);
 		// the plate: an icon in the accent and the name, above the frame (below it at the top of the screen)
 		const char *pName = Tr(Config.m_pName);
@@ -302,8 +303,7 @@ void CXcHud::RenderEditor(ImDrawList *pDraw)
 		const ImVec2 PMin(Min.x, Below ? Max.y + 6.0f * U + Rise : Min.y - PlateH - 6.0f * U + Rise);
 		const ImVec2 PMax(PMin.x + PlateW, PMin.y + PlateH);
 		const float a = Open * m_aPop[i];
-		pDraw->AddRectFilled(PMin, PMax, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, 0.9f), a), 8.0f * U);
-		pDraw->AddRect(PMin, PMax, Col(Mix(t.m_Border, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.5f), m_aFrame[i]), a), 8.0f * U, 0, 1.0f);
+		RenderPlate(pDraw, PMin, PMax, U, a);
 		DrawIcon(pDraw, pLabel, NameSize, ImVec2(PMin.x + 8.0f * U + IconW * 0.5f, (PMin.y + PMax.y) * 0.5f), Col(t.m_Accent, a), ElementIcon(i));
 		pDraw->AddText(pLabel, NameSize, ImVec2(PMin.x + 8.0f * U + IconW + 5.0f * U, PMin.y + (PlateH - NameSize) * 0.5f), Col(t.m_Text, a), pName);
 	}

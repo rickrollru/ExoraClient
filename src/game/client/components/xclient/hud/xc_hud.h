@@ -128,7 +128,9 @@ private:
 
 	// the glass plate of every element: the game blurred under it (render module), a dark tint, a fine rim;
 	// Rounding < 0: 16 units, or half the height for a thin plate
-	void RenderPlate(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float Unit, float Alpha, float Rounding = -1.0f);
+	static float PlateRadius(float Height, float Unit);
+	void RenderMusicCover(ImDrawList *pDraw, ImVec2 Min, float Size, float Alpha);
+	void RenderPlate(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float Unit, float Alpha, bool Accent = false);
 	// the speed of the last seconds for the little graph, sampled 30 times a second
 	float m_aSpeedHistory[96] = {};
 	int m_SpeedHistoryPos = 0;

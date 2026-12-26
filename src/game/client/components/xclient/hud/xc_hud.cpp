@@ -255,17 +255,43 @@ float CXcHud::SpeedBps() const
 	return length(Vel) / 256.0f * Client()->GameTickSpeed() / 32.0f;
 }
 
-void CXcHud::RenderPlate(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float Unit, float Alpha, float Rounding)
+float CXcHud::PlateRadius(float Height, float Unit)
+{
+	return std::min(Height * 0.5f, 26.0f * Unit);
+}
+
+void CXcHud::RenderPlate(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float Unit, float Alpha, bool Accent)
 {
 	const STheme &t = Theme();
-	if(Rounding < 0.0f)
-		Rounding = std::min(16.0f * Unit, (Max.y - Min.y) * 0.5f);
-	// glass like the island: the game blurred under it when the render module runs, so the tint can be lighter
-	const bool Glass = GameClient()->m_FxRenderer.ModuleActive() && Alpha > 0.5f && !m_Editing;
+	const float Rounding = PlateRadius(Max.y - Min.y, Unit);
+	const bool Glass = !m_Editing && GameClient()->m_FxRenderer.ModuleActive() && Alpha > 0.5f;
 	if(Glass)
 		m_vChatBlurRects.push_back({Min.x, Min.y, Max.x, Max.y, Rounding});
-	pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, Glass ? 0.74f : 0.86f), Alpha), Rounding);
-	pDraw->AddRect(Min, Max, Col(t.m_Border, Alpha), Rounding, 0, 1.0f);
+	pDraw->AddRectFilled(Min, Max, Col(IslandSurface(t, Glass ? 0.62f : 0.82f), Alpha), Rounding);
+	pDraw->AddRectFilled(Min, Max, Col(Accent ? t.m_Accent : ImVec4(1, 1, 1, 1), Alpha * (Accent ? 0.18f : 0.05f)), Rounding);
+}
+
+void CXcHud::RenderMusicCover(ImDrawList *pDraw, ImVec2 Min, float Size, float Alpha)
+{
+	const CXcMusic &Music = GameClient()->m_XcMusic;
+	const IGraphics::CTextureHandle Art = Music.Art();
+	const float Radius = Size * 0.5f;
+	const ImVec2 Center(Min.x + Radius, Min.y + Radius);
+	if(Music.HasTrack() && Art.IsValid() && !Art.IsNullTexture())
+	{
+		// Map the artwork onto a true circle, including the antialiased edge.
+		pDraw->PushTextureID((ImTextureID)(uintptr_t)m_Backend.TextureId(Art));
+		const int Start = pDraw->VtxBuffer.Size;
+		pDraw->AddCircleFilled(Center, Radius, Col(ImVec4(1, 1, 1, 1), Alpha));
+		ImGui::ShadeVertsLinearUV(pDraw, Start, pDraw->VtxBuffer.Size, Min, ImVec2(Min.x + Size, Min.y + Size), ImVec2(0, 0), ImVec2(1, 1), true);
+		pDraw->PopTextureID();
+	}
+	else
+	{
+		const STheme &t = Theme();
+		pDraw->AddCircleFilled(Center, Radius, Col(t.m_Accent, Alpha));
+		DrawIcon(pDraw, m_Backend.Fonts().m_pSmall, Size * 0.55f, Center, Col(t.m_OnAccent, Alpha), XC_ICON_MUSIC);
+	}
 }
 
 void CXcHud::RenderWatermark(ImDrawList *pDraw, float Alpha)
@@ -327,7 +353,7 @@ void CXcHud::RenderWatermark(ImDrawList *pDraw, float Alpha)
 	const float Width = 7.0f * U + LogoSize + 10.0f * U + NameW + (Gap * 2.0f + 1.0f + aTextWidths[1]) + (Gap * 2.0f + 1.0f + DotGap + aTextWidths[2]) + 14.0f * U;
 	const ImVec2 Min = PlaceRect(ELEMENT_WATERMARK, ImVec2(Width, Height));
 	const ImVec2 Max(Min.x + Width, Min.y + Height);
-	RenderPlate(pDraw, Min, Max, U, Alpha, Height * 0.5f);
+	RenderPlate(pDraw, Min, Max, U, Alpha);
 	const float MidY = Min.y + Height * 0.5f;
 	float x = Min.x + 7.0f * U;
 	DrawLogo(pDraw, ImVec2(x + LogoSize * 0.5f, MidY), LogoSize, t.m_Accent, Alpha);
@@ -561,7 +587,7 @@ void CXcHud::RenderWeapon(ImDrawList *pDraw, float Alpha)
 		m_aWeaponLit[i] = i == Weapon ? std::min(m_aWeaponLit[i] + Dt * 10.0f, 1.0f) : std::max(m_aWeaponLit[i] - Dt * 10.0f, 0.0f);
 		const float Lit = m_aWeaponLit[i];
 		if(Lit > 0.0f)
-			pDraw->AddRectFilled(ImVec2(x, y), ImVec2(x + TileW, y + TileH), Col(ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.2f * Lit), Alpha), 10.0f * U);
+			pDraw->AddRectFilled(ImVec2(x, y), ImVec2(x + TileW, y + TileH), Col(ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.2f * Lit), Alpha), TileH * 0.5f);
 		const CDataSprite *pSprite2 = g_pData->m_Weapons.m_aId[i].m_pSpriteBody;
 		const float SpriteAspect = pSprite2 && pSprite2->m_H > 0 ? (float)pSprite2->m_W / pSprite2->m_H : 2.0f;
 		const float IconW = std::min(TileW - 8.0f * U, (TileH - 14.0f * U) * SpriteAspect);
@@ -638,10 +664,7 @@ void CXcHud::RenderKeys(ImDrawList *pDraw, float Alpha)
 		const float Sink = Press * 2.0f * U;
 		const ImVec2 KeyMin(aMin[i].x, aMin[i].y + Sink);
 		const ImVec2 KeyMax(aMin[i].x + aSize[i].x, aMin[i].y + aSize[i].y + Sink * 0.5f);
-		if(Press > 0.0f)
-			pDraw->AddRectFilled(ImVec2(KeyMin.x - 3.0f * U, KeyMin.y - 3.0f * U), ImVec2(KeyMax.x + 3.0f * U, KeyMax.y + 3.0f * U), Col(t.m_Accent, 0.22f * Press * Alpha), 10.0f * U);
-		pDraw->AddRectFilled(KeyMin, KeyMax, Col(Mix(t.m_Track, t.m_Accent, Press), Alpha), 8.0f * U);
-		pDraw->AddRect(KeyMin, KeyMax, Col(Mix(t.m_Border, t.m_Accent, Press), Alpha), 8.0f * U, 0, 1.0f);
+		pDraw->AddRectFilled(KeyMin, KeyMax, Col(Mix(t.m_Track, t.m_Accent, Press), Alpha), (KeyMax.y - KeyMin.y) * 0.5f);
 		const float TextSize = (i < 3 ? 15.0f : 12.5f) * U;
 		const ImVec2 TextDim = pLabel->CalcTextSizeA(TextSize, FLT_MAX, 0.0f, apLabels[i]);
 		pDraw->AddText(pLabel, TextSize, ImVec2((KeyMin.x + KeyMax.x - TextDim.x) * 0.5f, (KeyMin.y + KeyMax.y - TextDim.y) * 0.5f), Col(Mix(t.m_TextSecondary, t.m_OnAccent, Press), Alpha), apLabels[i]);
@@ -709,7 +732,7 @@ void CXcHud::RenderLatency(ImDrawList *pDraw, float Alpha)
 	}
 	const float Height = 28.0f * U;
 	const ImVec2 Min = PlaceRect(ELEMENT_LATENCY, ImVec2(Width, Height));
-	RenderPlate(pDraw, Min, ImVec2(Min.x + Width, Min.y + Height), U, Alpha, Height * 0.5f);
+	RenderPlate(pDraw, Min, ImVec2(Min.x + Width, Min.y + Height), U, Alpha);
 	const float MidY = Min.y + Height * 0.5f;
 	float x = Min.x + 14.0f * U;
 	(void)ValueSize;
@@ -862,28 +885,16 @@ void CXcHud::RenderMusic(ImDrawList *pDraw, float Alpha)
 	const ImVec2 Max(Min.x + Width, Min.y + Height);
 	RenderPlate(pDraw, Min, Max, U, Alpha);
 
-	// cover, or an accent square with a note
+	// Same cover as the compact and expanded island.
 	const float Pad = 10.0f * U;
 	const float ArtSize = Height - Pad * 2.0f;
 	const ImVec2 ArtMin(Min.x + Pad, Min.y + Pad);
-	const ImVec2 ArtMax(ArtMin.x + ArtSize, ArtMin.y + ArtSize);
-	const float ArtRounding = 9.0f * U;
-	const IGraphics::CTextureHandle Art = Music.Art();
-	if(HasTrack && Art.IsValid() && !Art.IsNullTexture())
-		pDraw->AddImageRounded((ImTextureID)(uintptr_t)m_Backend.TextureId(Art), ArtMin, ArtMax, ImVec2(0, 0), ImVec2(1, 1), Col(ImVec4(1, 1, 1, 1), Alpha), ArtRounding);
-	else
-	{
-		const ImVec4 Dark = Mix(t.m_Accent, ImVec4(0, 0, 0, 1), 0.45f);
-		pDraw->AddRectFilledMultiColor(ArtMin, ArtMax, Col(t.m_Accent, Alpha), Col(t.m_Accent, Alpha), Col(Dark, Alpha), Col(Dark, Alpha));
-		pDraw->AddRect(ArtMin, ArtMax, Col(t.m_Panel, Alpha), ArtRounding, 0, 3.0f * U); // rounds the gradient corners off
-		const float IconSize = 18.0f * U;
-		DrawIcon(pDraw, pLabel, IconSize, ImVec2((ArtMin.x + ArtMax.x) * 0.5f, (ArtMin.y + ArtMax.y) * 0.5f), Col(t.m_OnAccent, Alpha), XC_ICON_MUSIC);
-	}
+	RenderMusicCover(pDraw, ArtMin, ArtSize, Alpha);
 
 	// equalizer bars on the right while playing, a pause sign otherwise
 	const float BarsWidth = 22.0f * U;
 	const float BarsRight = Max.x - 14.0f * U;
-	const float TextX = ArtMax.x + 12.0f * U;
+	const float TextX = ArtMin.x + ArtSize + 12.0f * U;
 	const float TextRight = BarsRight - BarsWidth - 10.0f * U;
 	const float Time = Client()->GlobalTime();
 	const bool Playing = HasTrack && State.m_Playing;
@@ -923,10 +934,10 @@ void CXcHud::RenderMusic(ImDrawList *pDraw, float Alpha)
 
 	// progress line under the text
 	const double Position = Music.Position();
-	if(HasTrack && Position >= 0.0)
+	if(HasTrack && Position >= 0.0 && State.m_Duration > 0.0)
 	{
 		const float LineY = Max.y - 11.0f * U;
-		const float Fill = (float)(Position / State.m_Duration);
+		const float Fill = std::clamp((float)(Position / State.m_Duration), 0.0f, 1.0f);
 		pDraw->AddRectFilled(ImVec2(TextX, LineY), ImVec2(BarsRight, LineY + 3.0f * U), Col(t.m_Track, Alpha), 2.0f * U);
 		pDraw->AddRectFilled(ImVec2(TextX, LineY), ImVec2(TextX + (BarsRight - TextX) * Fill, LineY + 3.0f * U), Col(t.m_Accent, Alpha), 2.0f * U);
 	}

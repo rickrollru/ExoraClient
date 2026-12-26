@@ -262,7 +262,7 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 	m_aaRects[ELEMENT_ISLAND][1] = Min.y;
 	m_aaRects[ELEMENT_ISLAND][2] = Max.x;
 	m_aaRects[ELEMENT_ISLAND][3] = Max.y;
-	const float Rounding = std::min(H * 0.5f, 26.0f * U);
+	const float Rounding = PlateRadius(H, U);
 
 	// glass: only around a notification and the player (the small island is loose parts); it grows out of the parts
 	const float Shell = SmoothStep01(std::max(m_aIslandLayer[1], m_aIslandLayer[2]));
@@ -286,16 +286,6 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 			pDraw->AddRectFilled(ImVec2(x + i * 4.5f * U, BaseY - BarH), ImVec2(x + i * 4.5f * U + 2.2f * U, BaseY), Col(t.m_TextSecondary, a), 1.0f * U);
 		}
 	};
-	const auto Cover = [&](ImVec2 CMin, float S, float Round, float a) {
-		const IGraphics::CTextureHandle Art = Music.Art();
-		if(Music.HasTrack() && Art.IsValid() && !Art.IsNullTexture())
-			pDraw->AddImageRounded((ImTextureID)(uintptr_t)m_Backend.TextureId(Art), CMin, ImVec2(CMin.x + S, CMin.y + S), ImVec2(0, 0), ImVec2(1, 1), Col(ImVec4(1, 1, 1, 1), a), Round);
-		else
-		{
-			pDraw->AddRectFilled(CMin, ImVec2(CMin.x + S, CMin.y + S), Col(Mix(t.m_Accent, t.m_Panel, 0.35f), a), Round);
-			DrawIcon(pDraw, pSmall, S * 0.55f, ImVec2(CMin.x + S * 0.5f, CMin.y + S * 0.5f), Col(t.m_OnAccent, a), XC_ICON_MUSIC);
-		}
-	};
 
 	// ---- layer 0: the small island, loose parts over the game
 	if(m_aIslandLayer[0] > 0.01f)
@@ -303,13 +293,6 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 		const float a = Alpha * SmoothStep01(m_aIslandLayer[0]);
 		const float Lift = (1.0f - SmoothStep01(m_aIslandLayer[0])) * -6.0f * U;
 		const float MidY = Min.y + CompactH * 0.5f + Lift;
-		const bool Glass = GameClient()->m_FxRenderer.ModuleActive() && a > 0.5f;
-		const auto Plate = [&](ImVec2 PMin, ImVec2 PMax, const ImVec4 &Tint) {
-			if(Glass)
-				m_vChatBlurRects.push_back({PMin.x, PMin.y, PMax.x, PMax.y, (PMax.y - PMin.y) * 0.5f});
-			pDraw->AddRectFilled(PMin, PMax, Col(IslandSurface(t, Glass ? 0.62f : 0.82f), a), (PMax.y - PMin.y) * 0.5f);
-			pDraw->AddRectFilled(PMin, PMax, Col(Tint, a), (PMax.y - PMin.y) * 0.5f);
-		};
 		// centered where the island is
 		float x = (Min.x + Max.x) * 0.5f - ContentW * 0.5f;
 		for(int i = 0; i < NumParts; i++)
@@ -326,8 +309,8 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 			}
 			else if(Part.m_Kind == 'm' && Part.m_Big)
 			{
-				Plate(PMin, PMax, ImVec4(1, 1, 1, 0.05f));
-				Cover(ImVec2(PMin.x + 4.0f * U, MidY - CoverS * 0.5f), CoverS, 6.0f * U, a);
+				RenderPlate(pDraw, PMin, PMax, U, a);
+				RenderMusicCover(pDraw, ImVec2(PMin.x + 4.0f * U, MidY - CoverS * 0.5f), CoverS, a);
 				const float TX = PMin.x + 4.0f * U + CoverS + 8.0f * U;
 				const float TextY = MidY - TextSize * 0.55f;
 				pDraw->PushClipRect(ImVec2(TX, PMin.y), ImVec2(PMax.x - EqW - 14.0f * U, PMax.y), true);
@@ -357,18 +340,18 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 			}
 			else if(Part.m_Kind == 'm')
 			{
-				Plate(PMin, PMax, ImVec4(1, 1, 1, 0.05f));
+				RenderPlate(pDraw, PMin, PMax, U, a);
 				Bars(PMin.x + PillH * 0.5f - 7.0f * U, MidY + 6.0f * U, a);
 			}
 			else if(Part.m_Kind == 'w' && Part.m_Big)
 			{
-				Plate(PMin, PMax, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.18f));
+				RenderPlate(pDraw, PMin, PMax, U, a, true);
 				DrawLogo(pDraw, ImVec2(PMin.x + 10.0f * U + 7.0f * U, MidY), 15.0f * U, t.m_Accent, a, false);
 				pDraw->AddText(pLabel, TextSize, ImVec2(PMin.x + 10.0f * U + 14.0f * U + 6.0f * U, MidY - TextSize * 0.55f), Col(t.m_Text, a), pMark);
 			}
 			else if(Part.m_Kind == 'w')
 			{
-				Plate(PMin, PMax, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.18f));
+				RenderPlate(pDraw, PMin, PMax, U, a, true);
 				DrawLogo(pDraw, ImVec2(PMin.x + PillH * 0.5f, MidY), 16.0f * U, t.m_Accent, a, false);
 			}
 			else if(Part.m_Kind == 'c')
@@ -415,7 +398,7 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 		const float L = (Min.x + Max.x) * 0.5f - PlayerW * 0.5f * Grow + 16.0f * U;
 		float y = Min.y + 16.0f * U;
 		const float ArtS = 56.0f * U;
-		Cover(ImVec2(L, y), ArtS, 13.0f * U, a);
+		RenderMusicCover(pDraw, ImVec2(L, y), ArtS, a);
 		char aLine[256];
 		XcFitText(pTitle, 15.5f * U, Music.HasTrack() ? State.m_Title.c_str() : Tr("Nothing playing"), PlayerW - ArtS - 90.0f * U, aLine, sizeof(aLine));
 		pDraw->AddText(pTitle, 15.5f * U, ImVec2(L + ArtS + 12.0f * U, y + 10.0f * U), Col(t.m_Text, a), aLine);
