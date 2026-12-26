@@ -25,6 +25,8 @@
     }
   ],
   "buildPresets": [
+    { "name": "windows-client", "displayName": "Exora Client Only (Release)", "configurePreset": "windows-release", "targets": ["game-client"] },
+    { "name": "windows-client-debug", "displayName": "Exora Client Only (Debug)", "configurePreset": "windows-debug", "targets": ["game-client"] },
     { "name": "windows-release", "displayName": "Exora Client Release", "configurePreset": "windows-release", "targets": ["game-client", "game-server"] },
     { "name": "windows-package", "displayName": "Exora Client Release ZIP", "configurePreset": "windows-release", "targets": ["package_default"] },
     { "name": "windows-debug", "displayName": "Exora Client Debug", "configurePreset": "windows-debug", "targets": ["game-client", "game-server"] }
