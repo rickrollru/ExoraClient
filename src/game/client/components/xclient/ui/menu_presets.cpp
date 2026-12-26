@@ -492,12 +492,13 @@ int CXcMenu::CurrentPerformancePreset() const
 	return -1;
 }
 
-void CXcMenu::RenderPerformance()
+bool CXcMenu::RenderPerformance()
 {
 	const int Current = CurrentPerformancePreset();
 	int Selected = Current < 0 ? 3 : Current;
 	const char *apModes[] = {Tr("Low"), Tr("Medium"), Tr("High"), Tr("Custom")};
-	if(Segmented("##performance_mode", &Selected, apModes, 4) && Selected < 3)
+	const bool Picked = Segmented("##performance_mode", &Selected, apModes, 4);
+	if(Picked && Selected < 3)
 	{
 		const SPerformance &p = gs_aPerformance[Selected];
 		SetConfigInt("gfx_high_detail", p.m_HighDetail);
@@ -509,10 +510,5 @@ void CXcMenu::RenderPerformance()
 		SetConfigInt("xc_items_sparkles", p.m_Sparkles);
 	}
 	Description(Selected == 3 ? Tr("Your own mix, change anything below") : (Selected == 0 ? Tr("For weak computers: no blur, no bloom, simple map") : (Selected == 1 ? Tr("Balanced: blur and light bloom") : Tr("Everything on"))));
-	// each effect by hand
-	ToggleRow(Tr("Detailed map"), "gfx_high_detail", &g_Config.m_GfxHighDetail);
-	ToggleRow(Tr("Blur the game behind the menu"), "xc_menu_blur", &g_Config.m_XcMenuBlur);
-	ToggleRow(Tr("Blur own background"), "xc_menu_bg_blur", &g_Config.m_XcMenuBgBlur);
-	ToggleRow(Tr("Neon glow"), "xc_glow", &g_Config.m_XcGlow);
-	ToggleRow(Tr("Sparkles"), "xc_items_sparkles", &g_Config.m_XcItemsSparkles);
+	return Picked && Selected == 3;
 }

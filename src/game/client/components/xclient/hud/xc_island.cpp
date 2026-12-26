@@ -273,7 +273,7 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 		// the bigger it grows, the less shows through (the player lies over other elements)
 		const float Solid = std::clamp((H - CompactH) / (60.0f * U), 0.0f, 1.0f);
 		const float Base = GameClient()->m_FxRenderer.ModuleActive() ? 0.74f : 0.9f;
-		pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, Base + (0.97f - Base) * Solid), Alpha * Shell), Rounding);
+		pDraw->AddRectFilled(Min, Max, Col(IslandSurface(t, Base + (0.97f - Base) * Solid), Alpha * Shell), Rounding);
 	}
 	pDraw->PushClipRect(Min, Max, true);
 	const float Time = Now;
@@ -307,7 +307,7 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 		const auto Plate = [&](ImVec2 PMin, ImVec2 PMax, const ImVec4 &Tint) {
 			if(Glass)
 				m_vChatBlurRects.push_back({PMin.x, PMin.y, PMax.x, PMax.y, (PMax.y - PMin.y) * 0.5f});
-			pDraw->AddRectFilled(PMin, PMax, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, Glass ? 0.62f : 0.82f), a), (PMax.y - PMin.y) * 0.5f);
+			pDraw->AddRectFilled(PMin, PMax, Col(IslandSurface(t, Glass ? 0.62f : 0.82f), a), (PMax.y - PMin.y) * 0.5f);
 			pDraw->AddRectFilled(PMin, PMax, Col(Tint, a), (PMax.y - PMin.y) * 0.5f);
 		};
 		// centered where the island is
@@ -435,9 +435,9 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 		pDraw->AddText(pSmall, TimeSize, ImVec2(L, y), Col(t.m_TextMuted, a), aPos);
 		pDraw->AddText(pSmall, TimeSize, ImVec2(BarR + 10.0f * U, y), Col(t.m_TextMuted, a), aDur);
 		const float BarY = y + TimeSize * 0.5f;
-		pDraw->AddRectFilled(ImVec2(BarL, BarY - 2.0f * U), ImVec2(BarR, BarY + 2.0f * U), Col(ImVec4(1, 1, 1, 0.1f), a), 2.0f * U);
+		pDraw->AddRectFilled(ImVec2(BarL, BarY - 2.0f * U), ImVec2(BarR, BarY + 2.0f * U), Col(t.m_Track, a), 2.0f * U);
 		if(Duration > 0.0f && Position >= 0.0)
-			pDraw->AddRectFilled(ImVec2(BarL, BarY - 2.0f * U), ImVec2(BarL + (BarR - BarL) * std::clamp((float)Position / Duration, 0.0f, 1.0f), BarY + 2.0f * U), Col(t.m_Text, a), 2.0f * U);
+			pDraw->AddRectFilled(ImVec2(BarL, BarY - 2.0f * U), ImVec2(BarL + (BarR - BarL) * std::clamp((float)Position / Duration, 0.0f, 1.0f), BarY + 2.0f * U), Col(t.m_Accent, a), 2.0f * U);
 		// The island is drawn on the foreground list, outside the current ImGui window.
 		if(Interactive && a > 0.5f && State.m_CanSeek && Duration > 0.0f && ImGui::IsMouseHoveringRect(ImVec2(BarL, BarY - 8.0f * U), ImVec2(BarR, BarY + 8.0f * U), false))
 		{
@@ -514,7 +514,7 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 				if(Hover)
 				{
 					m_IslandOverControl = true;
-					pDraw->AddCircleFilled(ImVec2(Button.m_X, MidY), R, Col(ImVec4(1, 1, 1, 0.08f), a), 24);
+					pDraw->AddCircleFilled(ImVec2(Button.m_X, MidY), R, Col(t.m_Text, 0.08f * a), 24);
 				}
 				const bool On = Button.m_Action != 0 || g_Config.m_XcHudIslandPlayerLyrics;
 				DrawIcon(pDraw, pTitle, Button.m_Size, ImVec2(Button.m_X, MidY), Col(Button.m_Action == 0 ? (On ? t.m_TextSecondary : t.m_TextMuted) : t.m_Text, a), Button.m_pIcon);

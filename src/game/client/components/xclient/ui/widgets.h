@@ -92,6 +92,7 @@ namespace XcUi
 	// search: the card with this id gets a pulsing frame for a moment
 	void HighlightCard(const char *pId);
 	// Scope the compact headers and column limit to the floating settings/visuals window.
+	bool AdvancedOptions(const char *pId, bool Reveal = false);
 	void BeginPanelCards(int Columns, int FoldAction);
 	bool EndPanelCards();
 	// y of the highlighted card inside the scrolled content if it was drawn since the last call, else -1

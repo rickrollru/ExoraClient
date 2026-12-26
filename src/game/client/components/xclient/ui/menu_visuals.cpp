@@ -94,17 +94,46 @@ void CXcMenu::ParticleTuning(int Group)
 		static const char *const s_apLabels[4] = {"Amount", "How long they live", "Speed", "Size"};
 		static const int s_aMin[4] = {0, 25, 0, 25};
 		static const int s_aMax[4] = {500, 400, 400, 400};
-		for(int i = 0; i < 4; i++)
+		// Presets only write the existing four settings on an explicit selection.
+		static constexpr int s_aaValues[][4] = {
+			{50, 75, 100, 85},
+			{100, 100, 100, 100},
+			{160, 125, 110, 115},
+		};
+		const char *apModes[] = {Tr("Low"), Tr("Standard"), Tr("High"), Tr("Custom")};
+		const ImGuiID ManualId = ImGui::GetID("##manual");
+		int Mode = 3;
+		if(!pStorage->GetBool(ManualId))
 		{
-			str_format(aConfig, sizeof(aConfig), "xc_fxtune_%s_%s", pName, s_apSuffix[i]);
-			ConfigSlider(Tr(s_apLabels[i]), aConfig, FxTune::Setting(Group, i), s_aMin[i], s_aMax[i], "%d%%");
+			for(int Preset = 0; Preset < 3; ++Preset)
+			{
+				bool Match = true;
+				for(int i = 0; i < 4; ++i)
+					Match &= *FxTune::Setting(Group, i) == s_aaValues[Preset][i];
+				if(Match)
+					Mode = Preset;
+			}
 		}
-		if(Changed && Button(Tr("Reset"), false, -1.0f))
+		if(Segmented("##density", &Mode, apModes, 4))
+		{
+			pStorage->SetBool(ManualId, Mode == 3);
+			if(Mode < 3)
+			{
+				for(int i = 0; i < 4; ++i)
+				{
+					str_format(aConfig, sizeof(aConfig), "xc_fxtune_%s_%s", pName, s_apSuffix[i]);
+					SetConfigInt(aConfig, s_aaValues[Mode][i]);
+				}
+			}
+		}
+		if(Mode == 3)
+		{
 			for(int i = 0; i < 4; i++)
 			{
 				str_format(aConfig, sizeof(aConfig), "xc_fxtune_%s_%s", pName, s_apSuffix[i]);
-				SetConfigInt(aConfig, 100);
+				ConfigSlider(Tr(s_apLabels[i]), aConfig, FxTune::Setting(Group, i), s_aMin[i], s_aMax[i], "%d%%");
 			}
+		}
 	}
 	ImGui::PopID();
 	ImGui::PopID();

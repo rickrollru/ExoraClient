@@ -520,7 +520,8 @@ void CXcMenu::RenderSettingsControls()
 		ParamLabel(Tr("Preset"));
 		const char *apPresets[] = {Tr("Responsive"), Tr("Balanced"), Tr("Stable"), Tr("Own")};
 		int Preset = CXcPrediction::CurrentPreset();
-		if(Segmented("##pred_preset", &Preset, apPresets, 4))
+		const bool Picked = Segmented("##pred_preset", &Preset, apPresets, 4);
+		if(Picked)
 		{
 			if(Preset < CXcPrediction::PRESET_CUSTOM)
 				CXcPrediction::ApplyPreset(Preset);
@@ -539,27 +540,30 @@ void CXcMenu::RenderSettingsControls()
 		const int KeyBefore = Key();
 		ToggleRow(Tr("Predict my movement"), "cl_predict", &g_Config.m_ClPredict);
 		ToggleRow(Tr("Predict the dummy"), "cl_predict_dummy", &g_Config.m_ClPredictDummy);
-		ToggleRow(Tr("Margin by itself"), "xc_pred_auto_margin", &g_Config.m_XcPredAutoMargin);
-		if(g_Config.m_XcPredAutoMargin)
+		if(AdvancedOptions("##prediction_details", Picked && Preset == CXcPrediction::PRESET_CUSTOM))
 		{
-			str_format(aStatus, sizeof(aStatus), Tr("Margin %d ms: as much as the connection needs, changed slowly"), g_Config.m_ClPredictionMargin);
-			Description(aStatus);
+			ToggleRow(Tr("Margin by itself"), "xc_pred_auto_margin", &g_Config.m_XcPredAutoMargin);
+			if(g_Config.m_XcPredAutoMargin)
+			{
+				str_format(aStatus, sizeof(aStatus), Tr("Margin %d ms: as much as the connection needs, changed slowly"), g_Config.m_ClPredictionMargin);
+				Description(aStatus);
+			}
+			else
+				ConfigSlider(Tr("Prediction margin"), "cl_prediction_margin", &g_Config.m_ClPredictionMargin, 1, 300, "%d ms");
+			ToggleRow(Tr("Smooth corrections of your tee"), "xc_pred_smooth", &g_Config.m_XcPredSmooth);
+			ToggleRow(Tr("Calm freeze: no jumps entering and leaving it"), "xc_pred_smart_freeze", &g_Config.m_XcPredSmartFreeze);
+			ToggleRow(Tr("Predict other players"), "cl_antiping", &g_Config.m_ClAntiPing);
+			if(g_Config.m_ClAntiPing)
+			{
+				ToggleRow(Tr("By their real inputs from the server"), "cl_antiping_preinput", &g_Config.m_ClAntiPingPreInput);
+				ToggleRow(Tr("Smooth other players"), "cl_antiping_smooth", &g_Config.m_ClAntiPingSmooth);
+				ToggleRow(Tr("Grenades"), "cl_antiping_grenade", &g_Config.m_ClAntiPingGrenade);
+				ToggleRow(Tr("Bullets and lasers"), "cl_antiping_weapons", &g_Config.m_ClAntiPingWeapons);
+			}
+			ParamLabel(Tr("Where the server has the tees"));
+			const char *apGhost[] = {Tr("Off"), Tr("Others"), Tr("Everyone")};
+			ConfigSegmented("##pred_ghost", "xc_pred_ghost", &g_Config.m_XcPredGhost, apGhost, 3);
 		}
-		else
-			ConfigSlider(Tr("Prediction margin"), "cl_prediction_margin", &g_Config.m_ClPredictionMargin, 1, 300, "%d ms");
-		ToggleRow(Tr("Smooth corrections of your tee"), "xc_pred_smooth", &g_Config.m_XcPredSmooth);
-		ToggleRow(Tr("Calm freeze: no jumps entering and leaving it"), "xc_pred_smart_freeze", &g_Config.m_XcPredSmartFreeze);
-		ToggleRow(Tr("Predict other players"), "cl_antiping", &g_Config.m_ClAntiPing);
-		if(g_Config.m_ClAntiPing)
-		{
-			ToggleRow(Tr("By their real inputs from the server"), "cl_antiping_preinput", &g_Config.m_ClAntiPingPreInput);
-			ToggleRow(Tr("Smooth other players"), "cl_antiping_smooth", &g_Config.m_ClAntiPingSmooth);
-			ToggleRow(Tr("Grenades"), "cl_antiping_grenade", &g_Config.m_ClAntiPingGrenade);
-			ToggleRow(Tr("Bullets and lasers"), "cl_antiping_weapons", &g_Config.m_ClAntiPingWeapons);
-		}
-		ParamLabel(Tr("Where the server has the tees"));
-		const char *apGhost[] = {Tr("Off"), Tr("Others"), Tr("Everyone")};
-		ConfigSegmented("##pred_ghost", "xc_pred_ghost", &g_Config.m_XcPredGhost, apGhost, 3);
 		if(Key() != KeyBefore)
 			g_Config.m_XcPredPreset = CXcPrediction::PRESET_CUSTOM;
 		ToggleRow(Tr("Prediction in the latency plate of the HUD"), "xc_hud_latency_pred", &g_Config.m_XcHudLatencyPred);
@@ -1137,22 +1141,30 @@ void CXcMenu::RenderSettingsGraphics()
 	}
 	if(BeginCard("##performance", Tr("Performance"), Tr("Low, medium or high in one click, then each effect by hand")))
 	{
-		RenderPerformance();
+		const bool Customize = RenderPerformance();
 		ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
-		// the render module draws the glow, the blur and the neon outline
-		ToggleRow(Tr("Effects module (OpenGL 3.3)"), "xc_render", &g_Config.m_XcRender);
-		ToggleRow(Tr("Low input latency"), "xc_low_latency", &g_Config.m_XcLowLatency);
-		if(!Graphics()->XcRenderAvailable())
-			Description(Tr("Not available: needs OpenGL 3.3"));
-		ParamLabel(Tr("Effect quality"));
-		const char *apQuality[] = {Tr("Low"), Tr("Medium"), Tr("High")};
-		ConfigSegmented("##quality", "xc_fx_quality", &g_Config.m_XcFxQuality, apQuality, 3);
-		ToggleRow(Tr("Lower the effects when FPS drops"), "xc_auto_quality", &g_Config.m_XcAutoQuality);
-		if(GameClient()->m_FxRenderer.Reduced())
-			Description(Tr("Glow and bloom are off now: the game was below 50 FPS"));
-		ToggleRow(Tr("FPS log in the console"), "xc_perf_log", &g_Config.m_XcPerfLog);
-		if(g_Config.m_XcPerfLog)
-			ToggleRow(Tr("What each part costs (CPU and GPU)"), "xc_perf_detail", &g_Config.m_XcPerfDetail);
+		if(AdvancedOptions("##renderer_details", Customize))
+		{
+			ToggleRow(Tr("Detailed map"), "gfx_high_detail", &g_Config.m_GfxHighDetail);
+			ToggleRow(Tr("Blur the game behind the menu"), "xc_menu_blur", &g_Config.m_XcMenuBlur);
+			ToggleRow(Tr("Blur own background"), "xc_menu_bg_blur", &g_Config.m_XcMenuBgBlur);
+			ToggleRow(Tr("Neon glow"), "xc_glow", &g_Config.m_XcGlow);
+			ToggleRow(Tr("Sparkles"), "xc_items_sparkles", &g_Config.m_XcItemsSparkles);
+			// the render module draws the glow, the blur and the neon outline
+			ToggleRow(Tr("Effects module (OpenGL 3.3)"), "xc_render", &g_Config.m_XcRender);
+			ToggleRow(Tr("Low input latency"), "xc_low_latency", &g_Config.m_XcLowLatency);
+			if(!Graphics()->XcRenderAvailable())
+				Description(Tr("Not available: needs OpenGL 3.3"));
+			ParamLabel(Tr("Effect quality"));
+			const char *apQuality[] = {Tr("Low"), Tr("Medium"), Tr("High")};
+			ConfigSegmented("##quality", "xc_fx_quality", &g_Config.m_XcFxQuality, apQuality, 3);
+			ToggleRow(Tr("Lower the effects when FPS drops"), "xc_auto_quality", &g_Config.m_XcAutoQuality);
+			if(GameClient()->m_FxRenderer.Reduced())
+				Description(Tr("Glow and bloom are off now: the game was below 50 FPS"));
+			ToggleRow(Tr("FPS log in the console"), "xc_perf_log", &g_Config.m_XcPerfLog);
+			if(g_Config.m_XcPerfLog)
+				ToggleRow(Tr("What each part costs (CPU and GPU)"), "xc_perf_detail", &g_Config.m_XcPerfDetail);
+		}
 		EndCard();
 	}
 	EndCardGrid();

@@ -32,6 +32,7 @@ namespace XcUi
 			{"Two columns", "Две колонки"},
 			{"Social", "Общение"},
 			{"Appearance", "Оформление"},
+			{"Show for", "Показывать для"},
 			{"Advanced", "Дополнительно"},
 			{"Language", "Язык"},
 			{"Theme", "Тема"},

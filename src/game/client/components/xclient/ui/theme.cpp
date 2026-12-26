@@ -134,6 +134,11 @@ namespace XcUi
 		return 1.0f - std::pow(1.0f - x, 4.0f);
 	}
 
+	ImVec4 IslandSurface(const STheme &Style, float Opacity)
+	{
+		return ImVec4(Style.m_Panel.x, Style.m_Panel.y, Style.m_Panel.z, Opacity);
+	}
+
 	float SmoothStep01(float x)
 	{
 		x = std::clamp(x, 0.0f, 1.0f);

@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace XcUi
 {
@@ -175,7 +176,41 @@ namespace XcUi
 	{
 		const char *apLabels[] = {Tr("Mine"), Tr("Dummy"), Tr("Others")};
 		int *apValues[] = {pSelf, pDummy, pOthers};
-		return ToggleChipRow(pId, apLabels, apValues, 3);
+		ImGui::PushID(pId);
+		std::string Summary;
+		for(int i = 0; i < 3; ++i)
+		{
+			if(!*apValues[i])
+				continue;
+			if(!Summary.empty())
+				Summary += ", ";
+			Summary += apLabels[i];
+		}
+		if(Summary.empty())
+			Summary = Tr("None");
+		else if(*pSelf && *pDummy && *pOthers)
+			Summary = Tr("All");
+		const std::string Caption = std::string(Tr("Show for")) + "   " + Summary + "###targets";
+		const float Width = AvailWidth();
+		if(Button(Caption.c_str(), false, Width))
+			ImGui::OpenPopup("##choose_targets");
+		bool Changed = false;
+		ImGui::SetNextWindowSizeConstraints(ImVec2(Width, 0), ImVec2(Width, FLT_MAX));
+		if(ImGui::BeginPopup("##choose_targets"))
+		{
+			for(int i = 0; i < 3; ++i)
+			{
+				if(ImGui::Selectable(apLabels[i], *apValues[i] != 0, ImGuiSelectableFlags_NoAutoClosePopups))
+				{
+					*apValues[i] ^= 1;
+					Changed = true;
+					PlayUiSound(SOUND_CLICK);
+				}
+			}
+			ImGui::EndPopup();
+		}
+		ImGui::PopID();
+		return Changed;
 	}
 
 	bool FlagChips(const char *pId, int *pMask, const char *const *ppLabels, int Num)

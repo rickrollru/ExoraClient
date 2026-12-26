@@ -63,6 +63,7 @@ namespace XcUi
 
 	float EaseOutQuart(float x);
 	float SmoothStep01(float x);
+	ImVec4 IslandSurface(const STheme &Style, float Opacity);
 	// The home screens already include the transition in Alpha.
 	ImU32 RawColor(const ImVec4 &Color, float Alpha);
 	ImU32 Col(const ImVec4 &Color, float AlphaMul = 1.0f);

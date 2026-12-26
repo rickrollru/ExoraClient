@@ -269,7 +269,7 @@ private:
 	void ApplyThemePreset(const SThemePreset &Preset);
 	void RenderThemePresets();
 	int CurrentPerformancePreset() const;
-	void RenderPerformance();
+	bool RenderPerformance();
 
 	// last applied style values, the style and fonts are rebuilt when they change
 	int m_AppliedTheme = -1;
