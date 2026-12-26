@@ -5251,7 +5251,9 @@ int main(int argc, const char **argv)
 	{
 		g_Config.m_XcUiTint = 40;
 		g_Config.m_XcChatLook = 1; // a plate per message
-		g_Config.m_XcHudKeys = 1;
+		g_Config.m_XcHud = 0;
+		g_Config.m_XcHudClassic = 0;
+		g_Config.m_XcHudClassicVote = 0; // the vote panel has its own visibility switch
 	}
 
 	// execute config file
