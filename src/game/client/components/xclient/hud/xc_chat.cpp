@@ -123,8 +123,8 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 	ImFont *pName = m_Backend.Fonts().m_pLabel;
 	ImFont *pBody = m_Backend.Fonts().m_pBody;
 	ImFont *pSmall = m_Backend.Fonts().m_pSmall;
-	const float TextSize = 14.5f * U;
-	const float SmallSize = 11.5f * U;
+	const float TextSize = std::max(1.0f, std::round(14.5f * U));
+	const float SmallSize = std::max(1.0f, std::round(11.5f * U));
 	const float RowHeight = TextSize * 1.32f;
 	const bool Avatars = g_Config.m_XcChatAvatars;
 	const bool Times = g_Config.m_XcChatTime;
@@ -430,7 +430,7 @@ void CXcHud::RenderChatInput(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float U,
 	const int Look = g_Config.m_XcChatLook;
 	ImFont *pName = m_Backend.Fonts().m_pLabel;
 	ImFont *pBody = m_Backend.Fonts().m_pBody;
-	const float TextSize = 14.5f * U;
+	const float TextSize = std::max(1.0f, std::round(14.5f * U));
 	const float Height = Max.y - Min.y;
 	const float Rounding = Look == XC_CHAT_MINIMAL ? 8.0f * U : Height * 0.5f;
 	// it rises a little when it opens

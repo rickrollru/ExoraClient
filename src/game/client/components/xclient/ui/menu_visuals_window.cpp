@@ -39,7 +39,10 @@ void CXcMenu::RenderSettingsWindow(float Dt) { RenderPanelWindow(Dt, true); }
 
 ImVec2 CXcMenu::PreparePanelWindow(float Dt, ImVec2 Display, float W, float H)
 {
-	if(m_aVisWinTarget[0] < 0.0f || m_VisWinOpen <= 0.0f)
+	const vec2 Screen(Display.x, Display.y);
+	const bool Resized = Screen != m_PanelDisplay;
+	m_PanelDisplay = Screen;
+	if(Resized || m_aVisWinTarget[0] < 0.0f || m_VisWinOpen <= 0.0f)
 	{
 		m_aVisWinTarget[0] = (Display.x - W) * 0.5f;
 		m_aVisWinTarget[1] = (Display.y - H) * 0.5f;
@@ -48,7 +51,7 @@ ImVec2 CXcMenu::PreparePanelWindow(float Dt, ImVec2 Display, float W, float H)
 	const float Edge = S(8.0f);
 	m_aVisWinTarget[0] = std::clamp(m_aVisWinTarget[0], Edge, std::max(Edge, Display.x - W - Edge));
 	m_aVisWinTarget[1] = std::clamp(m_aVisWinTarget[1], Edge, std::max(Edge, Display.y - H - Edge));
-	if(m_aVisWinPos[0] < -9999.0f || m_VisWinOpen <= 0.0f)
+	if(Resized || m_aVisWinPos[0] < -9999.0f || m_VisWinOpen <= 0.0f)
 	{
 		m_aVisWinPos[0] = m_aVisWinTarget[0];
 		m_aVisWinPos[1] = m_aVisWinTarget[1];

@@ -284,11 +284,9 @@ float CXcMenu::UiScale() const
 	// the layout needs about 1400 x 860 design pixels: never bigger than what fits the screen,
 	// so small and narrow windows (1280 x 882, 4:3) get the whole menu instead of a cut one
 	const float Fit = std::min(Graphics()->ScreenWidth() / 1400.0f, Graphics()->ScreenHeight() / 860.0f);
-	if(g_Config.m_XcUiScale > 0)
-		return std::max(std::min(g_Config.m_XcUiScale / 100.0f * Size, Fit), 0.5f);
-	// automatic: designed for 1080p, grows on bigger screens
-	const float Auto = Graphics()->ScreenHeight() / 1080.0f;
-	return std::clamp(std::min(Auto * Size, Fit), 0.5f, 3.0f);
+	const float Requested = g_Config.m_XcUiScale > 0 ? g_Config.m_XcUiScale / 100.0f * Size : std::min(Graphics()->ScreenHeight() / 1080.0f * Size, 3.0f);
+	// Round to an atlas size that still fits, including narrow windows.
+	return std::max(0.5f, std::min(std::round(Requested * 20.0f), std::floor(Fit * 20.0f)) / 20.0f);
 }
 
 void CXcMenu::UpdateStyle()
@@ -296,8 +294,7 @@ void CXcMenu::UpdateStyle()
 	static const float s_aAnimationSpeeds[] = {0.0f, 1.7f, 1.0f, 0.6f};
 	SetAnimationSpeed(s_aAnimationSpeeds[std::clamp(g_Config.m_XcUiAnimations, 0, 3)]);
 
-	// fonts are rasterized at the final size, so rounding the scale avoids rebuilding all the time
-	const float Scale = std::round(UiScale() * 20.0f) / 20.0f;
+	const float Scale = UiScale();
 	if(m_Backend.FontFamily() != g_Config.m_XcUiFont || m_Backend.FontScale() != Scale)
 	{
 		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale);

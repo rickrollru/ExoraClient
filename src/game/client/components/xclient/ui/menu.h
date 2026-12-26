@@ -415,6 +415,7 @@ private:
 	void ResizeGrip(ImDrawList *pDraw, ImVec2 Max);
 	float m_aGripSize[2] = {};
 	static void ConToggleVisuals(IConsole::IResult *pResult, void *pUserData);
+	vec2 m_PanelDisplay = vec2(0.0f, 0.0f);
 	float m_aVisWinPos[2] = {-1.0f, -1.0f};
 	float m_aVisWinTarget[2] = {-1.0f, -1.0f};
 	float m_aVisWinVel[2] = {};

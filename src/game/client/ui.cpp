@@ -168,6 +168,9 @@ void CUi::OnElementsReset()
 
 void CUi::OnWindowResize()
 {
+	// XClient: keep the virtual cursor reachable even before the next mouse event.
+	m_UpdatedMousePos.x = std::clamp(m_UpdatedMousePos.x, 0.0f, std::max(0.0f, Graphics()->WindowWidth() - 1.0f));
+	m_UpdatedMousePos.y = std::clamp(m_UpdatedMousePos.y, 0.0f, std::max(0.0f, Graphics()->WindowHeight() - 1.0f));
 	OnElementsReset();
 }
 

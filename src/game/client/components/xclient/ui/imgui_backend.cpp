@@ -142,13 +142,14 @@ const unsigned char *CImGuiBackend::ReadFont(const char *pPath, int *pSize)
 	return Buffer.data();
 }
 
-void CImGuiBackend::LoadFonts(int Family, float Scale)
+void CImGuiBackend::LoadFonts(int Family, float Scale, bool Hud)
 {
 	Family = std::clamp(Family, 0, (int)std::size(s_apFontFamilies) - 1);
-	if(Family == m_FontFamily && Scale == m_FontScale)
+	if(Family == m_FontFamily && Scale == m_FontScale && Hud == m_HudFonts)
 		return;
 	m_FontFamily = Family;
 	m_FontScale = Scale;
+	m_HudFonts = Hud;
 
 	ImGui::SetCurrentContext(m_pContext);
 	ImFontAtlas *pAtlas = ImGui::GetIO().Fonts;
@@ -181,13 +182,16 @@ void CImGuiBackend::LoadFonts(int Family, float Scale)
 	const auto AddFont = [&](const unsigned char *pData, int Size, float Pixels) -> ImFont * {
 		if(!pData)
 			return pAtlas->AddFontDefault();
+		// ImGui truncates fractional sizes. Match layout rounding before FreeType hints the glyphs.
+		const float Height = std::max(1.0f, std::round(Pixels * Scale));
 		ImFontConfig Config;
+		Config.RasterizerMultiply = Height < 18.0f ? 1.10f : 1.0f;
 		Config.FontDataOwnedByAtlas = false;
 		// FreeType with light hinting: the letters sit on the pixel grid, sharp like the rest of the system
 		Config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
 		Config.OversampleH = 1;
 		Config.OversampleV = 1;
-		ImFont *pFont = pAtlas->AddFontFromMemoryTTF((void *)pData, Size, Pixels * Scale, &Config, pTextRanges);
+		ImFont *pFont = pAtlas->AddFontFromMemoryTTF((void *)pData, Size, Height, &Config, pTextRanges);
 		if(pIcons)
 		{
 			// icons inside the same font, so text and icons mix in one string
@@ -196,9 +200,9 @@ void CImGuiBackend::LoadFonts(int Family, float Scale)
 			IconConfig.MergeMode = true;
 			IconConfig.PixelSnapH = true;
 			IconConfig.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
-			IconConfig.GlyphMinAdvanceX = Pixels * Scale;
+			IconConfig.GlyphMinAdvanceX = Height;
 			IconConfig.GlyphOffset = ImVec2(0.0f, 0.5f * Scale);
-			pAtlas->AddFontFromMemoryTTF((void *)pIcons, IconSize, Pixels * Scale * 0.9f, &IconConfig, s_aIconRanges);
+			pAtlas->AddFontFromMemoryTTF((void *)pIcons, IconSize, std::round(Height * 0.9f), &IconConfig, s_aIconRanges);
 		}
 		// the fallbacks: only the characters the font before has not got are taken from them
 		for(const auto &[pFallback, FallbackSize, pRanges] : {std::tuple{pSymbols, SymbolSize, (const ImWchar *)s_aSymbolRanges}, std::tuple{pEmoji, EmojiSize, (const ImWchar *)s_aEmojiRanges}})
@@ -211,17 +215,17 @@ void CImGuiBackend::LoadFonts(int Family, float Scale)
 			FallbackConfig.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
 			FallbackConfig.OversampleH = 1;
 			FallbackConfig.OversampleV = 1;
-			pAtlas->AddFontFromMemoryTTF((void *)pFallback, FallbackSize, Pixels * Scale, &FallbackConfig, pRanges);
+			pAtlas->AddFontFromMemoryTTF((void *)pFallback, FallbackSize, Height, &FallbackConfig, pRanges);
 		}
 		return pFont;
 	};
 
 	// first font is the default one
-	m_Fonts.m_pBody = AddFont(pRegular, RegularSize, 15.0f);
-	m_Fonts.m_pLabel = AddFont(pSemiBold, SemiBoldSize, 14.0f);
+	m_Fonts.m_pBody = AddFont(pRegular, RegularSize, Hud ? 14.5f : 15.0f);
+	m_Fonts.m_pLabel = AddFont(pSemiBold, SemiBoldSize, Hud ? 14.5f : 14.0f);
 	m_Fonts.m_pTitle = AddFont(pBold, BoldSize, 16.0f);
 	m_Fonts.m_pHeader = AddFont(pBold, BoldSize, 24.0f);
-	m_Fonts.m_pSmall = AddFont(pRegular, RegularSize, 13.0f);
+	m_Fonts.m_pSmall = AddFont(pRegular, RegularSize, Hud ? 12.0f : 13.0f);
 	m_Fonts.m_pIcons = AddFont(pSemiBold, SemiBoldSize, 18.0f);
 	// the start screen clock: big digits, always the light wide face, only the characters a time needs
 	{
@@ -234,16 +238,17 @@ void CImGuiBackend::LoadFonts(int Family, float Scale)
 			ImFontConfig Config;
 			Config.FontDataOwnedByAtlas = false;
 			Config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
-			m_Fonts.m_pClock = pAtlas->AddFontFromMemoryTTF((void *)pClock, ClockSize, 132.0f * Scale, &Config, s_aClockRanges);
+			m_Fonts.m_pClock = pAtlas->AddFontFromMemoryTTF((void *)pClock, ClockSize, std::round(132.0f * Scale), &Config, s_aClockRanges);
 			// the same face for big words (Latin and Cyrillic), other characters from the symbols font
-			m_Fonts.m_pDisplay = pAtlas->AddFontFromMemoryTTF((void *)pClock, ClockSize, 56.0f * Scale, &Config, pTextRanges);
+			const float DisplayHeight = std::round((Hud ? 24.0f : 56.0f) * Scale);
+			m_Fonts.m_pDisplay = pAtlas->AddFontFromMemoryTTF((void *)pClock, ClockSize, DisplayHeight, &Config, pTextRanges);
 			if(pSymbols)
 			{
 				ImFontConfig FallbackConfig;
 				FallbackConfig.FontDataOwnedByAtlas = false;
 				FallbackConfig.MergeMode = true;
 				FallbackConfig.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
-				pAtlas->AddFontFromMemoryTTF((void *)pSymbols, SymbolSize, 56.0f * Scale, &FallbackConfig, s_aSymbolRanges);
+				pAtlas->AddFontFromMemoryTTF((void *)pSymbols, SymbolSize, DisplayHeight, &FallbackConfig, s_aSymbolRanges);
 			}
 		}
 		else

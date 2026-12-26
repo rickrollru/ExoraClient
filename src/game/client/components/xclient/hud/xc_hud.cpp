@@ -26,10 +26,6 @@
 
 using namespace XcUi;
 
-// design sizes are for 1080p at 100 %; the fonts are rasterized at the size they are mostly drawn at:
-// the atlas has no mipmaps, so text drawn much smaller than rasterized breaks up on small screens
-static constexpr float FONT_OVERSAMPLE = 1.0f;
-
 void CXcHud::OnConsoleInit()
 {
 	Console()->Register("xc_hud_edit", "", CFGFLAG_CLIENT, ConEditHud, this, "Open or close the HUD editor");
@@ -278,7 +274,7 @@ void CXcHud::RenderWatermark(ImDrawList *pDraw, float Alpha)
 	const float U = Unit(ELEMENT_WATERMARK);
 	ImFont *pBold = m_Backend.Fonts().m_pTitle;
 	ImFont *pLabel = m_Backend.Fonts().m_pLabel;
-	const float TextSize = 14.5f * U;
+	const float TextSize = std::round(14.5f * U);
 
 	// the parts after the logo, each with an icon
 	char aFps[32];
@@ -370,7 +366,7 @@ void CXcHud::RenderTimer(ImDrawList *pDraw, float Alpha)
 
 	// the wide face for the digits, the best time of this map quietly under them
 	ImFont *pDisplay = m_Backend.Fonts().m_pDisplay ? m_Backend.Fonts().m_pDisplay : pBold;
-	const float TimeSize = 24.0f * U;
+	const float TimeSize = std::round(24.0f * U);
 	// the width is taken from zeros, so the plate does not wobble while the digits change
 	char aWidth[32];
 	str_copy(aWidth, aTime);
@@ -386,7 +382,7 @@ void CXcHud::RenderTimer(ImDrawList *pDraw, float Alpha)
 		if(Me.m_FinishTimeSeconds != FinishTime::UNSET && Me.m_FinishTimeSeconds != FinishTime::NOT_FINISHED_MILLIS && Me.m_FinishTimeSeconds >= 0)
 			str_format(aBest, sizeof(aBest), "%s %02d:%02d.%02d", Tr("best"), Me.m_FinishTimeSeconds / 60, Me.m_FinishTimeSeconds % 60, std::clamp(Me.m_FinishTimeMillis / 10, 0, 99));
 	}
-	const float SubSize = 11.5f * U;
+	const float SubSize = std::round(11.5f * U);
 	const float SubW = aBest[0] ? pSmall->CalcTextSizeA(SubSize, FLT_MAX, 0.0f, aBest).x : 0.0f;
 	const float Width = std::max(TextWidth, SubW) + 32.0f * U;
 	const float Height = aBest[0] ? 58.0f * U : 46.0f * U;
@@ -427,8 +423,8 @@ void CXcHud::RenderSpeed(ImDrawList *pDraw, float Alpha)
 	RenderPlate(pDraw, Min, Max, U, Alpha);
 
 	const float Pad = 14.0f * U;
-	const float ValueSize = 21.0f * U;
-	const float SmallSize = 12.0f * U;
+	const float ValueSize = std::round(21.0f * U);
+	const float SmallSize = std::round(12.0f * U);
 	pDraw->AddText(pDisplay, ValueSize, ImVec2(Min.x + Pad, Min.y + 8.0f * U), Col(t.m_Text, Alpha), aSpeed);
 	const float ValueWidth = pDisplay->CalcTextSizeA(ValueSize, FLT_MAX, 0.0f, aSpeed).x;
 	pDraw->AddText(pSmall, SmallSize, ImVec2(Min.x + Pad + ValueWidth + 5.0f * U, Min.y + 8.0f * U + ValueSize - SmallSize - 2.0f * U), Col(t.m_TextMuted, Alpha), Tr("blocks/s"));
@@ -903,8 +899,8 @@ void CXcHud::RenderMusic(ImDrawList *pDraw, float Alpha)
 	// title scrolls when it is too long, the artist is cut
 	const char *pTitle = HasTrack ? State.m_Title.c_str() : Tr("Nothing playing");
 	const char *pArtist = HasTrack ? (State.m_Artist.empty() ? Music.AppName() : State.m_Artist.c_str()) : (Music.Supported() ? Tr("Play music in the browser") : Tr("Not supported on this system"));
-	const float TitleSize = 14.5f * U;
-	const float ArtistSize = 12.0f * U;
+	const float TitleSize = std::round(14.5f * U);
+	const float ArtistSize = std::round(12.0f * U);
 	const float Room = TextRight - TextX;
 	const float TitleWidth = pLabel->CalcTextSizeA(TitleSize, FLT_MAX, 0.0f, pTitle).x;
 	float Shift = 0.0f;
@@ -1036,10 +1032,11 @@ void CXcHud::OnRender()
 	const bool Lyrics = Online && GameClient()->m_XcLyrics.WantsHud();
 	if(!HudVisible && !Scoreboard && !ChatVisible && !Lyrics)
 		return;
-	const float Scale = std::round(Graphics()->ScreenHeight() / 1080.0f * FONT_OVERSAMPLE * 20.0f) / 20.0f;
+	// Cache by the actual chat and label pixel height instead of resampling both every frame.
+	const float Scale = std::max(1.0f, std::round(Graphics()->ScreenHeight() / 1080.0f * 14.5f)) / 14.5f;
 	if(m_Backend.FontFamily() != g_Config.m_XcUiFont || m_Backend.FontScale() != Scale)
 	{
-		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale);
+		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale, true);
 		m_Backend.MakeCurrent();
 		ApplyStyle();
 	}

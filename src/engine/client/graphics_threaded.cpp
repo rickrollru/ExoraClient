@@ -2800,6 +2800,9 @@ void CGraphics_Threaded::ResizeToScreen()
 
 void CGraphics_Threaded::GotResized(int w, int h, int RefreshRate)
 {
+	// XClient: minimized windows can temporarily have no drawable. Keep the last valid viewport.
+	if(w <= 0 || h <= 0)
+		return;
 #if defined(CONF_VIDEORECORDER)
 	if(IVideo::Current() && IVideo::Current()->IsRecording())
 		return;
@@ -2812,7 +2815,12 @@ void CGraphics_Threaded::GotResized(int w, int h, int RefreshRate)
 	// if the size change event is triggered, set all parameters and change the viewport
 	auto PrevCanvasWidth = m_ScreenWidth;
 	auto PrevCanvasHeight = m_ScreenHeight;
-	m_pBackend->GetViewportSize(m_ScreenWidth, m_ScreenHeight);
+	int Width = 0, Height = 0;
+	m_pBackend->GetViewportSize(Width, Height);
+	if(Width <= 0 || Height <= 0)
+		return;
+	m_ScreenWidth = Width;
+	m_ScreenHeight = Height;
 	m_DrawableWidth = m_ScreenWidth;
 	m_DrawableHeight = m_ScreenHeight;
 

@@ -5245,6 +5245,15 @@ int main(int argc, const char **argv)
 	// init client's interfaces
 	pClient->InitInterfaces();
 
+	// XClient: seed only a new profile, before all config files and command-line overrides.
+	// Keep the registered defaults unchanged: existing profiles omit values equal to them.
+	if(!pStorage->FileExists(s_aConfigDomains[ConfigDomain::XCLIENT].m_aConfigPath, IStorage::TYPE_ALL))
+	{
+		g_Config.m_XcUiTint = 40;
+		g_Config.m_XcChatLook = 1; // a plate per message
+		g_Config.m_XcHudKeys = 1;
+	}
+
 	// execute config file
 	pConsole->SetUnknownCommandCallback(SaveUnknownCommandCallback, pClient);
 	for(ConfigDomain ConfigDomain = ConfigDomain::START; ConfigDomain < ConfigDomain::NUM; ++ConfigDomain)
