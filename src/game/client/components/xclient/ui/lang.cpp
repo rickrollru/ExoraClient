@@ -2544,7 +2544,7 @@ namespace XcUi
 			{"Enter the text", "Введите текст"},
 			{"Nobody plays Exora on a server now", "Сейчас никто из Exora не играет на серверах"},
 			{"Could not load Exora players. Try Refresh.", "Не удалось загрузить список игроков Exora. Нажми «Обновить»."},
-			{"No matching Exora servers. Check the browser filters.", "Серверов с игроками Exora в списке нет. Проверь фильтры."},
+			{"No confirmed matches. Refresh the server list or check your filters.", "Нет подтверждённых совпадений. Обнови список серверов или проверь фильтры."},
 			{"Asking who plays Exora...", "Узнаю, кто играет на Exora..."},
 			{"Here are the servers where players of Exora Client are. Only those who share their cosmetics are seen (Settings, Online).", "Здесь серверы, где играют с Exora Client. Видно тех, у кого включено «Другие видят мою косметику» (Настройки, Онлайн)."},
 			{"I play", "Играю"},

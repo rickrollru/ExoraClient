@@ -303,7 +303,7 @@ void CXcMenu::RenderBrowserTypes()
 	ImGui::PopID();
 }
 
-void CXcMenu::RenderServerPlayers(const CServerInfo *pInfo)
+void CXcMenu::RenderServerPlayers(const CServerInfo *pInfo, const std::vector<std::string> *pExora)
 {
 	const STheme &t = Theme();
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
@@ -358,10 +358,21 @@ void CXcMenu::RenderServerPlayers(const CServerInfo *pInfo)
 		const float ScoreWidth = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aScore).x;
 		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(RightX - S(8.0f) - ScoreWidth, Min.y + (RowHeight - pSmall->FontSize) * 0.5f), Col(t.m_TextSecondary), aScore);
 
-		const ImVec4 Clip(x, Min.y, RightX - S(16.0f) - ScoreWidth, Max.y);
+		const float TextRight = RightX - S(16.0f) - ScoreWidth;
+		const float Badge = pLabel->FontSize * 1.05f;
+		const bool Exora = pExora && std::find(pExora->begin(), pExora->end(), Player.m_aName) != pExora->end();
+		const bool ShowBadge = Exora && TextRight - x > Badge + S(14.0f);
+		const ImVec4 Clip(x, Min.y, TextRight, Max.y);
+		const ImVec4 NameClip(x, Min.y, ShowBadge ? TextRight - Badge - S(5.0f) : TextRight, Max.y);
 		const float NameY = Player.m_aClan[0] ? Min.y + S(4.0f) : Min.y + (RowHeight - pLabel->FontSize) * 0.5f;
 		const ImVec4 NameColor = Friend ? t.m_Accent : (Player.m_Afk ? t.m_TextMuted : t.m_Text);
-		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x, NameY), Col(NameColor), Player.m_aName, nullptr, 0.0f, &Clip);
+		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x, NameY), Col(NameColor), Player.m_aName, nullptr, 0.0f, &NameClip);
+		if(ShowBadge)
+		{
+			const float NameWidth = pLabel->CalcTextSizeA(pLabel->FontSize, FLT_MAX, 0.0f, Player.m_aName).x;
+			const float BadgeX = std::min(x + NameWidth, NameClip.z) + S(5.0f);
+			DrawLogo(pDraw, ImVec2(BadgeX + Badge * 0.5f, NameY + pLabel->FontSize * 0.5f), Badge, t.m_Accent, 1.0f, true);
+		}
 		if(Player.m_aClan[0])
 			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x, NameY + pLabel->FontSize + S(2.0f)), Col(Clan ? t.m_Accent : t.m_TextMuted), Player.m_aClan, nullptr, 0.0f, &Clip);
 
@@ -369,7 +380,11 @@ void CXcMenu::RenderServerPlayers(const CServerInfo *pInfo)
 		{
 			// a friend button over the row
 			const bool IsFriend = GameClient()->Friends()->IsFriend(Player.m_aName, Player.m_aClan, true);
-			ImGui::SetTooltip("%s", IsFriend ? Tr("Right click: remove from friends") : Tr("Right click: add to friends"));
+			const char *pHint = IsFriend ? Tr("Right click: remove from friends") : Tr("Right click: add to friends");
+			if(Exora)
+				ImGui::SetTooltip("%s\n%s", "Exora Client", pHint);
+			else
+				ImGui::SetTooltip("%s", pHint);
 			if(ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 			{
 				if(IsFriend)
@@ -818,7 +833,8 @@ float CXcMenu::RenderServerRow(const CServerInfo *pInfo, float Width, bool Draw)
 		Mark(aFriends, ImVec4(1.0f, 0.36f, 0.54f, 1.0f));
 	}
 	// players of this client here: the logo and how many, their names under the mouse
-	if(const std::vector<std::string> *pExora = GameClient()->m_XcCosmetics.ExoraOn(pInfo->m_aName); pExora && MarkX < NameMaxX)
+	const auto *pExora = GameClient()->m_XcCosmetics.ExoraOn(*pInfo);
+	if(pExora && MarkX < NameMaxX)
 	{
 		const float LogoSize = pSmall->FontSize * 1.05f;
 		const ImVec2 MarkMin(MarkX, NameY);
@@ -893,7 +909,7 @@ float CXcMenu::RenderServerRow(const CServerInfo *pInfo, float Width, bool Draw)
 			if(pInfo->m_vClients.empty())
 				Description(Tr("Nobody plays here now"));
 			else
-				RenderServerPlayers(pInfo);
+				RenderServerPlayers(pInfo, pExora);
 			ImGui::GetStyle().Alpha /= std::max(Opened, 0.01f);
 			ImGui::EndChild();
 		}
@@ -1074,7 +1090,7 @@ void CXcMenu::RenderServers()
 	const int NumServers = ServerBrowser()->NumSortedServers();
 	if(m_BrowserExoraOnly && g_Config.m_UiPage != CMenus::PAGE_INTERNET)
 		m_BrowserExoraOnly = false;
-	// Resolve each key once for the filter and count only players on matching rows.
+	// Count only players resolved to this specific server.
 	std::vector<const CServerInfo *> vpExora;
 	int NumPlayers = ServerBrowser()->NumSortedPlayers();
 	if(m_BrowserExoraOnly)
@@ -1083,7 +1099,7 @@ void CXcMenu::RenderServers()
 		for(int i = 0; i < NumServers; i++)
 		{
 			const CServerInfo *pInfo = ServerBrowser()->SortedGet(i);
-			if(const auto *pNames = GameClient()->m_XcCosmetics.ExoraOn(pInfo->m_aName))
+			if(const auto *pNames = GameClient()->m_XcCosmetics.ExoraOn(*pInfo))
 			{
 				vpExora.push_back(pInfo);
 				NumPlayers += (int)pNames->size();
@@ -1100,7 +1116,7 @@ void CXcMenu::RenderServers()
 		else if(!Cosmetics.ServersKnown())
 			Title(Tr("Asking who plays Exora..."));
 		else if(Cosmetics.ExoraPlayersTotal() > 0)
-			Title(Tr("No matching Exora servers. Check the browser filters."));
+			Title(Tr("No confirmed matches. Refresh the server list or check your filters."));
 		else
 			Title(Tr("Nobody plays Exora on a server now"));
 		Description(Tr("Here are the servers where players of Exora Client are. Only those who share their cosmetics are seen (Settings, Online)."));

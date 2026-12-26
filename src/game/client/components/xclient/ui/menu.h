@@ -422,7 +422,7 @@ private:
 	void RenderServers();
 	void UpdateBrowser();
 	void RenderBrowserTypes();
-	void RenderServerPlayers(const CServerInfo *pInfo);
+	void RenderServerPlayers(const CServerInfo *pInfo, const std::vector<std::string> *pExora);
 	void RenderBrowserFilters();
 	void RenderBrowserFriends();
 	void RenderBrowserStatus(int NumShown, int NumPlayers, float Width);

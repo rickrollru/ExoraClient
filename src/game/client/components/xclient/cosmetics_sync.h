@@ -11,6 +11,7 @@
 #include <vector>
 
 class IHttpRequest;
+class CServerInfo;
 
 // Shared cosmetics: other Exora players see your cape, scarf, accessory, tee shader and neon outline, and you see theirs.
 // Your set goes to the cosmetics service under a random id of this client (no nick is stored); every few seconds the
@@ -41,8 +42,8 @@ public:
 		if(Refresh && !m_pServers)
 			m_NextServers = 0.0f;
 	}
-	// the Exora players on a server (by its name), nullptr if none
-	const std::vector<std::string> *ExoraOn(const char *pServerName) const;
+	// Only unambiguous matches in this server instance's roster.
+	const std::vector<std::string> *ExoraOn(const CServerInfo &Info) const;
 	int ExoraPlayersTotal() const { return m_ExoraTotal; }
 	bool ServersKnown() const { return m_ServersKnown; }
 	bool ServersFailed() const { return m_ServersFailed; }
@@ -91,6 +92,9 @@ private:
 	bool m_ServersFailed = false;
 	int m_ExoraTotal = 0;
 	std::map<std::string, std::vector<std::string>> m_ExoraServers;
+	std::map<std::string, std::vector<std::string>, std::less<>> m_ExoraByAddress;
+	float m_NextResolve = 0.0f;
+	void ResolveServers();
 	void UpdateServers();
 	int m_Online = -1;
 	void UpdateOnline();

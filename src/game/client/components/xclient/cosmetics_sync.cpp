@@ -9,6 +9,7 @@
 #include <engine/client.h>
 #include <engine/external/json-parser/json.h>
 #include <engine/http.h>
+#include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
 #include <engine/shared/json.h>
 
@@ -465,14 +466,57 @@ void CXcCosmeticsSync::ServerKey(const char *pServerName, char *pBuf, int BufSiz
 	str_format(pBuf, BufSize, "ff%.24s", aHex);
 }
 
-const std::vector<std::string> *CXcCosmeticsSync::ExoraOn(const char *pServerName) const
+static bool HasPlayer(const CServerInfo &Info, const std::string &Name)
 {
-	if(m_ExoraServers.empty() || !pServerName[0])
+	return std::any_of(Info.m_vClients.begin(), Info.m_vClients.end(), [&](const auto &Player) { return Name == Player.m_aName; });
+}
+
+// The service groups players by server name. A network may run many instances
+// under that name, so resolve each nickname against the unfiltered DDNet list.
+void CXcCosmeticsSync::ResolveServers()
+{
+	m_ExoraByAddress.clear();
+	if(m_ExoraServers.empty())
+		return;
+
+	std::map<std::pair<std::string, std::string>, const CServerInfo *> Matches;
+	for(int i = 0; i < ServerBrowser()->NumServers(); ++i)
+	{
+		const CServerInfo *pInfo = ServerBrowser()->Get(i);
+		if(!pInfo || !pInfo->m_aName[0] || !pInfo->m_aAddress[0] || pInfo->m_vClients.empty())
+			continue;
+		char aKey[32];
+		ServerKey(pInfo->m_aName, aKey, sizeof(aKey));
+		const auto Group = m_ExoraServers.find(aKey);
+		if(Group == m_ExoraServers.end())
+			continue;
+		for(const std::string &Name : Group->second)
+		{
+			if(!HasPlayer(*pInfo, Name))
+				continue;
+			auto [It, Inserted] = Matches.try_emplace(std::make_pair(Group->first, Name), pInfo);
+			// A second matching roster makes this nickname ambiguous. Never guess.
+			if(!Inserted && It->second != pInfo)
+				It->second = nullptr;
+		}
+	}
+	for(const auto &[Identity, pInfo] : Matches)
+		if(pInfo)
+			m_ExoraByAddress[pInfo->m_aAddress].push_back(Identity.second);
+}
+
+const std::vector<std::string> *CXcCosmeticsSync::ExoraOn(const CServerInfo &Info) const
+{
+	if(Info.m_vClients.empty())
 		return nullptr;
-	char aKey[32];
-	ServerKey(pServerName, aKey, sizeof(aKey));
-	auto It = m_ExoraServers.find(aKey);
-	return It == m_ExoraServers.end() ? nullptr : &It->second;
+	const auto It = m_ExoraByAddress.find(Info.m_aAddress);
+	if(It == m_ExoraByAddress.end())
+		return nullptr;
+	// The browser may have refreshed its roster since the last resolution.
+	for(const auto &Name : It->second)
+		if(!HasPlayer(Info, Name))
+			return nullptr;
+	return &It->second;
 }
 
 // the servers with Exora players, every 15 seconds while the browser is open
@@ -498,9 +542,11 @@ void CXcCosmeticsSync::UpdateServers()
 				for(int j = 0; j < json_array_length(pNames); j++)
 				{
 					const json_value *pName = json_array_get(pNames, j);
-					if(pName->type == json_string)
+					if(pName->type == json_string && json_string_get(pName)[0])
 						vNames.emplace_back(json_string_get(pName));
 				}
+				std::sort(vNames.begin(), vNames.end());
+				vNames.erase(std::unique(vNames.begin(), vNames.end()), vNames.end());
 				if(!vNames.empty())
 				{
 					m_ExoraTotal += (int)vNames.size();
@@ -511,6 +557,13 @@ void CXcCosmeticsSync::UpdateServers()
 		if(pJson)
 			json_value_free(pJson);
 		m_pServers = nullptr;
+		m_NextResolve = 0.0f;
+		m_ExoraByAddress.clear();
+	}
+	if(m_WantServers && Now >= m_NextResolve)
+	{
+		ResolveServers();
+		m_NextResolve = Now + 1.0f;
 	}
 	if(m_WantServers && !m_pServers && Now >= m_NextServers)
 	{
@@ -533,6 +586,7 @@ void CXcCosmeticsSync::OnRender()
 	{
 		m_ServersKnown = false;
 		m_ServersFailed = true;
+		m_ExoraByAddress.clear();
 		m_ExoraServers.clear();
 		m_ExoraTotal = 0;
 		return;
