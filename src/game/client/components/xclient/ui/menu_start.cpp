@@ -230,20 +230,45 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		const bool Clicked = ImGui::InvisibleButton("##min_play", ImVec2(W, PlayH)) && a > 0.5f;
 		const float Hover = Animate(ImGui::GetID("##min_play_h"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 12.0f);
 		const float Press = Animate(ImGui::GetID("##min_play_p"), ImGui::IsItemActive() ? 1.0f : 0.0f, 22.0f);
-		const float Scale = 1.0f + 0.03f * Hover - 0.035f * Press;
-		const float Lift = Hover * S(2.0f) - Shift(a);
+		const float Scale = 1.0f + 0.012f * Hover - 0.025f * Press;
+		const float Lift = Hover * S(1.0f) - Shift(a);
 		const ImVec2 C(Cx, y + PlayH * 0.5f - Lift);
 		const ImVec2 Half(W * 0.5f * Scale, PlayH * 0.5f * Scale);
-		if(Hover > 0.01f)
+		const float Radius = S(14.0f) * Scale;
+		const ImVec2 Left(C.x - Half.x, C.y - Half.y), Right(C.x + Half.x, C.y + Half.y);
+		const ImVec4 Surface = Mix(t.m_Text, t.m_Panel, 0.065f * Hover + 0.04f * Press);
+		pDraw->AddRectFilled(Left, Right, RawColor(Surface, a), Radius);
+
+		// Track the pointer in button space so resizing and the entrance animation cannot displace the sheen.
+		const ImVec2 Mouse = ImGui::GetMousePos();
+		const float Aim = ImGui::IsItemHovered() ? std::clamp((Mouse.x - C.x) / Half.x, -1.0f, 1.0f) : 0.0f;
+		const float Follow = Animate(ImGui::GetID("##play_sheen"), Aim, 21.0f);
+		if(Hover > 0.005f)
 		{
-			const ImVec2 Mouse = ImGui::GetMousePos();
-			const ImVec2 Spot(std::clamp(Mouse.x, C.x - Half.x, C.x + Half.x), std::clamp(Mouse.y, C.y - Half.y, C.y + Half.y));
-			XcSoftCircle(pDraw, Spot, PlayH * 1.65f, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.32f * Hover * a));
+			// A soft, slightly diagonal reflection. Fade out before the rounded ends.
+			const ImVec4 Light = t.m_Dark ? ImVec4(1, 1, 1, 1) : Mix(t.m_Text, t.m_Panel, 0.18f);
+			const float Span = Half.x - Radius;
+			const auto Sheen = [&](float X, float Y) {
+				const float D = (X - 0.76f * Follow + Y * 0.095f) * 2.45f;
+				const float Edge = std::clamp((1.0f - std::abs(X)) * 4.0f, 0.0f, 1.0f);
+				return RawColor(Light, a * Hover * (0.78f - 0.18f * Y) * Edge * std::exp(-D * D));
+			};
+			float PrevX = C.x - Span;
+			ImU32 Top = Sheen(-1, -1), Bottom = Sheen(-1, 1);
+			for(int i = 1; i <= 32; ++i)
+			{
+				const float X = i / 16.0f - 1.0f;
+				const float NextX = C.x + X * Span;
+				const ImU32 NextTop = Sheen(X, -1), NextBottom = Sheen(X, 1);
+				pDraw->AddRectFilledMultiColor(ImVec2(PrevX, Left.y + 0.5f), ImVec2(NextX, Right.y - 0.5f), Top, NextTop, NextBottom, Bottom);
+				PrevX = NextX;
+				Top = NextTop;
+				Bottom = NextBottom;
+			}
 		}
-		pDraw->AddRectFilled(ImVec2(C.x - Half.x, C.y - Half.y), ImVec2(C.x + Half.x, C.y + Half.y), RawColor(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), S(14.0f) * Scale);
-		const float FontSize = pFont->FontSize * 1.1f * Scale;
+		const float FontSize = pFont->FontSize * 1.1f;
 		const ImVec2 Dim = pFont->CalcTextSizeA(FontSize, FLT_MAX, 0.0f, pLabel);
-		pDraw->AddText(pFont, FontSize, ImVec2(C.x - Dim.x * 0.5f, C.y - Dim.y * 0.5f), RawColor(ImVec4(0.06f, 0.07f, 0.1f, 1.0f), a), pLabel);
+		pDraw->AddText(pFont, FontSize, ImVec2(C.x - Dim.x * 0.5f, C.y - Dim.y * 0.5f), RawColor(t.m_Background, a), pLabel);
 		if(Clicked)
 		{
 			const char *pLast = g_Config.m_UiServerAddress;

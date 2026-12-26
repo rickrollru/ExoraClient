@@ -1,6 +1,4 @@
-// The visuals as a compact window over the game: an icon rail with the sections on the left, the cards of the section
-// in a column next to it (a click scrolls to the card), a search over all sections at the top, the cards themselves on
-// the right. It opens softly, the marks slide to what is picked, and it is dragged by its top on a spring.
+// Shared settings and visuals panel.
 #include "menu.h"
 
 #include "feedback.h"
@@ -17,10 +15,12 @@
 #include <engine/shared/config.h>
 
 #include <game/client/components/xclient/hud/xc_hud.h>
+#include <game/client/components/xclient/streamer.h>
 #include <game/client/gameclient.h>
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 using namespace XcUi;
 
@@ -90,351 +90,342 @@ ImVec2 CXcMenu::PreparePanelWindow(float Dt, ImVec2 Display, float W, float H)
 void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 {
 	const STheme &t = Theme();
-	const int Kind = SettingsKind ? 1 : 0;
 	ImGuiIO &Io = ImGui::GetIO();
 	const ImVec2 Display = Io.DisplaySize;
 	const float W = std::min(S((float)g_Config.m_XcUiWindowW), Display.x - S(32.0f));
 	const float H = std::min(S((float)g_Config.m_XcUiWindowH), Display.y - S(40.0f));
 	const bool Compact = g_Config.m_XcMenuCompactRail != 0;
-	const float RailW = Compact ? S(60.0f) : std::clamp(W * 0.17f, S(144.0f), S(192.0f));
-	const float ColW = std::clamp(W * 0.19f, S(132.0f), S(216.0f));
-	const float TopH = S(58.0f);
-	const char *apVisIcons[NUM_VISUALS] = {XC_ICON_SLIDERS, XC_ICON_USER, XC_ICON_BOLT, XC_ICON_HAT, XC_ICON_HAMMER, XC_ICON_CROSSHAIR, XC_ICON_GLOBE, XC_ICON_STAR, XC_ICON_USERS};
-	const char *apVisLabels[NUM_VISUALS] = {Tr("General"), Tr("Tee"), Tr("Movement"), Tr("Cosmetics"), Tr("Weapons"), Tr("Crosshair"), Tr("World"), Tr("Events"), Tr("Names")};
-	const char *apSetIcons[NUM_SETTINGS] = {XC_ICON_PALETTE, XC_ICON_IMAGE, XC_ICON_USER, XC_ICON_GLOBE, XC_ICON_KEYBOARD, XC_ICON_VOLUME, XC_ICON_COMMENTS, XC_ICON_DESKTOP, XC_ICON_LAYERS, XC_ICON_BRUSH, XC_ICON_CROSSHAIR, XC_ICON_SLIDERS, XC_ICON_GEAR};
-	const char *apSetLabels[NUM_SETTINGS] = {Tr("Interface"), Tr("Background"), Tr("Player"), Tr("Online"), Tr("Controls"), Tr("Sound"), Tr("Chat"), Tr("Graphics"), Tr("HUD"), Tr("Textures"), Tr("War list"), "TClient", "DDNet"};
-	const char *const *apIcons = SettingsKind ? apSetIcons : apVisIcons;
-	const char *const *apLabels = SettingsKind ? apSetLabels : apVisLabels;
-	const int NumSections = SettingsKind ? (int)NUM_SETTINGS : (int)NUM_VISUALS;
-	int &Section = SettingsKind ? m_SettingsSection : m_VisualsSection;
-	std::string &Picked = m_aVisPickedCard[Kind];
-	const auto RenderSection = [&](int i) {
-		if(SettingsKind)
-			RenderSettingsSection(i);
-		else
-			RenderVisualsSection(i);
-	};
-	// the war list is one page of its own (a form and the rows): shown whole, the column scrolls to its parts
-	const auto Whole = [&](int i) { return SettingsKind && i == SETTINGS_WARLIST; };
-
+	const float Target = Compact ? 0.0f : 1.0f;
+	if(m_RailProgress < 0.0f || AnimationSpeed() <= 0.0f)
+		m_RailProgress = Target;
+	else
+	{
+		// Reverse in place on a second click. Never animate between absolute screen coordinates.
+		const float Delta = Dt * AnimationSpeed() / 0.235f;
+		m_RailProgress += std::clamp(Target - m_RailProgress, -Delta, Delta);
+	}
+	const float Reveal = m_RailProgress * m_RailProgress * (3.0f - 2.0f * m_RailProgress);
+	const float LabelAlpha = std::clamp((Reveal - 0.23f) / 0.77f, 0.0f, 1.0f);
+	const float FullRail = std::clamp(W * 0.21f, S(178.0f), S(224.0f));
+	const float RailW = std::round(S(60.0f) + (FullRail - S(60.0f)) * Reveal);
+	const float TopH = S(52.0f);
 	const ImVec2 Min = PreparePanelWindow(Dt, Display, W, H);
 	const ImVec2 Max(Min.x + W, Min.y + H);
+	const float Split = Min.x + RailW;
+	const float Mid = Min.y + TopH * 0.5f;
+	const float Pad = S(15.0f);
 	ImGui::Begin("##xc_visuals_window", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
 	ImGui::PopStyleVar(2);
 	ImGui::PushFont(Fonts().m_pBody);
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	const float Round = S(18.0f);
-	// the panel, the lines between the parts
-	pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, 0.95f)), Round);
-	pDraw->AddRect(Min, Max, Col(t.m_Border), Round, 0, 1.0f);
-	pDraw->AddLine(ImVec2(Min.x + RailW, Min.y), ImVec2(Min.x + RailW, Max.y), Col(t.m_Border), 1.0f);
-	pDraw->AddLine(ImVec2(Min.x + RailW + ColW, Min.y + TopH), ImVec2(Max.x, Min.y + TopH), Col(t.m_Border), 1.0f);
+	ImFont *pLabel = Fonts().m_pLabel;
+	ImFont *pSmall = Fonts().m_pSmall;
+	const float Round = S(13.0f);
+	ImVec4 Panel = Mix(t.m_Panel, t.m_Background, t.m_Dark ? 0.56f : 0.24f);
+	Panel.w = 0.975f;
+	pDraw->AddRectFilled(Min, Max, Col(Panel), Round);
+	pDraw->AddRectFilled(Min, ImVec2(Split, Max.y), Col(t.m_Text, 0.016f), Round, ImDrawFlags_RoundCornersLeft);
+	pDraw->AddRect(Min, Max, Col(t.m_Border), Round);
+	pDraw->AddLine(ImVec2(Split, Min.y), ImVec2(Split, Max.y), Col(t.m_Border));
+	pDraw->AddLine(ImVec2(Min.x, Min.y + TopH), ImVec2(Max.x, Min.y + TopH), Col(t.m_Border));
 
-	const bool Searching = !SettingsKind && m_aVisSearch[0] != '\0';
-
-	// ---- the rail: the logo, the sections, the settings at the bottom
-	{
-		const float Top = Min.y + TopH;
-		const float Step = std::clamp((H - TopH - S(64.0f)) / NumSections, S(1.0f), S(46.0f));
-		const float B = std::min(S(40.0f), Step * 0.94f);
-		const float RowW = RailW - S(16.0f);
-		const float IconX = Min.x + S(30.0f);
-		const float Mid = Min.y + TopH * 0.5f;
-		ImGui::SetCursorScreenPos(ImVec2(Min.x + S(8.0f), Min.y + S(8.0f)));
-		if(ImGui::InvisibleButton("##sidebar_toggle", ImVec2(RowW, TopH - S(16.0f))))
-		{
-			g_Config.m_XcMenuCompactRail ^= 1;
-			PlayUiSound(SOUND_CLICK);
-		}
-		const bool OverLogo = ImGui::IsItemHovered();
-		if(OverLogo)
-			ImGui::SetTooltip("%s", Compact ? Tr("Expand sidebar") : Tr("Collapse sidebar"));
-		DrawLogo(pDraw, ImVec2(IconX, Mid), S(28.0f), t.m_Accent, 1.0f, false);
-		ImFont *pRailFont = Fonts().m_pLabel;
-		const auto Label = [&](const char *pText, float Center, float Hover) {
-			if(Compact)
-				return;
-			char aText[128];
-			const float Size = std::min(pRailFont->FontSize, B * 0.78f);
-			XcFitText(pRailFont, Size, pText, RailW - S(66.0f), aText, sizeof(aText));
-			pDraw->AddText(pRailFont, Size, ImVec2(Min.x + S(50.0f), std::round(Center - TextMiddle(pRailFont, Size))), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), aText);
-			if(ImGui::IsItemHovered() && str_comp(aText, pText))
-				ImGui::SetTooltip("%s", pText);
-		};
-		Label("Exora", Mid, 1.0f);
-		if(!Compact)
-			DrawIcon(pDraw, Fonts().m_pIcons, S(12.0f), ImVec2(Min.x + RailW - S(22.0f), Mid), Col(OverLogo ? t.m_Text : t.m_TextMuted), XC_ICON_ARROW_LEFT);
-		else if(OverLogo)
-			DrawIcon(pDraw, Fonts().m_pIcons, S(9.0f), ImVec2(Min.x + RailW - S(9.0f), Mid), Col(t.m_Text), XC_ICON_ARROW_RIGHT);
-		const float KnobY = Animate(ImGui::GetID("##vis_rail_knob"), Top + Section * Step, 16.0f);
-		if(!Searching)
-		{
-			const ImVec2 KMin(Min.x + S(8.0f), KnobY), KMax(KMin.x + RowW, KMin.y + B);
-			pDraw->AddRectFilled(KMin, KMax, Col(t.m_Accent, 0.12f), S(11.0f));
-			pDraw->AddRectFilled(ImVec2(Min.x + S(1.0f), KMin.y + B * 0.24f), ImVec2(Min.x + S(4.0f), KMax.y - B * 0.24f), Col(t.m_Accent), S(2.0f));
-		}
-		for(int i = 0; i < NumSections; i++)
-		{
-			const ImVec2 P(Min.x + S(8.0f), Top + i * Step);
-			ImGui::SetCursorScreenPos(P);
-			ImGui::PushID(i);
-			const bool Clicked = ImGui::InvisibleButton("##vis_rail", ImVec2(RowW, B));
-			const bool Hovered = ImGui::IsItemHovered();
-			const float Hover = Animate(ImGui::GetID("##h"), (Hovered || (i == Section && !Searching)) ? 1.0f : 0.0f, 16.0f);
-			const float Press = Animate(ImGui::GetID("##p"), ImGui::IsItemActive() ? 1.0f : 0.0f, 22.0f);
-			ImGui::PopID();
-			DrawIcon(pDraw, Fonts().m_pIcons, std::min(Fonts().m_pIcons->FontSize, B * 0.75f) * (1.0f - 0.1f * Press), ImVec2(IconX, P.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), apIcons[i]);
-			Label(apLabels[i], P.y + B * 0.5f, Hover);
-			if(Compact && Hovered)
-				ImGui::SetTooltip("%s", apLabels[i]);
-			if(Clicked && (i != Section || m_aVisSearch[0]))
-			{
-				Section = i;
-				m_aVisSearch[0] = '\0';
-				m_ScrollTarget = 0.0f;
-				Picked.clear();
-				PlayUiSound(SOUND_TAB);
-			}
-		}
-		// the settings
-		const ImVec2 P(Min.x + S(8.0f), Max.y - B - S(14.0f));
+	const char *apVisIcons[NUM_VISUALS] = {XC_ICON_SLIDERS, XC_ICON_USER, XC_ICON_BOLT, XC_ICON_HAT, XC_ICON_HAMMER, XC_ICON_CROSSHAIR, XC_ICON_GLOBE, XC_ICON_STAR, XC_ICON_USERS};
+	const char *apVisLabels[NUM_VISUALS] = {Tr("General"), Tr("Tee"), Tr("Movement"), Tr("Cosmetics"), Tr("Weapons"), Tr("Crosshair"), Tr("World"), Tr("Events"), Tr("Names")};
+	const char *apSetIcons[NUM_SETTINGS] = {XC_ICON_PALETTE, XC_ICON_IMAGE, XC_ICON_USER, XC_ICON_GLOBE, XC_ICON_KEYBOARD, XC_ICON_VOLUME, XC_ICON_COMMENTS, XC_ICON_DESKTOP, XC_ICON_LAYERS, XC_ICON_BRUSH, XC_ICON_CROSSHAIR, XC_ICON_SLIDERS, XC_ICON_GEAR};
+	const char *apSetLabels[NUM_SETTINGS] = {Tr("Interface"), Tr("Background"), Tr("Player"), Tr("Online"), Tr("Controls"), Tr("Sound"), Tr("Chat"), Tr("Graphics"), Tr("HUD"), Tr("Textures"), Tr("War list"), "TClient", "DDNet"};
+	int &Section = SettingsKind ? m_SettingsSection : m_VisualsSection;
+	const char *const *apLabels = SettingsKind ? apSetLabels : apVisLabels;
+	const char *const *apIcons = SettingsKind ? apSetIcons : apVisIcons;
+	const int Kind = SettingsKind ? 1 : 0;
+	const bool NewSection = Kind != m_VisLastKind || Section != m_VisLastSection;
+	const auto Text = [](ImDrawList *pList, ImFont *pFont, const char *pText, float X, float Y, ImU32 Color) {
+		pList->AddText(pFont, pFont->FontSize, ImVec2(std::round(X), std::round(Y - TextMiddle(pFont, pFont->FontSize))), Color, pText);
+	};
+	const auto Action = [&](const char *pId, float X, float Y, float Width, const char *pIcon, const char *pHint, const char *pCaption, bool Active = false) {
+		const ImVec2 P(X, Y - S(14.0f));
 		ImGui::SetCursorScreenPos(P);
-		const bool Clicked = ImGui::InvisibleButton("##vis_settings", ImVec2(RowW, B));
-		const float Hover = Animate(ImGui::GetID("##vis_settings_h"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 16.0f);
-		// the other window: the visuals from the settings, the settings from the visuals
-		DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, ImVec2(IconX, P.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR);
-		Label(SettingsKind ? Tr("Visuals") : Tr("Settings"), P.y + B * 0.5f, Hover);
-		if(Compact && ImGui::IsItemHovered())
-			ImGui::SetTooltip("%s", SettingsKind ? Tr("Visuals") : Tr("Settings"));
-		if(Clicked)
-		{
-			PlayUiSound(SOUND_TAB);
-			m_Page = SettingsKind ? PAGE_VISUALS : PAGE_SETTINGS;
-			m_aVisSearch[0] = '\0';
-			m_PageAppear = 0.0f;
-		}
-	}
+		const bool Hit = ImGui::InvisibleButton(pId, ImVec2(Width, S(28.0f)));
+		const bool Over = ImGui::IsItemHovered();
+		const float Hover = Animate(ImGui::GetID(pId) + 1, Over || Active ? 1.0f : 0.0f, 19.0f);
+		const ImVec2 End(X + Width, Y + S(14.0f));
+		pDraw->AddRectFilled(P, End, Col(t.m_Text, 0.012f + Hover * 0.056f), S(7.0f));
+		pDraw->AddRect(P, End, Col(t.m_Border), S(7.0f));
+		const ImU32 Color = Col(Mix(t.m_TextMuted, t.m_Text, Hover));
+		DrawIcon(pDraw, pLabel, S(13.0f), ImVec2(X + (pCaption ? S(15.0f) : Width * 0.5f), Y), Color, pIcon);
+		if(pCaption)
+			Text(pDraw, pSmall, pCaption, X + S(28.0f), Y, Col(t.m_TextSecondary));
+		if(Over && pHint && !pCaption && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+			ImGui::SetTooltip("%s", pHint);
+		if(Hit)
+			PlayUiSound(SOUND_CLICK);
+		return Hit;
+	};
 
-	// ---- the column: the section name and its cards; a click scrolls to the card
+	// Logo and profile stay anchored while the labels slide under the edge of the rail.
+	ImGui::SetCursorScreenPos(ImVec2(Min.x + S(6.0f), Min.y + S(4.0f)));
+	if(ImGui::InvisibleButton("##sidebar_toggle", ImVec2(RailW - S(12.0f), TopH - S(8.0f))))
 	{
-		const float X = Min.x + RailW;
-		ImFont *pHead = Fonts().m_pTitle;
-		char aHeading[128];
-		XcFitText(pHead, pHead->FontSize * 1.1f, Searching ? Tr("Search") : apLabels[Section], ColW - S(28.0f), aHeading, sizeof(aHeading));
-		pDraw->AddText(pHead, pHead->FontSize * 1.1f, ImVec2(X + S(18.0f), Min.y + S(20.0f)), Col(t.m_Text), aHeading);
-		const float Top = Min.y + S(60.0f);
-		const float RowH = S(34.0f);
-		ImGui::SetCursorScreenPos(ImVec2(X + S(10.0f), Top));
-		BeginInnerScroll("##vis_cards_list", ImVec2(ColW - S(20.0f), Max.y - Top - S(12.0f)), ImGuiWindowFlags_NoScrollbar);
-		ImDrawList *pList = ImGui::GetWindowDrawList();
-		const ImVec2 ListMin = ImGui::GetCursorScreenPos();
-		int PickedRow = -1;
-		for(int i = 0; i < (int)m_vVisCards.size(); i++)
-			if(m_vVisCards[i].first == Picked)
-				PickedRow = i;
-		// rows sit RowH + the item spacing apart
-		const float Step = RowH + ImGui::GetStyle().ItemSpacing.y;
-		const float KnobY = Animate(ImGui::GetID("##vis_col_knob"), ListMin.y + std::max(PickedRow, 0) * Step, 16.0f);
-		const float KnobA = Animate(ImGui::GetID("##vis_col_knob_a"), PickedRow >= 0 ? 1.0f : 0.0f, 12.0f);
-		if(KnobA > 0.01f)
-			pList->AddRectFilled(ImVec2(ListMin.x, KnobY), ImVec2(ListMin.x + ColW - S(20.0f), KnobY + RowH), Col(t.m_Text, 0.06f * KnobA), S(9.0f));
-		for(int i = 0; i < (int)m_vVisCards.size(); i++)
+		g_Config.m_XcMenuCompactRail ^= 1;
+		PlayUiSound(SOUND_CLICK);
+	}
+	const bool OverLogo = ImGui::IsItemHovered();
+	if(OverLogo && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+		ImGui::SetTooltip("%s", Compact ? Tr("Expand sidebar") : Tr("Collapse sidebar"));
+	const float IconX = Min.x + S(30.0f);
+	DrawLogo(pDraw, ImVec2(IconX, Mid), S(27.0f), t.m_Accent, 1.0f, !t.m_Dark);
+	if(LabelAlpha > 0.0f)
+	{
+		pDraw->PushClipRect(Min, ImVec2(Split - S(30.0f), Max.y), true);
+		Text(pDraw, Fonts().m_pTitle, "Exora", Min.x + S(49.0f), Mid, Col(t.m_Text, LabelAlpha));
+		pDraw->PopClipRect();
+	}
+	const float ChevronX = Min.x + RailW - S(10.0f) - S(10.0f) * Reveal;
+	const float Offset = S(3.0f) * (1.0f - 2.0f * Reveal);
+	const ImU32 Ink = Col(OverLogo ? t.m_Text : t.m_TextMuted, 0.5f + Reveal * 0.5f);
+	pDraw->AddLine(ImVec2(ChevronX - Offset, Mid - S(4.0f)), ImVec2(ChevronX + Offset, Mid), Ink, S(1.5f));
+	pDraw->AddLine(ImVec2(ChevronX + Offset, Mid), ImVec2(ChevronX - Offset, Mid + S(4.0f)), Ink, S(1.5f));
+
+	const float BottomY = Max.y - S(26.0f);
+	const float FooterW = (RailW - S(32.0f)) / 3.0f;
+	const float FooterX = Min.x + S(10.0f);
+	if(!Compact && Reveal > 0.85f)
+	{
+		if(Action("##find", FooterX, BottomY, FooterW, XC_ICON_SEARCH, Tr("Search (Ctrl+F)"), nullptr, m_PanelSearch))
+			m_PanelSearch = m_FocusPanelSearch = true;
+		if(Action("##themes", FooterX + FooterW + S(6.0f), BottomY, FooterW, XC_ICON_PALETTE, Tr("Theme presets"), nullptr))
+			OpenThemePresets();
+	}
+	const char *pOther = SettingsKind ? Tr("Visuals") : Tr("Settings");
+	if(Action("##switch", Split - S(10.0f) - std::max(S(40.0f), FooterW), BottomY, std::max(S(40.0f), FooterW), SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR, pOther, nullptr))
+	{
+		m_Page = SettingsKind ? PAGE_VISUALS : PAGE_SETTINGS;
+		m_PanelSearch = m_FocusPanelSearch = false;
+		m_aVisSearch[0] = 0;
+		m_PageAppear = 0.0f;
+	}
+	const float NavTop = Min.y + TopH + S(6.0f);
+	ImGui::SetCursorScreenPos(ImVec2(Min.x, NavTop));
+	ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, S(5.0f));
+	ImGui::BeginChild(SettingsKind ? "##settings_nav" : "##visuals_nav", ImVec2(RailW, H - TopH - S(60.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+	ImGui::PopStyleVar();
+	ImDrawList *pNav = ImGui::GetWindowDrawList();
+	const float RowH = S(33.0f);
+	const float LabelX = Min.x + S(47.0f) - S(4.0f) * (1.0f - Reveal);
+	const char *pProfile = XcStreamer::OwnName(g_Config.m_PlayerName[0] ? g_Config.m_PlayerName : Client()->PlayerName());
+	const float ProfileY = ImGui::GetCursorScreenPos().y + S(19.0f);
+	pNav->AddCircleFilled(ImVec2(IconX, ProfileY), S(12.0f), Col(t.m_Accent, 0.13f), 24);
+	DrawIcon(pNav, pLabel, S(12.0f), ImVec2(IconX, ProfileY), Col(t.m_Accent), XC_ICON_USER);
+	if(LabelAlpha > 0.0f)
+	{
+		char aName[128];
+		XcFitText(pLabel, pLabel->FontSize, pProfile, FullRail - S(62.0f), aName, sizeof(aName));
+		Text(pNav, pLabel, aName, LabelX, ProfileY, Col(t.m_Text, LabelAlpha));
+	}
+	ImGui::Dummy(ImVec2(1.0f, S(35.0f)));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, S(2.0f)));
+	const auto Group = [&](const char *pTitle, std::initializer_list<int> Items) {
+		const float Y = ImGui::GetCursorScreenPos().y;
+		const float HeadingH = S(12.0f) + S(16.0f) * Reveal;
+		if(LabelAlpha > 0.0f)
+			Text(pNav, pSmall, pTitle, Min.x + S(19.0f), Y + HeadingH * 0.55f, Col(t.m_TextMuted, LabelAlpha));
+		else
+			pNav->AddLine(ImVec2(Min.x + S(18.0f), Y + HeadingH * 0.5f), ImVec2(Split - S(18.0f), Y + HeadingH * 0.5f), Col(t.m_Border));
+		ImGui::Dummy(ImVec2(1.0f, HeadingH));
+		for(int i : Items)
 		{
 			ImGui::PushID(i);
-			const ImVec2 P = ImGui::GetCursorScreenPos();
-			const bool Clicked = ImGui::InvisibleButton("##vis_card", ImVec2(ColW - S(20.0f), RowH));
-			const float Hover = Animate(ImGui::GetID("##h"), (ImGui::IsItemHovered() || i == PickedRow) ? 1.0f : 0.0f, 16.0f);
-			// the rows come in one after another when the list changes
-			const float In = EaseOut((float)(ImGui::GetTime() - m_VisListTime) * 4.0f - i * 0.12f);
-			ImGui::PopID();
-			ImFont *pLabel = Fonts().m_pLabel;
-			const float FontSize = pLabel->FontSize;
-			char aTitle[128];
-			XcFitText(pLabel, FontSize, m_vVisCards[i].second.c_str(), ColW - S(44.0f), aTitle, sizeof(aTitle));
-			const float TextX = P.x + S(12.0f);
-			if(ImGui::IsItemHovered() && str_comp(aTitle, m_vVisCards[i].second.c_str()))
-				ImGui::SetTooltip("%s", m_vVisCards[i].second.c_str());
-			const float TextY = std::floor(P.y + RowH * 0.5f - TextMiddle(pLabel, FontSize) + 0.5f);
-			pList->AddText(pLabel, FontSize, ImVec2(TextX, TextY), Col(Mix(t.m_TextMuted, t.m_Text, Hover), In), aTitle);
+			const ImVec2 P(Min.x + S(9.0f), ImGui::GetCursorScreenPos().y);
+			ImGui::SetCursorScreenPos(P);
+			const bool Clicked = ImGui::InvisibleButton("##nav_item", ImVec2(RailW - S(18.0f), RowH));
+			const bool Active = Section == i && !m_PanelSearch;
+			const bool Hovered = ImGui::IsItemHovered();
+			const float Hover = Animate(ImGui::GetID("##over"), Hovered ? 1.0f : 0.0f, 20.0f);
+			const float On = Animate(ImGui::GetID("##on"), Active ? 1.0f : 0.0f, 18.0f);
+			const float Center = P.y + RowH * 0.5f;
+			pNav->AddRectFilled(P, ImVec2(Split - S(9.0f), P.y + RowH), Col(t.m_Text, On * 0.058f + Hover * 0.034f), S(7.0f));
+			const ImU32 IconColor = Col(Mix(t.m_TextMuted, t.m_Text, std::max(On, Hover)));
+			DrawIcon(pNav, pLabel, S(15.0f), ImVec2(IconX, Center), IconColor, apIcons[i]);
+			char aLabel[128];
+			XcFitText(pLabel, pLabel->FontSize, apLabels[i], FullRail - S(62.0f), aLabel, sizeof(aLabel));
+			if(LabelAlpha > 0.0f)
+				Text(pNav, pLabel, aLabel, LabelX, Center, Col(Mix(t.m_TextMuted, t.m_Text, std::max(On, Hover)), LabelAlpha));
+			if(Hovered && (Compact || str_comp(aLabel, apLabels[i])))
+				ImGui::SetTooltip("%s", apLabels[i]);
+			if(NewSection && Active && !ImGui::IsItemVisible())
+				ImGui::SetScrollHereY(0.5f);
 			if(Clicked)
 			{
-				PlayUiSound(SOUND_CLICK);
-				if(SettingsKind)
-					m_aVisSearch[0] = 0;
-				if(Searching)
-				{
-					// from the search: the card's own page
-					Picked = m_vVisCards[i].first;
-					if(m_aVisCardSection.count(Picked))
-						Section = m_aVisCardSection[Picked];
-					m_aVisSearch[0] = '\0';
-				}
-				else
-				{
-					Picked = m_vVisCards[i].first;
-					if(Whole(Section))
-					{
-						HighlightCard(Picked.c_str());
-						m_ScrollToHighlight = true;
-					}
-				}
+				Section = i;
+				m_PanelSearch = m_FocusPanelSearch = false;
+				m_aVisSearch[0] = 0;
+				PlayUiSound(SOUND_TAB);
 			}
+			ImGui::PopID();
 		}
-		if(m_vVisCards.empty() && Searching)
-		{
-			ImGui::PushFont(Fonts().m_pSmall);
-			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ColW - S(40.0f));
-			ImGui::TextColored(t.m_TextMuted, "%s", Tr("Nothing found"));
-			ImGui::PopTextWrapPos();
-			ImGui::PopFont();
-		}
-		EndInnerScroll();
-	}
-
-	// ---- the top: search and close; the free part drags the window
+	};
+	if(SettingsKind)
 	{
-		const float X = Min.x + RailW + ColW;
-		const float SearchW = std::min(S(420.0f), (Max.x - X) * 0.55f);
+		Group(Tr("Game"), {SETTINGS_PLAYER, SETTINGS_CONTROLS, SETTINGS_GRAPHICS, SETTINGS_SOUND});
+		Group(Tr("Appearance"), {SETTINGS_INTERFACE, SETTINGS_BACKGROUND, SETTINGS_HUD, SETTINGS_TEXTURES});
+		Group(Tr("Social"), {SETTINGS_ONLINE, SETTINGS_CHAT, SETTINGS_WARLIST});
+		Group(Tr("Advanced"), {SETTINGS_TCLIENT, SETTINGS_DDNET});
+	}
+	else
+	{
+		Group(Tr("Effects"), {VISUALS_GENERAL, VISUALS_WORLD, VISUALS_EVENTS});
+		Group(Tr("Player"), {VISUALS_TEE, VISUALS_MOVEMENT, VISUALS_COSMETICS, VISUALS_NAMES});
+		Group(Tr("Game"), {VISUALS_WEAPONS, VISUALS_CROSSHAIR});
+	}
+	ImGui::PopStyleVar();
+	ImGui::EndChild();
+
+	const float CloseX = Max.x - Pad - S(30.0f);
+	if(Action("##vis_close", CloseX, Mid, S(30.0f), XC_ICON_XMARK, Tr("Close"), nullptr))
+	{
+		m_PanelSearch = false;
+		m_aVisSearch[0] = 0;
+		if(IsOnline())
+			SetActive(false);
+		else
+			m_Page = PAGE_HOME;
+	}
+	const float BodyW = W - RailW - Pad * 2.0f;
+	// Base the breakpoint on the expanded width, so cards do not jump columns mid-animation.
+	const bool FitsTwo = W - FullRail - Pad * 2.0f >= S(720.0f);
+	const int Columns = FitsTwo ? g_Config.m_XcMenuColumns : 1;
+	int Fold = 0;
+	if(!m_PanelSearch && !m_FocusPanelSearch)
+	{
+		const bool ShowFind = Compact || Reveal <= 0.85f;
+		const float FindX = CloseX - (ShowFind ? S(36.0f) : 0.0f);
+		if(ShowFind && Action("##panel_find", FindX, Mid, S(30.0f), XC_ICON_SEARCH, Tr("Search (Ctrl+F)"), nullptr))
+			m_PanelSearch = m_FocusPanelSearch = true;
+		const bool Wide = W - FullRail - Pad * 2.0f > S(635.0f);
+		const char *pFold = m_AllFolded ? Tr("Expand all") : Tr("Collapse all");
+		const char *pColumns = Columns == 1 ? Tr("One column") : Tr("Two columns");
+		const auto WidthFor = [&](const char *pText) {
+			return Wide ? S(39.0f) + pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, pText).x : S(30.0f);
+		};
+		const float ColumnX = FindX - (FitsTwo ? WidthFor(pColumns) + S(6.0f) : 0.0f);
+		if(FitsTwo && Action("##columns", ColumnX, Mid, WidthFor(pColumns), XC_ICON_LAYERS, pColumns, Wide ? pColumns : nullptr))
+			g_Config.m_XcMenuColumns = Columns == 1 ? 2 : 1;
+		const float FoldX = ColumnX - WidthFor(pFold) - S(6.0f);
+		if(Action("##fold", FoldX, Mid, WidthFor(pFold), m_AllFolded ? XC_ICON_PLUS : XC_ICON_MINUS, pFold, Wide ? pFold : nullptr))
+			Fold = m_AllFolded ? 1 : -1;
+		float X = Split + Pad;
+		pDraw->PushClipRect(ImVec2(X, Min.y), ImVec2(FoldX - S(8.0f), Min.y + TopH), true);
+		if(BodyW > S(495.0f))
+		{
+			const char *pGroup = SettingsKind ? Tr("Settings") : Tr("Visuals");
+			Text(pDraw, pSmall, pGroup, X, Mid, Col(t.m_TextMuted));
+			X += pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, pGroup).x + S(10.0f);
+			Text(pDraw, pSmall, "/", X, Mid, Col(t.m_TextMuted, 0.65f));
+			X += S(17.0f);
+		}
+		DrawIcon(pDraw, pLabel, S(14.0f), ImVec2(X + S(7.0f), Mid), Col(t.m_Text), apIcons[Section]);
+		Text(pDraw, pLabel, apLabels[Section], X + S(21.0f), Mid, Col(t.m_Text));
+		pDraw->PopClipRect();
+		ImGui::SetCursorScreenPos(ImVec2(Split, Min.y));
+		ImGui::InvisibleButton("##drag_panel", ImVec2(std::max(1.0f, FoldX - Split - S(5.0f)), TopH));
+		if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f))
+		{
+			m_aVisWinTarget[0] += Io.MouseDelta.x;
+			m_aVisWinTarget[1] += Io.MouseDelta.y;
+		}
+	}
+	// Keep the input and its clear button stationary while focus changes.
+	bool QueryChanged = false;
+	if(m_PanelSearch || m_FocusPanelSearch)
+	{
+		m_PanelSearch = true;
+		const float X = Min.x + RailW;
+		const float CenterY = Min.y + TopH * 0.5f;
 		const float FieldH = S(36.0f);
-		const ImVec2 SMin(X + S(16.0f), Min.y + (TopH - FieldH) * 0.5f);
+		const float FieldW = std::min(S(540.0f), CloseX - X - Pad * 2.0f);
+		const ImVec2 SMin(X + Pad, std::round(CenterY - FieldH * 0.5f));
+		const ImVec2 SMax(SMin.x + FieldW, SMin.y + FieldH);
 		const bool Focused = ImGui::GetID("##vis_search") == ImGui::GetActiveID();
-		const float Focus = Animate(ImGui::GetID("##vis_search_f"), Focused ? 1.0f : 0.0f, 14.0f);
-		const float FieldW = std::max(S(60.0f), std::min(SearchW + Focus * S(60.0f), Max.x - X - S(88.0f)));
-		pDraw->AddRectFilled(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(ImVec4(1, 1, 1, 0.04f + 0.03f * Focus)), S(10.0f));
-		pDraw->AddRect(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(Mix(t.m_Border, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.5f), Focus)), S(10.0f), 0, 1.0f);
-		DrawIcon(pDraw, Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(SMin.x + S(18.0f), SMin.y + FieldH * 0.5f), Col(t.m_TextMuted), XC_ICON_SEARCH);
+		const bool Over = ImGui::IsMouseHoveringRect(SMin, SMax);
+		const float Focus = Animate(ImGui::GetID("##vis_search_f"), Focused ? 1.0f : Over ? 0.35f : 0.0f, 18.0f);
+		pDraw->AddRectFilled(SMin, SMax, Col(t.m_Text, 0.048f + 0.022f * Focus), S(10.0f));
+		pDraw->AddRect(SMin, SMax, Col(Mix(t.m_Border, t.m_Accent, 0.40f * Focus)), S(10.0f));
+		ImFont *pLabel = Fonts().m_pLabel;
+		const bool HasText = m_aVisSearch[0] != 0;
+		const float EndSpace = S(34.0f);
+		if(m_FocusPanelSearch)
 		{
-			ImGui::SetCursorScreenPos(ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - Fonts().m_pLabel->FontSize) * 0.5f - S(3.0f)));
-			ImGui::PushFont(Fonts().m_pLabel);
-			ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
-			ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
-			ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
-			ImGui::PushStyleColor(ImGuiCol_TextDisabled, t.m_TextMuted);
-			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, S(3.0f)));
-			ImGui::SetNextItemWidth(FieldW - S(44.0f));
-			if(ImGui::InputTextWithHint("##vis_search", SettingsKind ? Tr("Search settings and pages") : Tr("Search the visuals"), m_aVisSearch, sizeof(m_aVisSearch)))
-				m_InlineSelected = 0;
-			ImGui::PopStyleVar();
-			ImGui::PopStyleColor(4);
-			ImGui::PopFont();
+			QueryChanged = true;
+			ImGui::SetKeyboardFocusHere();
+			m_FocusPanelSearch = false;
 		}
-
-		// close: back to the home
-		const float B = S(32.0f);
-		const ImVec2 CMin(Max.x - S(16.0f) - B, Min.y + (TopH - B) * 0.5f);
-		ImGui::SetCursorScreenPos(CMin);
-		const bool Close = ImGui::InvisibleButton("##vis_close", ImVec2(B, B));
-		const float CloseHover = Animate(ImGui::GetID("##vis_close_h"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 16.0f);
-		pDraw->AddRectFilled(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(ImVec4(1, 1, 1, 0.05f * CloseHover)), S(9.0f));
-		pDraw->AddRect(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(t.m_Border), S(9.0f), 0, 1.0f);
-		DrawIcon(pDraw, Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(CMin.x + B * 0.5f, CMin.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, CloseHover)), XC_ICON_XMARK);
-		const float DragL = SMin.x + FieldW + S(10.0f);
-		const float DragR = CMin.x - S(10.0f);
-		if(DragR > DragL)
+		ImGui::SetCursorScreenPos(SMin);
+		ImGui::PushFont(pLabel);
+		ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+		ImGui::PushStyleColor(ImGuiCol_TextDisabled, t.m_TextMuted);
+		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(S(36.0f), (FieldH - pLabel->FontSize) * 0.5f));
+		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+		ImGui::SetNextItemWidth(FieldW - EndSpace);
+		QueryChanged |= ImGui::InputTextWithHint("##vis_search", SettingsKind ? Tr("Search settings") : Tr("Search the visuals"), m_aVisSearch, sizeof(m_aVisSearch), ImGuiInputTextFlags_EscapeClearsAll);
+		ImGui::PopStyleVar(2);
+		ImGui::PopStyleColor(2);
+		ImGui::PopFont();
+		DrawIcon(pDraw, pLabel, pLabel->FontSize, ImVec2(SMin.x + S(18.0f), CenterY), Col(Mix(t.m_TextMuted, t.m_Text, Focus)), XC_ICON_SEARCH);
 		{
-			ImGui::SetCursorScreenPos(ImVec2(DragL, Min.y));
-			ImGui::InvisibleButton("##vis_drag", ImVec2(DragR - DragL, TopH));
-			if(ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f))
+			ImGui::SetCursorScreenPos(ImVec2(SMax.x - EndSpace, SMin.y));
+			if(ImGui::InvisibleButton("##clear_search", ImVec2(EndSpace, FieldH)))
 			{
-				m_aVisWinTarget[0] += Io.MouseDelta.x;
-				m_aVisWinTarget[1] += Io.MouseDelta.y;
+				m_aVisSearch[0] = '\0';
+				m_FocusPanelSearch = HasText;
+				m_PanelSearch = HasText;
+				QueryChanged = true;
 			}
-			if(ImGui::IsItemHovered() || ImGui::IsItemActive())
-				ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+			const bool ClearHover = ImGui::IsItemHovered();
+			DrawIcon(pDraw, pLabel, S(13.0f), ImVec2(SMax.x - EndSpace * 0.5f, CenterY), Col(ClearHover ? t.m_Text : t.m_TextMuted), XC_ICON_XMARK);
+			if(ClearHover)
+				ImGui::SetTooltip("%s", HasText ? Tr("Clear search") : Tr("Close"));
 		}
-		if(Close)
-		{
-			PlayUiSound(SOUND_CLICK);
-			// in game back to the game, in the main menu to the home
-			if(IsOnline())
-				SetActive(false);
-			else
-				m_Page = PAGE_HOME;
-		}
+		if(QueryChanged)
+			m_InlineSelected = 0;
 	}
 
-	// ---- the cards: the section, or all sections filtered by the search
+	const ImVec2 Content(Split + Pad, Min.y + TopH + S(14.0f));
+	const ImVec2 Area(BodyW, H - TopH - S(28.0f));
+	ImGui::SetCursorScreenPos(Content);
+	if(m_PanelSearch)
 	{
-		const float X = Min.x + RailW + ColW;
-		const std::string Query = m_aVisSearch;
-		if(Section != m_VisLastSection || Kind != m_VisLastKind || Query != m_VisLastQuery || Picked != m_VisLastPicked)
+		ImGui::BeginChild("##inline_results", Area, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+		RenderInlineSearch(!SettingsKind, QueryChanged);
+		ImGui::EndChild();
+	}
+	else
+	{
+		if(Section != m_VisLastSection || Kind != m_VisLastKind)
 		{
-			// the list on the left comes in again only for a new section or search; picking a card in it only
-			// changes the card on the right, the list stays as it is
-			if(Section != m_VisLastSection || Kind != m_VisLastKind || Query != m_VisLastQuery)
-				m_VisListTime = ImGui::GetTime();
 			m_VisLastKind = Kind;
-			m_VisLastPicked = Picked;
 			m_VisLastSection = Section;
-			m_VisLastQuery = Query;
 			PageEntered();
 			m_ScrollTarget = 0.0f;
 			if(SettingsKind)
-			{
 				g_Config.m_XcMenuSettingsSection = Section;
-				CancelBind();
-			}
 			else
 				g_Config.m_XcMenuVisualsSection = Section;
+			CancelBind();
 		}
-		ImGui::SetCursorScreenPos(ImVec2(X + S(18.0f), Min.y + TopH + S(16.0f)));
-		ClearDrawnCards();
-		BeginSmoothScroll("##vis_window_scroll", ImVec2(Max.x - X - S(30.0f), Max.y - Min.y - TopH - S(28.0f)), ImGuiWindowFlags_NoScrollbar);
-		if(SettingsKind && !Query.empty())
-			RenderInlineSearch();
-		else if(Searching)
-		{
-			SetCardFilter(m_aVisSearch);
-			BeginCardGrid("##vis_found", 2);
-			MergeCardGrids(true);
-			for(int i = 0; i < NumSections; i++)
-			{
-				if(Whole(i))
-					continue;
-				const size_t Before = DrawnCards().size();
-				RenderSection(i);
-				for(size_t k = Before; k < DrawnCards().size(); k++)
-					m_aVisCardSection[DrawnCards()[k].m_Id] = i;
-			}
-			MergeCardGrids(false);
-			EndCardGrid();
-			SetCardFilter("");
-			if(DrawnCards().empty())
-			{
-				Title(Tr("Nothing found"));
-				Description(Tr("Try another word: the search looks in the names and descriptions of the cards"));
-			}
-		}
-		else if(Whole(Section))
-			RenderSection(Section);
+		BeginSmoothScroll("##vis_window_scroll", Area, ImGuiWindowFlags_NoScrollbar);
+		ImGui::PushID(Kind);
+		ImGui::PushID(Section);
+		BeginPanelCards(Columns, Fold);
+		if(SettingsKind)
+			RenderSettingsSection(Section);
 		else
-		{
-			// one card at a time, the whole width: the column on the left picks it, like the modules of a click menu
-			// A search can select a card before the column has been populated for this section.
-			SetCardOnly(!Picked.empty() ? Picked.c_str() : "\x02");
-			BeginCardGrid("##vis_one", 1);
-			MergeCardGrids(true);
-			RenderSection(Section);
-			MergeCardGrids(false);
-			EndCardGrid();
-			SetCardOnly("");
-			if(!DrawnCards().empty() && std::none_of(DrawnCards().begin(), DrawnCards().end(), [&](const auto &Card) { return Card.m_Id == Picked; }))
-				Picked = DrawnCards().front().m_Id;
-			for(const SDrawnCard &Card : DrawnCards())
-				m_aVisCardSection[Card.m_Id] = Section;
-		}
-		if(SettingsKind || Section != VISUALS_COSMETICS)
-			m_WheelCaptured = false;
+			RenderVisualsSection(Section);
+		m_AllFolded = EndPanelCards();
+		ImGui::PopID();
+		ImGui::PopID();
 		EndCardScroll();
-		// the list of the column for the next frame
-		std::vector<std::pair<std::string, std::string>> vCards;
-		for(const SDrawnCard &Card : DrawnCards())
-			vCards.emplace_back(Card.m_Id, Card.m_Title);
-		if((!SettingsKind || Query.empty()) && vCards != m_vVisCards)
-		{
-			m_vVisCards = std::move(vCards);
-		}
 	}
+	if(SettingsKind || Section != VISUALS_COSMETICS || m_PanelSearch)
+		m_WheelCaptured = false;
 	ResizeGrip(pDraw, Max);
 	ImGui::PopFont();
 	ImGui::End();

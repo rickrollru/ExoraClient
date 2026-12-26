@@ -34,10 +34,11 @@ bool CXcMenu::StyleCard(const char *pId, const char *pTitle, const char *pDescri
 		LastStyle = 1;
 	int Enabled = *pValue > 0;
 	const int WasEnabled = Enabled;
-	if(!BeginCard(pId, pTitle, pDescription, &Enabled))
-		return false;
+	const bool Expanded = BeginCard(pId, pTitle, pDescription, &Enabled);
 	if(Enabled != WasEnabled)
 		SetConfigInt(pConfig, Enabled ? LastStyle : 0);
+	if(!Expanded)
+		return false;
 	int Style = std::clamp((Enabled ? *pValue : LastStyle) - 1, 0, NumStyles - 1);
 	// many styles do not fit one segmented row, they wrap as chips
 	if(NumStyles > 4 ? ChoiceChips("##style", &Style, ppStyles, NumStyles) : Segmented("##style", &Style, ppStyles, NumStyles))
@@ -137,10 +138,11 @@ void CXcMenu::RenderWeatherCard()
 		s_LastKind = g_Config.m_XcWeather;
 	int Enabled = g_Config.m_XcWeather > 0;
 	const int WasEnabled = Enabled;
-	if(!BeginCard("##fx_weather", Tr("Weather"), Tr("Falling or rising particles over the map, also your own pictures and gifs"), &Enabled))
-		return;
+	const bool Expanded = BeginCard("##fx_weather", Tr("Weather"), Tr("Falling or rising particles over the map, also your own pictures and gifs"), &Enabled);
 	if(Enabled != WasEnabled)
 		SetConfigInt("xc_weather", Enabled ? s_LastKind : 0);
+	if(!Expanded)
+		return;
 	const char *apKinds[] = {Tr("Snow"), Tr("Leaves"), Tr("Sakura"), Tr("Ash"), Tr("Hearts"), Tr("Stars"), Tr("Crystals"), Tr("Fireflies"), Tr("Money"), Tr("Halloween"), Tr("Embers"), Tr("Rain"), Tr("Bubbles"), Tr("Confetti"), Tr("My picture")};
 	int Kind = std::clamp((Enabled ? g_Config.m_XcWeather : s_LastKind) - 1, 0, (int)std::size(apKinds) - 1);
 	if(ChoiceChips("##weather_kind", &Kind, apKinds, (int)std::size(apKinds)))
@@ -1000,14 +1002,15 @@ void CXcMenu::RenderVisualsWorld()
 	// on or off only: what flies is picked by the switches below (xc_floaters stays as the old style for old configs)
 	int FloatersOn = g_Config.m_XcFloaters > 0;
 	const int FloatersWasOn = FloatersOn;
-	if(BeginCard("##fx_floaters", Tr("Drifting particles"), Tr("Glowing cubes, orbs, fireflies, notes, runes and hearts drift around, your tee pushes them away"), &FloatersOn))
+	const bool FloatersExpanded = BeginCard("##fx_floaters", Tr("Drifting particles"), Tr("Glowing cubes, orbs, fireflies, notes, runes and hearts drift around, your tee pushes them away"), &FloatersOn);
+	if(FloatersOn != FloatersWasOn)
 	{
-		if(FloatersOn != FloatersWasOn)
-		{
-			if(FloatersOn && !g_Config.m_XcFloatersKinds)
-				SetConfigInt("xc_floaters_kinds", CXcFloaters::Kinds());
-			SetConfigInt("xc_floaters", FloatersOn ? 3 : 0);
-		}
+		if(FloatersOn && !g_Config.m_XcFloatersKinds)
+			SetConfigInt("xc_floaters_kinds", CXcFloaters::Kinds());
+		SetConfigInt("xc_floaters", FloatersOn ? 3 : 0);
+	}
+	if(FloatersExpanded)
+	{
 		ParamLabel(Tr("What flies"));
 		const char *apKinds[] = {Tr("Cubes"), Tr("Orbs"), Tr("Fireflies"), Tr("Notes"), Tr("Runes"), Tr("Hearts")};
 		const int Mask = CXcFloaters::Kinds();

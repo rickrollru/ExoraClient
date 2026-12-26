@@ -413,7 +413,10 @@ private:
 	int m_SearchFirst = 0;
 	bool m_ScrollToHighlight = false;
 	int m_InlineSelected = 0;
-	void RenderInlineSearch();
+	bool m_PanelSearch = false;
+	bool m_AllFolded = false;
+	bool m_FocusPanelSearch = false;
+	void RenderInlineSearch(bool VisualsOnly, bool QueryChanged);
 	void SelectSearchEntry(int Index);
 	void OpenSearch();
 	void RenderSearch();
@@ -439,7 +442,6 @@ private:
 	int m_LastPageWindow = -1;
 	void RenderSettingsSection(int Section);
 	bool PanelWindow() const; // the visuals or the settings show as the compact window now
-	std::string m_aVisPickedCard[2];
 	int m_VisLastKind = -1;
 	void ResizeGrip(ImDrawList *pDraw, ImVec2 Max);
 	float m_aGripSize[2] = {};
@@ -451,11 +453,7 @@ private:
 	float m_VisWinOpen = 0.0f;
 	char m_aVisSearch[64] = {};
 	int m_VisLastSection = -1;
-	std::string m_VisLastQuery;
-	std::vector<std::pair<std::string, std::string>> m_vVisCards; // the cards of the page drawn last frame
-	std::string m_VisLastPicked;
-	std::map<std::string, int> m_aVisCardSection; // which section a card is in (the search opens its page)
-	double m_VisListTime = 0.0;
+	float m_RailProgress = -1.0f;
 	int m_aLastFxStyle[32] = {}; // last chosen style of each style card, to turn it back on
 	bool StyleCard(const char *pId, const char *pTitle, const char *pDescription, const char *pConfig, int *pValue, const char *const *ppStyles, int NumStyles);
 	void RenderVisualsGeneral();

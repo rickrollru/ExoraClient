@@ -86,26 +86,14 @@ namespace XcUi
 	// Two column masonry grid of cards. Each card goes into the shorter column.
 	void BeginCardGrid(const char *pId, int Columns = 2);
 	void EndCardGrid();
-	// Card header: title, gray description, optional bind plate and toggle. Returns true when the body
-	// should be drawn (always, the body is dimmed when the toggle is off).
+	// Returns false for a folded card. Only call EndCard for an open one.
 	bool BeginCard(const char *pId, const char *pTitle, const char *pDescription, int *pEnabled = nullptr);
 	void EndCard();
 	// search: the card with this id gets a pulsing frame for a moment
 	void HighlightCard(const char *pId);
-	// only the cards whose title or description has this text are drawn (empty: all)
-	void SetCardFilter(const char *pQuery);
-	// only the card with this id is drawn (the others are still listed in DrawnCards); empty: all
-	void SetCardOnly(const char *pId);
-	// while on, a card grid opened inside another one adds its cards to the outer grid
-	void MergeCardGrids(bool Merge);
-	// the cards drawn since ClearDrawnCards: their ids and titles (the visuals window lists them)
-	struct SDrawnCard
-	{
-		std::string m_Id;
-		std::string m_Title;
-	};
-	void ClearDrawnCards();
-	const std::vector<SDrawnCard> &DrawnCards();
+	// Scope the compact headers and column limit to the floating settings/visuals window.
+	void BeginPanelCards(int Columns, int FoldAction);
+	bool EndPanelCards();
 	// y of the highlighted card inside the scrolled content if it was drawn since the last call, else -1
 	float HighlightedCardY();
 

@@ -5,6 +5,7 @@
 #include "theme.h"
 
 #include <base/str.h>
+#include <game/client/components/xclient/hud/xc_hud.h>
 
 #include <engine/external/imgui/imgui_internal.h>
 
@@ -222,17 +223,30 @@ namespace XcUi
 	static float s_HighlightY = -1.0f;
 	static constexpr double HIGHLIGHT_TIME = 2.2;
 
-	static std::string s_CardFilter;
-	static std::vector<SDrawnCard> s_vDrawnCards;
-	static std::string s_CardOnly;
-	void SetCardFilter(const char *pQuery) { s_CardFilter = pQuery ? pQuery : ""; }
-	void SetCardOnly(const char *pId) { s_CardOnly = pId ? pId : ""; }
-	void ClearDrawnCards() { s_vDrawnCards.clear(); }
-	const std::vector<SDrawnCard> &DrawnCards() { return s_vDrawnCards; }
+	static int s_PanelColumns = 0;
+	static int s_FoldAction = 0;
+	static int s_PanelCards = 0;
+	static int s_FoldedCards = 0;
+	static bool s_RevealHighlight = false;
+
+	void BeginPanelCards(int Columns, int FoldAction)
+	{
+		s_PanelColumns = Columns;
+		s_FoldAction = FoldAction;
+		s_PanelCards = s_FoldedCards = 0;
+	}
+
+	bool EndPanelCards()
+	{
+		s_PanelColumns = 0;
+		s_FoldAction = 0;
+		return s_PanelCards > 0 && s_FoldedCards == s_PanelCards;
+	}
 
 	void HighlightCard(const char *pId)
 	{
 		s_HighlightCard = pId;
+		s_RevealHighlight = true;
 		s_HighlightStart = ImGui::GetTime();
 		s_HighlightY = -1.0f;
 	}
@@ -244,8 +258,8 @@ namespace XcUi
 		return y;
 	}
 
-	static float Gap() { return S(12.0f); }
-	static float CardPadding() { return S(16.0f); }
+	static float Gap() { return S(s_PanelColumns ? 10.0f : 12.0f); }
+	static float CardPadding() { return S(s_PanelColumns ? 13.0f : 16.0f); }
 
 	float AvailWidth()
 	{
@@ -359,10 +373,10 @@ namespace XcUi
 		ImFont *pLabelFont = FontOr(s_Fonts.m_pLabel);
 		const float Width = AvailWidth();
 		const float TextHeight = pLabelFont->FontSize;
-		const float TrackHeight = S(4.0f);
-		const float GrabRadius = S(7.0f);
+		const float TrackHeight = S(s_PanelColumns ? 3.0f : 4.0f);
+		const float GrabRadius = S(s_PanelColumns ? 5.5f : 7.0f);
 		const ImVec2 Pos = ImGui::GetCursorScreenPos();
-		const float TrackY = Pos.y + TextHeight + S(10.0f) + GrabRadius;
+		const float TrackY = Pos.y + TextHeight + S(s_PanelColumns ? 7.0f : 10.0f) + GrabRadius;
 		const ImRect Rect(Pos, ImVec2(Pos.x + Width, TrackY + GrabRadius));
 		ImGui::ItemSize(Rect);
 		if(!ImGui::ItemAdd(Rect, Id))
@@ -387,7 +401,7 @@ namespace XcUi
 		pDraw->AddText(pLabelFont, pLabelFont->FontSize, Pos, Col(t.m_TextSecondary), pLabel);
 		const ImVec2 ValueSize = pLabelFont->CalcTextSizeA(pLabelFont->FontSize, FLT_MAX, 0.0f, pValueText);
 		// the value turns accent while Shift drags it slowly
-		pDraw->AddText(pLabelFont, pLabelFont->FontSize, ImVec2(Rect.Max.x - ValueSize.x, Pos.y), Col(Held && DragIsFine(Id) ? t.m_Accent : t.m_Text), pValueText);
+		pDraw->AddText(pLabelFont, pLabelFont->FontSize, ImVec2(Rect.Max.x - ValueSize.x, Pos.y), Col((s_PanelColumns && !(ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled)) || (Held && DragIsFine(Id)) ? t.m_Accent : t.m_Text), pValueText);
 		if(Hovered && !Held)
 			ImGui::SetItemTooltip("%s", Tr("Hold Shift to drag precisely"));
 
@@ -398,7 +412,7 @@ namespace XcUi
 		// the line stops at the grab on both sides: nothing shows through it (also when the slider is off and
 		// everything is half transparent)
 		const bool Disabled = ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled;
-		const float Cut = GrabRadius + S(2.0f);
+		const float Cut = GrabRadius + S(s_PanelColumns ? 0.0f : 2.0f);
 		if(FillX + Cut < TrackRight)
 			pDraw->AddRectFilled(ImVec2(FillX + Cut, TrackY - TrackHeight * 0.5f), ImVec2(TrackRight, TrackY + TrackHeight * 0.5f), Col(t.m_Track), TrackHeight);
 		if(FillX - Cut > TrackLeft)
@@ -804,29 +818,10 @@ namespace XcUi
 	// ---------------------------------------------------------------------------------------------
 	// cards
 
-	// the search of the visuals window: the cards of every section go into one grid
-	static bool s_MergeGrids = false;
-	static int s_MergedDepth = 0;
-	void MergeCardGrids(bool Merge) { s_MergeGrids = Merge; }
-
 	void BeginCardGrid(const char *pId, int Columns)
 	{
-		if(s_MergeGrids && !s_vGrids.empty())
-		{
-			// the outer grid starts where the first inner one does: what a page draws before its cards (a search, a
-			// button) stays above them
-			SCardGrid &Outer = s_vGrids.back();
-			if(Outer.m_NumCards == 0)
-			{
-				const ImVec2 Pos = ImGui::GetCursorScreenPos();
-				Outer.m_Start = Pos;
-				for(float &y : Outer.m_aColumnY)
-					y = Pos.y;
-			}
-			s_MergedDepth++;
-			ImGui::PushID(pId);
-			return;
-		}
+		if(s_PanelColumns)
+			Columns = std::min(Columns, s_PanelColumns);
 		SCardGrid &Grid = s_vGrids.emplace_back();
 		Grid.m_Start = ImGui::GetCursorScreenPos();
 		Grid.m_Width = ImGui::GetContentRegionAvail().x;
@@ -841,12 +836,6 @@ namespace XcUi
 
 	void EndCardGrid()
 	{
-		if(s_MergedDepth > 0)
-		{
-			s_MergedDepth--;
-			ImGui::PopID();
-			return;
-		}
 		SCardGrid &Grid = s_vGrids.back();
 		float Bottom = Grid.m_Start.y;
 		for(int i = 0; i < Grid.m_Columns; i++)
@@ -857,20 +846,10 @@ namespace XcUi
 		s_vGrids.pop_back();
 	}
 
+	static void FinishCard();
+
 	bool BeginCard(const char *pId, const char *pTitle, const char *pDescription, int *pEnabled)
 	{
-		if(!s_CardFilter.empty() && !str_utf8_find_nocase(pTitle, s_CardFilter.c_str()) && !(pDescription && str_utf8_find_nocase(pDescription, s_CardFilter.c_str())))
-			return false;
-		if(s_vDrawnCards.size() < 256)
-			s_vDrawnCards.push_back({pId, pTitle});
-		// "\x02": the first card met is drawn (a new page that does not know its cards yet)
-		if(s_CardOnly == "\x02")
-		{
-			if(s_vDrawnCards.size() > 1)
-				return false;
-		}
-		else if(!s_CardOnly.empty() && s_CardOnly != pId)
-			return false;
 		SCardGrid &Grid = s_vGrids.back();
 		const STheme &t = Theme();
 		// the shorter column gets the next card
@@ -885,12 +864,12 @@ namespace XcUi
 		float Appear = 1.0f;
 		if(AnimationSpeed() > 0.0f)
 		{
-			const double Age = (ImGui::GetTime() - s_PageEnterTime) * AnimationSpeed() - std::min(Grid.m_NumCards, 12) * CARD_APPEAR_STAGGER;
+			const double Age = (ImGui::GetTime() - s_PageEnterTime) * AnimationSpeed() - (s_PanelColumns ? std::min(Grid.m_NumCards, 5) * 0.016 : std::min(Grid.m_NumCards, 12) * CARD_APPEAR_STAGGER);
 			const float x = std::clamp((float)(Age / CARD_APPEAR_TIME), 0.0f, 1.0f);
 			Appear = 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x); // ease out
 		}
 		Grid.m_NumCards++;
-		Grid.m_Rise = (1.0f - Appear) * S(16.0f);
+		Grid.m_Rise = (1.0f - Appear) * S(s_PanelColumns ? 5.0f : 16.0f);
 		Grid.m_CardPos.y += Grid.m_Rise;
 		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Appear);
 		Grid.m_CardId = ImGui::GetID(pId);
@@ -913,37 +892,114 @@ namespace XcUi
 		// header: title and description on the left, toggle on the right
 		const float ToggleWidth = pEnabled ? S(38.0f) + S(12.0f) : 0.0f;
 		const ImVec2 HeaderPos = ImGui::GetCursorScreenPos();
-		Title(pTitle);
-		if(pDescription && pDescription[0])
+		if(s_PanelColumns)
 		{
-			ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, ImGui::GetCursorScreenPos().y - S(6.0f)));
-			Description(pDescription, Grid.m_CardWidth - CardPadding() * 2.0f - ToggleWidth);
+			const float Right = Grid.m_CardPos.x + Grid.m_CardWidth - CardPadding();
+			const float Height = S(23.0f);
+			const float Center = HeaderPos.y + Height * 0.5f;
+			const float LabelWidth = Grid.m_CardWidth - 2.0f * CardPadding() - ToggleWidth - S(32.0f);
+			ImGuiStorage *pState = ImGui::GetStateStorage();
+			const ImGuiID Key = ImGui::GetID("##folded");
+			bool Folded = pState->GetBool(Key);
+			if(s_FoldAction)
+				Folded = s_FoldAction < 0;
+			if(Grid.m_Highlighted && s_RevealHighlight)
+			{
+				Folded = false;
+				s_RevealHighlight = false;
+			}
+			const bool TitleHit = ImGui::InvisibleButton("##title", ImVec2(std::max(LabelWidth, 1.0f), Height));
+			const bool OverTitle = ImGui::IsItemHovered();
+			ImFont *pFont = Fonts().m_pLabel;
+			char aTitle[256];
+			XcFitText(pFont, pFont->FontSize, pTitle, LabelWidth, aTitle, sizeof(aTitle));
+			pDraw->AddText(pFont, pFont->FontSize, ImVec2(HeaderPos.x, std::round(Center - TextMiddle(pFont, pFont->FontSize))), Col(t.m_Text), aTitle);
+			if(OverTitle && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && (str_comp(aTitle, pTitle) || (pDescription && *pDescription)))
+			{
+				ImGui::BeginTooltip();
+				ImGui::PushTextWrapPos(S(320.0f));
+				if(str_comp(aTitle, pTitle))
+					ImGui::TextUnformatted(pTitle);
+				if(pDescription && *pDescription)
+					ImGui::TextUnformatted(pDescription);
+				ImGui::PopTextWrapPos();
+				ImGui::EndTooltip();
+			}
+			if(pEnabled)
+			{
+				ImGui::SetCursorScreenPos(ImVec2(Right - S(30.0f) - S(38.0f), HeaderPos.y));
+				ToggleInt("##enabled", pEnabled);
+			}
+			const ImVec2 Arrow(Right - Height, HeaderPos.y);
+			ImGui::SetCursorScreenPos(Arrow);
+			if(ImGui::InvisibleButton("##fold", ImVec2(Height, Height)) || TitleHit)
+			{
+				Folded = !Folded;
+				PlayUiSound(SOUND_CLICK);
+			}
+			if(pState->GetBool(Key) != Folded)
+				pState->SetBool(Key, Folded);
+			s_PanelCards++;
+			if(Folded)
+				s_FoldedCards++;
+			const bool Over = OverTitle || ImGui::IsItemHovered();
+			const float Turn = Animate(Key, Folded ? 0.0f : 1.0f, 20.0f) * IM_PI * 0.5f;
+			const ImVec2 D(std::cos(Turn), std::sin(Turn));
+			const ImVec2 C(Arrow.x + Height * 0.5f, Center);
+			pDraw->AddRect(Arrow, ImVec2(Right, HeaderPos.y + Height), Col(t.m_Text, Over ? 0.22f : 0.08f), S(6.0f));
+			const ImU32 Ink = Col(Over ? t.m_Text : t.m_TextMuted);
+			for(float Sign : {-1.0f, 1.0f})
+				pDraw->AddLine(ImVec2(C.x + S(1.7f) * D.x, C.y + S(1.7f) * D.y), ImVec2(C.x - S(1.7f) * D.x - Sign * S(3.2f) * D.y, C.y - S(1.7f) * D.y + Sign * S(3.2f) * D.x), Ink, S(1.5f));
+			if(Folded)
+			{
+				ImGui::EndGroup();
+				FinishCard();
+				return false;
+			}
+			ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, HeaderPos.y + Height + S(11.0f)));
 		}
-		const float HeaderBottom = ImGui::GetCursorScreenPos().y;
-		if(pEnabled)
+		else
 		{
-			ImGui::SetCursorScreenPos(ImVec2(Grid.m_CardPos.x + Grid.m_CardWidth - CardPadding() - S(38.0f), HeaderPos.y));
-			ToggleInt("##enabled", pEnabled);
+			Title(pTitle);
+			if(pDescription && pDescription[0])
+			{
+				ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, ImGui::GetCursorScreenPos().y - S(6.0f)));
+				Description(pDescription, Grid.m_CardWidth - CardPadding() * 2.0f - ToggleWidth);
+			}
+			const float HeaderBottom = ImGui::GetCursorScreenPos().y;
+			if(pEnabled)
+			{
+				ImGui::SetCursorScreenPos(ImVec2(Grid.m_CardPos.x + Grid.m_CardWidth - CardPadding() - S(38.0f), HeaderPos.y));
+				ToggleInt("##enabled", pEnabled);
+			}
+			ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, std::max(HeaderBottom, ImGui::GetCursorScreenPos().y)));
 		}
-		ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, std::max(HeaderBottom, ImGui::GetCursorScreenPos().y)));
 
 		Grid.m_Dimmed = pEnabled && !*pEnabled;
 		const float Dim = Animate(Grid.m_CardId + 5, Grid.m_Dimmed ? 1.0f : 0.0f, 14.0f);
-		// separator between header and parameters
-		const float LineY = ImGui::GetCursorScreenPos().y + S(2.0f);
-		pDraw->AddLine(ImVec2(Grid.m_CardPos.x + CardPadding(), LineY), ImVec2(Grid.m_CardPos.x + Grid.m_CardWidth - CardPadding(), LineY), Col(t.m_Border), 1.0f);
-		ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
-		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (1.0f - 0.55f * Dim));
+		if(!s_PanelColumns)
+		{
+			// separator between header and parameters
+			const float LineY = ImGui::GetCursorScreenPos().y + S(2.0f);
+			pDraw->AddLine(ImVec2(Grid.m_CardPos.x + CardPadding(), LineY), ImVec2(Grid.m_CardPos.x + Grid.m_CardWidth - CardPadding(), LineY), Col(t.m_Border), 1.0f);
+			ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
+		}
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (1.0f - (s_PanelColumns ? 0.05f : 0.55f) * Dim));
 		ImGui::BeginDisabled(Grid.m_Dimmed);
 		return true;
 	}
 
 	void EndCard()
 	{
-		SCardGrid &Grid = s_vGrids.back();
 		ImGui::EndDisabled();
 		ImGui::PopStyleVar();
 		ImGui::EndGroup();
+		FinishCard();
+	}
+
+	static void FinishCard()
+	{
+		SCardGrid &Grid = s_vGrids.back();
 		const float Bottom = ImGui::GetItemRectMax().y + CardPadding();
 		const ImVec2 Min = Grid.m_CardPos;
 		const ImVec2 Max(Grid.m_CardPos.x + Grid.m_CardWidth, Bottom);
@@ -952,7 +1008,10 @@ namespace XcUi
 		Grid.m_Splitter.SetCurrentChannel(pDraw, 0);
 		const float Hover = Animate(Grid.m_CardId + 6, ImGui::IsMouseHoveringRect(Min, Max) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) ? 1.0f : 0.0f, 12.0f);
 		const STheme &t = Theme();
-		PanelRect(pDraw, Min, Max, S(12.0f), Mix(t.m_Card, t.m_CardHover, Hover));
+		if(s_PanelColumns)
+			PanelRect(pDraw, Min, Max, S(10.0f), Mix(t.m_Background, t.m_Card, 0.28f + Hover * 0.14f));
+		else
+			PanelRect(pDraw, Min, Max, S(12.0f), Mix(t.m_Card, t.m_CardHover, Hover));
 		Grid.m_Splitter.Merge(pDraw);
 		if(Grid.m_Highlighted)
 		{

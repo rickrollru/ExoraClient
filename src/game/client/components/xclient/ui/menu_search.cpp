@@ -21,6 +21,7 @@ using namespace XcUi;
 
 namespace
 {
+	static const char *const s_apPageIcons[] = {XC_ICON_HOME, XC_ICON_SERVER, XC_ICON_WAND, XC_ICON_FOLDER, XC_ICON_FILM, XC_ICON_CHECK, XC_ICON_GEAR};
 	struct SSearchEntry
 	{
 		int m_Page;
@@ -167,6 +168,8 @@ namespace
 	// every word of the query must be found somewhere, titles count most
 	int Score(const SSearchEntry &Entry, const char *pQuery)
 	{
+		if(str_utf8_comp_nocase(Tr(Entry.m_pTitle), pQuery) == 0 || str_utf8_comp_nocase(Entry.m_pTitle, pQuery) == 0)
+			return 1000;
 		int Total = 0;
 		char aWord[64];
 		const char *pRest = pQuery;
@@ -188,16 +191,18 @@ namespace
 		return Total;
 	}
 
-	auto FindEntries(const char *pQuery, bool Online)
+	auto FindEntries(const char *pQuery, bool Online, bool VisualsOnly = false)
 	{
 		std::vector<std::pair<int, const SSearchEntry *>> vResults;
 		for(const SSearchEntry &Entry : gs_aSearchEntries)
 		{
+			if(VisualsOnly && (Entry.m_Page != CXcMenu::PAGE_VISUALS || !Entry.m_pCard))
+				continue;
 			if(Entry.m_Page == CXcMenu::PAGE_HOME && Entry.m_pCard && (!Online || !g_Config.m_XcMenuMapInfo))
 				continue;
 			if(g_Config.m_XcChatNew && Entry.m_pCard && str_comp(Entry.m_pCard, "##chat_style") == 0)
 				continue;
-			const int Rank = pQuery[0] ? Score(Entry, pQuery) : (Entry.m_pCard ? 0 : 1);
+			const int Rank = pQuery[0] ? Score(Entry, pQuery) : ((VisualsOnly || !Entry.m_pCard) ? 1 : 0);
 			if(Rank > 0)
 				vResults.emplace_back(Rank, &Entry);
 		}
@@ -232,8 +237,7 @@ void CXcMenu::SelectSearchEntry(int Index)
 		m_GameMapCard = Entry.m_pCard != nullptr;
 	m_aVisSearch[0] = '\0';
 	m_ScrollToHighlight = false;
-	if(m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS)
-		m_aVisPickedCard[m_Page == PAGE_SETTINGS ? 1 : 0] = Entry.m_pCard ? Entry.m_pCard : "";
+	m_PanelSearch = m_FocusPanelSearch = false;
 	if(Entry.m_Section >= 0)
 	{
 		if(Entry.m_Page == PAGE_VISUALS)
@@ -251,43 +255,66 @@ void CXcMenu::SelectSearchEntry(int Index)
 	ImGui::ClearActiveID();
 }
 
-void CXcMenu::RenderInlineSearch()
+void CXcMenu::RenderInlineSearch(bool VisualsOnly, bool QueryChanged)
 {
-	const auto vResults = FindEntries(m_aVisSearch, IsOnline());
+	const auto vResults = FindEntries(m_aVisSearch, IsOnline(), VisualsOnly);
 	const int Count = (int)vResults.size();
+	if(QueryChanged)
+		ImGui::SetScrollY(0.0f);
+	const STheme &t = Theme();
+	ImFont *pFont = Fonts().m_pLabel;
+	ImFont *pSmall = Fonts().m_pSmall;
+	ImDrawList *pDraw = ImGui::GetWindowDrawList();
+	const float Width = ImGui::GetContentRegionAvail().x;
+	const ImVec2 Origin = ImGui::GetCursorScreenPos();
 	if(!Count)
 	{
-		Description(Tr("Nothing found"));
+		Title(Tr("Nothing found"));
+		Description(Tr("Try a shorter query"));
 		return;
 	}
-
-	const bool Down = !m_SearchOpen && ImGui::IsKeyPressed(ImGuiKey_DownArrow);
-	const bool Up = !m_SearchOpen && ImGui::IsKeyPressed(ImGuiKey_UpArrow);
+	char aCount[96];
+	str_format(aCount, sizeof(aCount), "%s   %d", Tr("Results"), Count);
+	pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(Origin.x + S(12.0f), Origin.y + S(3.0f)), Col(t.m_TextMuted), aCount);
+	ImGui::Dummy(ImVec2(Width, S(20.0f)));
+	const bool Down = ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+	const bool Up = ImGui::IsKeyPressed(ImGuiKey_UpArrow);
 	m_InlineSelected = std::clamp(m_InlineSelected + (int)Down - (int)Up, 0, Count - 1);
 	int Chosen = -1;
-	if(!m_SearchOpen && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
+	if(ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
 		Chosen = m_InlineSelected;
+	const bool Narrow = Width < S(590.0f);
+	const float Height = S(Narrow ? 53.0f : 42.0f);
 	for(int i = 0; i < Count; ++i)
 	{
 		const auto &Entry = *vResults[i].second;
 		ImGui::PushID(i);
-		if(ImGui::Selectable("##result", i == m_InlineSelected, 0, ImVec2(0, S(52.0f))))
+		const ImVec2 P = ImGui::GetCursorScreenPos();
+		if(ImGui::InvisibleButton("##result", ImVec2(Width, Height)))
 			Chosen = i;
 		if(ImGui::IsItemHovered() && (ImGui::GetIO().MouseDelta.x || ImGui::GetIO().MouseDelta.y))
 			m_InlineSelected = i;
-		if((Down || Up) && i == m_InlineSelected)
-			m_ScrollTarget = std::max(0.0f, ImGui::GetCursorPosY() - ImGui::GetWindowHeight() * 0.5f);
-		ImFont *pFont = Fonts().m_pLabel;
-		const ImVec2 Min = ImGui::GetItemRectMin();
-		char aTitle[256];
-		XcFitText(pFont, pFont->FontSize, Tr(Entry.m_pTitle), ImGui::GetItemRectSize().x - S(24.0f), aTitle, sizeof(aTitle));
-		ImGui::GetWindowDrawList()->AddText(pFont, pFont->FontSize, ImVec2(Min.x + S(12.0f), Min.y + S(16.0f) - TextMiddle(pFont, pFont->FontSize)), Col(Theme().m_Text), aTitle);
-		char aPath[128];
-		EntryPath(Entry, aPath);
-		ImFont *pSmall = Fonts().m_pSmall;
-		XcFitText(pSmall, pSmall->FontSize, aPath, ImGui::GetItemRectSize().x - S(24.0f), aTitle, sizeof(aTitle));
-		ImGui::GetWindowDrawList()->AddText(pSmall, pSmall->FontSize, ImVec2(Min.x + S(12.0f), Min.y + S(36.0f) - TextMiddle(pSmall, pSmall->FontSize)), Col(Theme().m_TextMuted), aTitle);
+		const bool Selected = i == m_InlineSelected;
+		if((Down || Up) && Selected)
+			ImGui::SetScrollHereY(0.5f);
 		ImGui::PopID();
+		if(!ImGui::IsItemVisible())
+			continue;
+		const float Center = P.y + Height * 0.5f;
+		if(Selected)
+			pDraw->AddRectFilled(P, ImVec2(P.x + Width, P.y + Height), Col(t.m_Accent, 0.095f), S(8.0f));
+		DrawIcon(pDraw, pFont, S(14.0f), ImVec2(P.x + S(22.0f), Center), Col(Selected ? t.m_Accent : t.m_TextMuted), s_apPageIcons[Entry.m_Page]);
+		const float TextW = Width - S(82.0f);
+		char aTitle[256], aPath[128], aShort[128];
+		XcFitText(pFont, pFont->FontSize, Tr(Entry.m_pTitle), Narrow ? TextW : TextW * 0.52f, aTitle, sizeof(aTitle));
+		EntryPath(Entry, aPath);
+		XcFitText(pSmall, pSmall->FontSize, aPath, Narrow ? TextW : TextW * 0.45f, aShort, sizeof(aShort));
+		const float Left = P.x + S(42.0f);
+		const float PathX = Narrow ? Left : Left + TextW - pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aShort).x;
+		pDraw->AddText(pFont, pFont->FontSize, ImVec2(Left, std::round(Center - TextMiddle(pFont, pFont->FontSize) - (Narrow ? S(9.0f) : 0.0f))), Col(t.m_Text), aTitle);
+		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(std::round(PathX), std::round(Center - TextMiddle(pSmall, pSmall->FontSize) + (Narrow ? S(10.0f) : 0.0f))), Col(t.m_TextMuted), aShort);
+		if(Selected)
+			DrawIcon(pDraw, pFont, S(12.0f), ImVec2(P.x + Width - S(18.0f), Center), Col(t.m_Accent), XC_ICON_ARROW_RIGHT);
 	}
 	if(Chosen >= 0)
 		SelectSearchEntry((int)(vResults[Chosen].second - gs_aSearchEntries));
@@ -393,7 +420,6 @@ void CXcMenu::RenderSearch()
 	if(m_SearchOpen && NumShown > 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
 		Chosen = m_SearchSelected;
 
-	static const char *const s_apPageIcons[] = {XC_ICON_HOME, XC_ICON_SERVER, XC_ICON_WAND, XC_ICON_FOLDER, XC_ICON_FILM, XC_ICON_CHECK, XC_ICON_GEAR};
 	static_assert(std::size(s_apPageIcons) == NUM_PAGES);
 	float y = Min.y + InputHeight + S(8.0f);
 	if(NumShown == 0)

@@ -164,6 +164,7 @@ void CXcMenu::SetActive(bool Active)
 	ClearDeleteConfirmations();
 	CancelBind();
 	m_SearchOpen = false;
+	m_PanelSearch = m_FocusPanelSearch = false;
 	m_aVisSearch[0] = '\0';
 	m_BrowserDrawerOpen = false;
 	m_ServerExpanded = false;
@@ -284,7 +285,13 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 
 	if(EscapePressed)
 	{
-		if(ImGui::GetIO().WantTextInput || m_StartLocked)
+		if(m_PanelSearch && (m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS))
+		{
+			m_PanelSearch = m_FocusPanelSearch = false;
+			m_aVisSearch[0] = 0;
+			ImGui::ClearActiveID();
+		}
+		else if(ImGui::GetIO().WantTextInput || m_StartLocked)
 			m_Backend.OnInput(Event);
 		else if((m_Page == PAGE_CONFIGS && ImGui::GetTime() < m_DeleteArmedUntil) ||
 			(m_Page == PAGE_DEMOS && !m_DemoDeleteArmed.empty() && ImGui::GetTime() < m_DemoDeleteArmedUntil) ||
@@ -718,7 +725,12 @@ void CXcMenu::RenderFrame()
 	m_LastShownPage = m_Page;
 	if(m_Active && !m_StartLocked && !m_SearchOpen && !CapturingBind() && Io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false) &&
 		!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup) && GameClient()->m_Menus.m_Popup == CMenus::POPUP_NONE)
-		OpenSearch();
+	{
+		if(PanelWindow() && (m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS))
+			m_FocusPanelSearch = true;
+		else
+			OpenSearch();
+	}
 	if(m_StartLocked || (m_Page == PAGE_HOME && (MinimalHome() || GameHome())))
 	{
 		ImGui::GetStyle().Alpha = Open * Settled();
