@@ -120,7 +120,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	ImFont *pLabel = Fonts().m_pLabel;
 	ImFont *pSmall = Fonts().m_pSmall;
-	constexpr float Round = 0.0f;
+	const float Round = S(13.0f);
 	ImVec4 Panel = Mix(t.m_Panel, t.m_Background, t.m_Dark ? 0.56f : 0.24f);
 	Panel.w = 0.975f;
 	pDraw->AddRectFilled(Min, Max, Col(Panel), Round);
@@ -148,8 +148,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		const bool Over = ImGui::IsItemHovered();
 		const float Hover = Animate(ImGui::GetID(pId) + 1, Over || Active ? 1.0f : 0.0f, 19.0f);
 		const ImVec2 End(X + Width, Y + S(14.0f));
-		pDraw->AddRectFilled(P, End, Col(t.m_Text, 0.012f + Hover * 0.056f));
-		pDraw->AddRect(P, End, Col(t.m_Border));
+		pDraw->AddRectFilled(P, End, Col(t.m_Text, 0.012f + Hover * 0.056f), S(7.0f));
+		pDraw->AddRect(P, End, Col(t.m_Border), S(7.0f));
 		const ImU32 Color = Col(Mix(t.m_TextMuted, t.m_Text, Hover));
 		DrawIcon(pDraw, pLabel, S(13.0f), ImVec2(X + (pCaption ? S(15.0f) : Width * 0.5f), Y), Color, pIcon);
 		if(pCaption)
@@ -248,7 +248,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			const float Hover = Animate(ImGui::GetID("##over"), Hovered ? 1.0f : 0.0f, 20.0f);
 			const float On = Animate(ImGui::GetID("##on"), Active ? 1.0f : 0.0f, 18.0f);
 			const float Center = P.y + RowH * 0.5f;
-			pNav->AddRectFilled(P, ImVec2(Split - S(9.0f), P.y + RowH), Col(t.m_Text, On * 0.058f + Hover * 0.034f));
+			pNav->AddRectFilled(P, ImVec2(Split - S(9.0f), P.y + RowH), Col(t.m_Text, On * 0.058f + Hover * 0.034f), S(7.0f));
 			const ImU32 IconColor = Col(Mix(t.m_TextMuted, t.m_Text, std::max(On, Hover)));
 			DrawIcon(pNav, pLabel, S(15.0f), ImVec2(IconX, Center), IconColor, apIcons[i]);
 			char aLabel[128];
@@ -380,7 +380,7 @@ void CXcMenu::RenderPageWindow(float Dt, const char *pIcon, const char *pTitle, 
 	ImGui::PopStyleVar(2);
 	ImGui::PushFont(Fonts().m_pBody);
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	constexpr float Round = 0.0f;
+	const float Round = S(18.0f);
 	pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, 0.95f)), Round);
 	pDraw->AddRect(Min, Max, Col(t.m_Border), Round, 0, 1.0f);
 	pDraw->AddLine(ImVec2(Min.x, Min.y + TopH), ImVec2(Max.x, Min.y + TopH), Col(t.m_Border), 1.0f);
@@ -397,8 +397,8 @@ void CXcMenu::RenderPageWindow(float Dt, const char *pIcon, const char *pTitle, 
 		ImGui::SetCursorScreenPos(CMin);
 		const bool Close = ImGui::InvisibleButton("##page_close", ImVec2(B, B));
 		const float CloseHover = Animate(ImGui::GetID("##page_close_h"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 16.0f);
-		pDraw->AddRectFilled(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(ImVec4(1, 1, 1, 0.05f * CloseHover)), 0.0f);
-		pDraw->AddRect(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(t.m_Border), 0.0f, 0, 1.0f);
+		pDraw->AddRectFilled(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(ImVec4(1, 1, 1, 0.05f * CloseHover)), S(9.0f));
+		pDraw->AddRect(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(t.m_Border), S(9.0f), 0, 1.0f);
 		DrawIcon(pDraw, Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(CMin.x + B * 0.5f, CMin.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, CloseHover)), XC_ICON_XMARK);
 		const float DragL = Min.x + S(110.0f) + pHead->CalcTextSizeA(HeadSize, FLT_MAX, 0.0f, pTitle).x;
 		const float DragR = CMin.x - S(12.0f);

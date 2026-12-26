@@ -481,12 +481,12 @@ namespace XcUi
 			return false;
 
 		ImDrawList *pDraw = pWindow->DrawList;
-		pDraw->AddRectFilled(Rect.Min, Rect.Max, Col(t.m_Track), s_PanelColumns ? 0.0f : S(9.0f));
+		pDraw->AddRectFilled(Rect.Min, Rect.Max, Col(t.m_Track), S(9.0f));
 		const float Inset = S(3.0f);
 		const float SegmentWidth = (Width - Inset * 2.0f) / NumItems;
 		const float Shown = Animate(Id, (float)*pCurrent, 16.0f);
 		const ImVec2 HighlightMin(Rect.Min.x + Inset + SegmentWidth * Shown, Rect.Min.y + Inset);
-		pDraw->AddRectFilled(HighlightMin, ImVec2(HighlightMin.x + SegmentWidth, Rect.Max.y - Inset), Col(t.m_Accent), s_PanelColumns ? 0.0f : S(7.0f));
+		pDraw->AddRectFilled(HighlightMin, ImVec2(HighlightMin.x + SegmentWidth, Rect.Max.y - Inset), Col(t.m_Accent), S(7.0f));
 
 		// one text size for all parts: the longest word decides how much smaller they get, down to 70%
 		const float Room = SegmentWidth - S(10.0f);
@@ -911,7 +911,7 @@ namespace XcUi
 			const float Right = Grid.m_CardPos.x + Grid.m_CardWidth - CardPadding();
 			const float Height = S(23.0f);
 			const float Center = HeaderPos.y + Height * 0.5f;
-			const float LabelWidth = Grid.m_CardWidth - 2.0f * CardPadding() - ToggleWidth - S(32.0f);
+			const float LabelWidth = Grid.m_CardWidth - 2.0f * CardPadding() - ToggleWidth;
 			ImGuiStorage *pState = ImGui::GetStateStorage();
 			const ImGuiID Key = ImGui::GetID("##folded");
 			const bool Off = pEnabled && !*pEnabled;
@@ -926,8 +926,17 @@ namespace XcUi
 				Folded = false;
 				s_RevealHighlight = false;
 			}
-			const bool TitleHit = ImGui::InvisibleButton("##title", ImVec2(std::max(LabelWidth, 1.0f), Height));
-			const bool OverTitle = ImGui::IsItemHovered();
+			const ImVec2 SwitchPos(Right - S(38.0f), HeaderPos.y);
+			const ImVec2 SwitchEnd(Right, HeaderPos.y + S(22.0f));
+			const bool OverSwitch = pEnabled && ImGui::IsMouseHoveringRect(SwitchPos, SwitchEnd);
+			const ImRect Header(Grid.m_CardPos, ImVec2(Grid.m_CardPos.x + Grid.m_CardWidth, HeaderPos.y + Height + (Folded ? CardPadding() : S(5.0f))));
+			const ImGuiID HeaderId = ImGui::GetID("##title");
+			ImGui::ItemSize(ImVec2(std::max(LabelWidth, 1.0f), Height));
+			bool OverTitle = false, Held = false;
+			const bool TitleHit = ImGui::ItemAdd(Header, HeaderId) && (!OverSwitch || ImGui::GetActiveID() == HeaderId) &&
+				ImGui::ButtonBehavior(Header, HeaderId, &OverTitle, &Held) && !OverSwitch;
+			if(OverTitle)
+				ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 			ImFont *pFont = Fonts().m_pLabel;
 			char aTitle[256];
 			XcFitText(pFont, pFont->FontSize, pTitle, LabelWidth, aTitle, sizeof(aTitle));
@@ -945,14 +954,12 @@ namespace XcUi
 			}
 			if(pEnabled)
 			{
-				ImGui::SetCursorScreenPos(ImVec2(Right - S(30.0f) - S(38.0f), HeaderPos.y));
+				ImGui::SetCursorScreenPos(SwitchPos);
 				if(ToggleInt("##enabled", pEnabled))
 					Folded = !*pEnabled;
 				pState->SetBool(LastOff, !*pEnabled);
 			}
-			const ImVec2 Arrow(Right - Height, HeaderPos.y);
-			ImGui::SetCursorScreenPos(Arrow);
-			if(ImGui::InvisibleButton("##fold", ImVec2(Height, Height)) || TitleHit)
+			if(TitleHit)
 			{
 				Folded = !Folded;
 				PlayUiSound(SOUND_CLICK);
@@ -961,15 +968,7 @@ namespace XcUi
 			s_PanelCards++;
 			if(Folded)
 				s_FoldedCards++;
-			const bool Over = OverTitle || ImGui::IsItemHovered();
 			const float Reveal = SmoothStep01(Animate(Key, Folded ? 0.0f : 1.0f, 16.0f));
-			const float Turn = Reveal * IM_PI * 0.5f;
-			const ImVec2 D(std::cos(Turn), std::sin(Turn));
-			const ImVec2 C(Arrow.x + Height * 0.5f, Center);
-			pDraw->AddRect(Arrow, ImVec2(Right, HeaderPos.y + Height), Col(t.m_Text, Over ? 0.22f : 0.08f));
-			const ImU32 Ink = Col(Over ? t.m_Text : t.m_TextMuted);
-			for(float Sign : {-1.0f, 1.0f})
-				pDraw->AddLine(ImVec2(C.x + S(1.7f) * D.x, C.y + S(1.7f) * D.y), ImVec2(C.x - S(1.7f) * D.x - Sign * S(3.2f) * D.y, C.y - S(1.7f) * D.y + Sign * S(3.2f) * D.x), Ink, S(1.5f));
 			if(Folded)
 			{
 				ImGui::EndGroup();
@@ -1029,7 +1028,7 @@ namespace XcUi
 		Grid.m_Splitter.SetCurrentChannel(pDraw, 0);
 		const float Hover = Animate(Grid.m_CardId + 6, ImGui::IsMouseHoveringRect(Min, Max) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) ? 1.0f : 0.0f, 12.0f);
 		const STheme &t = Theme();
-		const float Round = 0.0f;
+		const float Round = S(s_PanelColumns ? 10.0f : 12.0f);
 		if(s_PanelColumns)
 		{
 			pDraw->AddRectFilled(Min, Max, Col(IslandSurface(t, 0.9f)), Round);
