@@ -630,6 +630,14 @@ void CXcMenu::RenderFrame()
 	else // darken the game or the map a little behind the menu
 		pBackground->AddRectFilled(ImVec2(0, 0), Io.DisplaySize, Col(t.m_Background, (IsOnline() ? 0.35f : 0.15f) * Open));
 
+	// Keep the build label in the bottom margin, behind menus and popups.
+	char aBuild[96];
+	str_format(aBuild, sizeof(aBuild), "v%s  ·  %s %.7s", XCLIENT_VERSION, Tr("Build"), GIT_SHORTREV_HASH && GIT_SHORTREV_HASH[0] ? GIT_SHORTREV_HASH : "—");
+	ImFont *pSmall = Fonts().m_pSmall;
+	const ImVec2 LabelSize = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aBuild);
+	const ImVec2 LabelPos(std::round(Io.DisplaySize.x - S(24.0f) - LabelSize.x), std::round(Io.DisplaySize.y - S(12.0f) - LabelSize.y * 0.5f));
+	pBackground->AddText(pSmall, pSmall->FontSize, LabelPos, Col(t.m_TextMuted, Settled()), aBuild);
+
 	// the start clock and the minimal home take the whole screen, without the bar and the panel
 	const float FrameDt = std::min(Client()->RenderFrameTime(), 0.1f);
 	if(IsOnline())

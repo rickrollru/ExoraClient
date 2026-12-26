@@ -779,6 +779,7 @@ namespace XcUi
 			{"Update", "Обновить"},
 			{"Updates", "Обновления"},
 			{"New versions of Exora Client from GitHub: downloaded and put on by the client itself, your settings stay", "Новые версии Exora Client с GitHub: клиент сам скачивает и ставит их, настройки остаются"},
+			{"Build", "Сборка"},
 			{"This version:", "Эта версия:"},
 			{"Look for updates at start", "Проверять обновления при запуске"},
 			{"Looking for an update...", "Ищу обновление..."},
