@@ -4882,10 +4882,15 @@ void EmscriptenCallbackQuitForce()
 static void XcInitNewProfile(CConfig &Config)
 {
 	Config.m_XcUiTint = 40;
-	Config.m_XcChatLook = 1; // a plate per message
+
+	// Keep DDNet's HUD, vote panel, chat and scoreboard with their original styling.
 	Config.m_XcHud = 0;
-	Config.m_XcHudClassic = 0;
-	Config.m_XcHudClassicVote = 0;
+	Config.m_XcHudVotes = 0;
+	Config.m_XcChatNew = 0;
+	Config.m_XcChatStyle = 0;
+	Config.m_XcChatAnim = 0;
+	Config.m_XcScoreboard = 0;
+	Config.m_XcHudScoreboard = 0;
 	Config.m_XcHudPlates = 0;
 	Config.m_XcCursor = 0;
 
