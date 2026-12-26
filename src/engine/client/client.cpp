@@ -4877,6 +4877,61 @@ void EmscriptenCallbackQuitForce()
 }
 #endif
 
+// XClient: start with stock game visuals. Keep tuning values so each effect can be
+// enabled independently, and leave the registered defaults intact for existing profiles.
+static void XcInitNewProfile(CConfig &Config)
+{
+	Config.m_XcUiTint = 40;
+	Config.m_XcChatLook = 1; // a plate per message
+	Config.m_XcHud = 0;
+	Config.m_XcHudClassic = 0;
+	Config.m_XcHudClassicVote = 0;
+	Config.m_XcHudPlates = 0;
+	Config.m_XcCursor = 0;
+
+	// Tee, shared cosmetics and movement
+	Config.m_XcGlow = 0;
+	Config.m_XcJelly = 0;
+	Config.m_XcFreezeFx = 0;
+	Config.m_XcFreezeBurst = 0;
+	Config.m_XcCosmeticsShare = 0;
+	Config.m_XcCosmeticsOthers = 0;
+	Config.m_XcExoraIcon = 0;
+	Config.m_XcTrail = 0;
+	Config.m_XcJumpFx = 0;
+	Config.m_XcLandFx = 0;
+	Config.m_XcRunDust = 0;
+	Config.m_XcHookStyle = 0;
+	Config.m_XcHookHitFx = 0;
+	Config.m_XcHookHitPlayerFx = 0;
+	Config.m_XcHookNohookFx = 0;
+
+	// Pickups, weapons and impacts
+	Config.m_XcItemsGlow = 0;
+	Config.m_XcItemsSparkles = 0;
+	Config.m_XcProjectileGlow = 0;
+	Config.m_XcProjectileTrail = 0;
+	Config.m_XcLaserGlow = 0;
+	Config.m_XcHammerFx = 0;
+	Config.m_XcReplaceHammer = 0;
+	Config.m_XcExplosionFx = 0;
+	Config.m_XcImpactFx = 0;
+	Config.m_XcImpactMuzzle = 0;
+	Config.m_XcImpactHoles = 0;
+	Config.m_XcHitPlayerFx = 0;
+
+	// Events and screen overlays
+	Config.m_XcScreenFlash = 0;
+	Config.m_XcFinishFx = 0;
+	Config.m_XcFinishBanner = 0;
+	Config.m_XcDeathFx = 0;
+	Config.m_XcSpawnFx = 0;
+	Config.m_XcTeleportFx = 0;
+	Config.m_XcCheckpointFx = 0;
+	Config.m_XcDummyArrow = 0;
+	Config.m_XcTeamArrows = 0;
+}
+
 /*
 	Server Time
 	Client Mirror Time
@@ -5245,16 +5300,9 @@ int main(int argc, const char **argv)
 	// init client's interfaces
 	pClient->InitInterfaces();
 
-	// XClient: seed only a new profile, before all config files and command-line overrides.
-	// Keep the registered defaults unchanged: existing profiles omit values equal to them.
+	// XClient: allow all config files and command-line overrides to take precedence.
 	if(!pStorage->FileExists(s_aConfigDomains[ConfigDomain::XCLIENT].m_aConfigPath, IStorage::TYPE_ALL))
-	{
-		g_Config.m_XcUiTint = 40;
-		g_Config.m_XcChatLook = 1; // a plate per message
-		g_Config.m_XcHud = 0;
-		g_Config.m_XcHudClassic = 0;
-		g_Config.m_XcHudClassicVote = 0; // the vote panel has its own visibility switch
-	}
+		XcInitNewProfile(g_Config);
 
 	// execute config file
 	pConsole->SetUnknownCommandCallback(SaveUnknownCommandCallback, pClient);
