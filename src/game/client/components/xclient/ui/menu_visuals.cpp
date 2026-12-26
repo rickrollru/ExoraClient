@@ -615,6 +615,7 @@ void CXcMenu::RenderSettingsOnline()
 		Description(Tr("Turned off: nobody sees your set and you get no Exora icon"));
 		EndCard();
 	}
+	RenderPrivacyCards();
 	if(BeginCard("##online_others", Tr("Cosmetics of others"), Tr("What of the other Exora players you see on them")))
 	{
 		ToggleRow(Tr("See the cosmetics of others"), "xc_cosmetics_others", &g_Config.m_XcCosmeticsOthers);

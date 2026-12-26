@@ -11,6 +11,8 @@
 #include <engine/external/imgui/imgui.h>
 #include <engine/external/imgui/imgui_internal.h>
 
+#include <game/client/components/xclient/hud/xc_hud.h>
+
 #include <algorithm>
 #include <iterator>
 #include <vector>
@@ -114,7 +116,7 @@ namespace
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_WORLD, "##fx_ambience", "Atmosphere", "The light of the time of day, sun or moon rays, fog and drifting mist over the map", "атмосфера время суток закат рассвет ночь день лучи солнце туман влажность туманность ambience atmosphere sunset dawn night day rays fog mist"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_GENERAL, "##fx_particles_all", "Particles of all effects", "One look for the sparks of every effect, and physics: they fall and bounce off the blocks", "частицы физика отскок гравитация форма сердечки звёзды particles physics bounce gravity shape hearts stars"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_WEAPONS, "##weapon_view", "Weapon in the hand", "Where the weapon sits, its size and how the hammer swings. Only the picture", "оружие рука молоток взмах удар анимация размер положение viewmodel swing hammer weapon hand animation"},
-		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CHAT, "##streamer", "Streamer mode", "Hide names on name plates, in the scoreboard, the chat and the HUD. Only on your screen", "стример стрим скрыть ник имена анонимно streamer stream hide names nickname anonymous nameprotect"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_ONLINE, "##streamer", "Streamer mode", "Hide names on name plates, in the scoreboard, the chat and the HUD. Only on your screen", "стример стрим скрыть ник имена анонимно streamer stream hide names nickname anonymous nameprotect"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_TEE, "##fx_tee_shader", "Tee shader", "A moving pattern painted over the skin: gradient, rainbow, galaxy with stars, waves or chrome", "шейдер ти скин заливка радуга градиент галактика хром волны shader tee skin rainbow gradient galaxy chrome waves hands"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##hud_main", "Hide the standard HUD in the corner (weapons, jumps, states)", "The new HUD shows all weapons, jumps and effects instead", "стандартный худ скрыть убрать оружие прыжки иконки угол classic hud hide weapons jumps"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CHAT, "##chat_new", "New chat", "Five looks, avatars, time, groups and an own input line. Needs the new HUD", "чат новый минимализм стекло пузыри панель плашки аватарки время chat minimal glass bubbles panel plates avatars time"},
@@ -135,14 +137,13 @@ namespace
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_NAMES, "##names_ddnet", "Names above the tees", "What the name plates show and how big they are", "ники ник плашки клан размер номера id nameplates names clan"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_MOVEMENT, "##hook_line", "Hook aim line", "The line that shows where your hook would catch", "линия хука прицел хука коллизия hook line collision aim"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##zoom", "Camera zoom", "How far the camera sees and how smooth it moves", "зум приближение камера плавность zoom camera"},
-		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##prediction", "Prediction and ping", "How the client shows the game ahead of the server, so it feels without lag", "предсказание антипинг пинг лаг prediction antiping ping lag"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##prediction", "Prediction and ping", "How the client shows the game ahead of the server, so it feels without lag", "предсказание антипинг пинг лаг задержка запас гранаты пули лазеры prediction antiping ping lag margin dummy grenades bullets lasers"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##hud_wheels", "Wheels", "Emote wheel and spectator menu in the colors of the menu", "колесо эмоции эмоций спектатор наблюдение wheel emote spectator"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##start_screen", "Start screen", "", "clock часы запуск заставка"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##home_style", "Home page", "", "главная старт меню home"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_INTERFACE, "##updates", "Updates", "", "версия обновления github version"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_PLAYER, "##dummy", "Dummy", "", "дамми второй игрок"},
-		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CONTROLS, "##prediction", "Prediction", "", "предсказание задержка antiping ping"},
-		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_CHAT, "##discord", "Discord status", "", "дискорд статус rpc"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_ONLINE, "##discord", "Discord status", "", "дискорд статус rpc"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##resolution", "Resolution", "", "разрешение размер экрана герцы hz refresh rate"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##aspect", "Aspect ratio", "", "растяжение растяг 4:3 экран stretch"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##quality", "Picture", "", "качество сглаживание рендер вулкан vulkan opengl antialiasing renderer"},
@@ -186,7 +187,111 @@ namespace
 		}
 		return Total;
 	}
+
+	auto FindEntries(const char *pQuery, bool Online)
+	{
+		std::vector<std::pair<int, const SSearchEntry *>> vResults;
+		for(const SSearchEntry &Entry : gs_aSearchEntries)
+		{
+			if(Entry.m_Page == CXcMenu::PAGE_HOME && Entry.m_pCard && (!Online || !g_Config.m_XcMenuMapInfo))
+				continue;
+			if(g_Config.m_XcChatNew && Entry.m_pCard && str_comp(Entry.m_pCard, "##chat_style") == 0)
+				continue;
+			const int Rank = pQuery[0] ? Score(Entry, pQuery) : (Entry.m_pCard ? 0 : 1);
+			if(Rank > 0)
+				vResults.emplace_back(Rank, &Entry);
+		}
+		std::stable_sort(vResults.begin(), vResults.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+		return vResults;
+	}
+
+	void EntryPath(const SSearchEntry &Entry, char (&aPath)[128])
+	{
+		static const char *const s_apPageNames[] = {"Home", "Servers", "Visuals", "Configs", "Demos", "Votes", "Settings"};
+		static_assert(std::size(s_apPageNames) == CXcMenu::NUM_PAGES);
+		// one name per section: a missing one would be a null string and crash the search
+		static const char *const s_apSectionNames[] = {"Interface", "Background", "Player", "Online", "Controls", "Sound", "Chat", "Graphics", "HUD", "Textures", "War list", "TClient", "DDNet"};
+		static_assert(std::size(s_apSectionNames) == CXcMenu::NUM_SETTINGS, "every settings section needs a name");
+		static const char *const s_apVisualNames[] = {"General", "Tee", "Movement", "Cosmetics", "Weapons", "Crosshair", "World", "Events", "Names"};
+		static_assert(std::size(s_apVisualNames) == CXcMenu::NUM_VISUALS, "every visuals section needs a name");
+		if(Entry.m_Section >= 0)
+			str_format(aPath, sizeof(aPath), "%s  >  %s", Tr(s_apPageNames[Entry.m_Page]), Tr(Entry.m_Page == CXcMenu::PAGE_VISUALS ? s_apVisualNames[Entry.m_Section] : s_apSectionNames[Entry.m_Section]));
+		else
+			str_copy(aPath, Tr(Entry.m_pDescription));
+	}
 } // namespace
+
+void CXcMenu::SelectSearchEntry(int Index)
+{
+	const SSearchEntry &Entry = gs_aSearchEntries[Index];
+	PlayUiSound(SOUND_TAB);
+	m_Page = Entry.m_Page;
+	m_BrowserDrawerOpen = false;
+	m_ServerExpanded = false;
+	if(m_Page == PAGE_HOME && GameHome())
+		m_GameMapCard = Entry.m_pCard != nullptr;
+	m_aVisSearch[0] = '\0';
+	m_ScrollToHighlight = false;
+	if(m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS)
+		m_aVisPickedCard[m_Page == PAGE_SETTINGS ? 1 : 0] = Entry.m_pCard ? Entry.m_pCard : "";
+	if(Entry.m_Section >= 0)
+	{
+		if(Entry.m_Page == PAGE_VISUALS)
+			m_VisualsSection = Entry.m_Section;
+		else
+			m_SettingsSection = Entry.m_Section;
+	}
+	m_ScrollTarget = 0.0f;
+	if(Entry.m_pCard && !(m_Page == PAGE_HOME && GameHome()))
+	{
+		HighlightCard(Entry.m_pCard);
+		m_ScrollToHighlight = true;
+	}
+	m_SearchOpen = false;
+	ImGui::ClearActiveID();
+}
+
+void CXcMenu::RenderInlineSearch()
+{
+	const auto vResults = FindEntries(m_aVisSearch, IsOnline());
+	const int Count = (int)vResults.size();
+	if(!Count)
+	{
+		Description(Tr("Nothing found"));
+		return;
+	}
+
+	const bool Down = !m_SearchOpen && ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+	const bool Up = !m_SearchOpen && ImGui::IsKeyPressed(ImGuiKey_UpArrow);
+	m_InlineSelected = std::clamp(m_InlineSelected + (int)Down - (int)Up, 0, Count - 1);
+	int Chosen = -1;
+	if(!m_SearchOpen && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)))
+		Chosen = m_InlineSelected;
+	for(int i = 0; i < Count; ++i)
+	{
+		const auto &Entry = *vResults[i].second;
+		ImGui::PushID(i);
+		if(ImGui::Selectable("##result", i == m_InlineSelected, 0, ImVec2(0, S(52.0f))))
+			Chosen = i;
+		if(ImGui::IsItemHovered() && (ImGui::GetIO().MouseDelta.x || ImGui::GetIO().MouseDelta.y))
+			m_InlineSelected = i;
+		if((Down || Up) && i == m_InlineSelected)
+			m_ScrollTarget = std::max(0.0f, ImGui::GetCursorPosY() - ImGui::GetWindowHeight() * 0.5f);
+		ImFont *pFont = Fonts().m_pLabel;
+		const ImVec2 Min = ImGui::GetItemRectMin();
+		char aTitle[256];
+		XcFitText(pFont, pFont->FontSize, Tr(Entry.m_pTitle), ImGui::GetItemRectSize().x - S(24.0f), aTitle, sizeof(aTitle));
+		ImGui::GetWindowDrawList()->AddText(pFont, pFont->FontSize, ImVec2(Min.x + S(12.0f), Min.y + S(16.0f) - TextMiddle(pFont, pFont->FontSize)), Col(Theme().m_Text), aTitle);
+		char aPath[128];
+		EntryPath(Entry, aPath);
+		ImFont *pSmall = Fonts().m_pSmall;
+		XcFitText(pSmall, pSmall->FontSize, aPath, ImGui::GetItemRectSize().x - S(24.0f), aTitle, sizeof(aTitle));
+		ImGui::GetWindowDrawList()->AddText(pSmall, pSmall->FontSize, ImVec2(Min.x + S(12.0f), Min.y + S(36.0f) - TextMiddle(pSmall, pSmall->FontSize)), Col(Theme().m_TextMuted), aTitle);
+		ImGui::PopID();
+	}
+	if(Chosen >= 0)
+		SelectSearchEntry((int)(vResults[Chosen].second - gs_aSearchEntries));
+}
 
 void CXcMenu::OpenSearch()
 {
@@ -253,18 +358,7 @@ void CXcMenu::RenderSearch()
 		m_SearchSelected = m_SearchFirst = 0;
 	ImGui::PopFont();
 	ImGui::PopStyleColor(2);
-	std::vector<std::pair<int, const SSearchEntry *>> vResults;
-	for(const SSearchEntry &Entry : gs_aSearchEntries)
-	{
-		if(Entry.m_Page == PAGE_HOME && Entry.m_pCard && (!IsOnline() || !g_Config.m_XcMenuMapInfo))
-			continue;
-		if(g_Config.m_XcChatNew && Entry.m_pCard && str_comp(Entry.m_pCard, "##chat_style") == 0)
-			continue;
-		const int Rank = m_aSearch[0] ? Score(Entry, m_aSearch) : (Entry.m_pCard ? 0 : 1);
-		if(Rank > 0)
-			vResults.emplace_back(Rank, &Entry);
-	}
-	std::stable_sort(vResults.begin(), vResults.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+	const auto vResults = FindEntries(m_aSearch, IsOnline());
 	const int Count = (int)vResults.size();
 	const int NumShown = std::min(Count, MaxShown);
 	const float Height = InputHeight + S(20.0f) + std::max(NumShown, 1) * RowHeight;
@@ -300,11 +394,7 @@ void CXcMenu::RenderSearch()
 		Chosen = m_SearchSelected;
 
 	static const char *const s_apPageIcons[] = {XC_ICON_HOME, XC_ICON_SERVER, XC_ICON_WAND, XC_ICON_FOLDER, XC_ICON_FILM, XC_ICON_CHECK, XC_ICON_GEAR};
-	static const char *const s_apPageNames[] = {"Home", "Servers", "Visuals", "Configs", "Demos", "Votes", "Settings"};
-	static_assert(std::size(s_apPageIcons) == NUM_PAGES && std::size(s_apPageNames) == NUM_PAGES);
-	// one name per section: a missing one would be a null string and crash the search
-	static const char *const s_apSectionNames[] = {"Interface", "Background", "Player", "Online", "Controls", "Sound", "Chat", "Graphics", "HUD", "Textures", "War list", "TClient", "DDNet"};
-	static_assert(std::size(s_apSectionNames) == NUM_SETTINGS, "every settings section needs a name");
+	static_assert(std::size(s_apPageIcons) == NUM_PAGES);
 	float y = Min.y + InputHeight + S(8.0f);
 	if(NumShown == 0)
 	{
@@ -335,12 +425,7 @@ void CXcMenu::RenderSearch()
 		pDraw->PushClipRect(RowMin, ImVec2(RowMax.x - S(44.0f), RowMax.y), true);
 		pDraw->AddText(pTitle, pTitle->FontSize, ImVec2(RowMin.x + S(54.0f), y + S(8.0f)), Col(t.m_Text), Tr(Entry.m_pTitle));
 		char aPath[128];
-		static const char *const s_apVisualNames[] = {"General", "Tee", "Movement", "Cosmetics", "Weapons", "Crosshair", "World", "Events", "Names"};
-		static_assert(std::size(s_apVisualNames) == NUM_VISUALS, "every visuals section needs a name");
-		if(Entry.m_Section >= 0)
-			str_format(aPath, sizeof(aPath), "%s  >  %s", Tr(s_apPageNames[Entry.m_Page]), Tr(Entry.m_Page == PAGE_VISUALS ? s_apVisualNames[Entry.m_Section] : s_apSectionNames[Entry.m_Section]));
-		else
-			str_copy(aPath, Tr(Entry.m_pDescription));
+		EntryPath(Entry, aPath);
 		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(RowMin.x + S(54.0f), y + S(28.0f)), Col(t.m_TextMuted), aPath);
 		pDraw->PopClipRect();
 		if(m_SearchSelected == i)
@@ -351,34 +436,7 @@ void CXcMenu::RenderSearch()
 	}
 
 	if(Chosen >= 0)
-	{
-		const SSearchEntry &Entry = *vResults[Chosen].second;
-		PlayUiSound(SOUND_TAB);
-		m_Page = Entry.m_Page;
-		m_BrowserDrawerOpen = false;
-		m_ServerExpanded = false;
-		if(m_Page == PAGE_HOME && GameHome())
-			m_GameMapCard = Entry.m_pCard != nullptr;
-		m_aVisSearch[0] = '\0';
-		m_ScrollToHighlight = false;
-		if(m_Page == PAGE_SETTINGS || m_Page == PAGE_VISUALS)
-			m_aVisPickedCard[m_Page == PAGE_SETTINGS ? 1 : 0] = Entry.m_pCard ? Entry.m_pCard : "";
-		if(Entry.m_Section >= 0)
-		{
-			if(Entry.m_Page == PAGE_VISUALS)
-				m_VisualsSection = Entry.m_Section;
-			else
-				m_SettingsSection = Entry.m_Section;
-		}
-		m_ScrollTarget = 0.0f;
-		if(Entry.m_pCard && !(m_Page == PAGE_HOME && GameHome()))
-		{
-			HighlightCard(Entry.m_pCard);
-			m_ScrollToHighlight = true;
-		}
-		m_SearchOpen = false;
-		ImGui::ClearActiveID();
-	}
+		SelectSearchEntry((int)(vResults[Chosen].second - gs_aSearchEntries));
 
 	ImGui::PopStyleVar();
 	ImGui::End();

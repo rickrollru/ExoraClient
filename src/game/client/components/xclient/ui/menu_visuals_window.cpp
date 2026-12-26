@@ -187,7 +187,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			Label(apLabels[i], P.y + B * 0.5f, Hover);
 			if(Compact && Hovered)
 				ImGui::SetTooltip("%s", apLabels[i]);
-			if(Clicked && (i != Section || Searching))
+			if(Clicked && (i != Section || m_aVisSearch[0]))
 			{
 				Section = i;
 				m_aVisSearch[0] = '\0';
@@ -259,6 +259,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			if(Clicked)
 			{
 				PlayUiSound(SOUND_CLICK);
+				if(SettingsKind)
+					m_aVisSearch[0] = 0;
 				if(Searching)
 				{
 					// from the search: the card's own page
@@ -295,23 +297,12 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		const float SearchW = std::min(S(420.0f), (Max.x - X) * 0.55f);
 		const float FieldH = S(36.0f);
 		const ImVec2 SMin(X + S(16.0f), Min.y + (TopH - FieldH) * 0.5f);
-		const bool Focused = SettingsKind ? m_SearchOpen : ImGui::GetID("##vis_search") == ImGui::GetActiveID();
+		const bool Focused = ImGui::GetID("##vis_search") == ImGui::GetActiveID();
 		const float Focus = Animate(ImGui::GetID("##vis_search_f"), Focused ? 1.0f : 0.0f, 14.0f);
 		const float FieldW = std::max(S(60.0f), std::min(SearchW + Focus * S(60.0f), Max.x - X - S(88.0f)));
 		pDraw->AddRectFilled(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(ImVec4(1, 1, 1, 0.04f + 0.03f * Focus)), S(10.0f));
 		pDraw->AddRect(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(Mix(t.m_Border, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.5f), Focus)), S(10.0f), 0, 1.0f);
 		DrawIcon(pDraw, Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(SMin.x + S(18.0f), SMin.y + FieldH * 0.5f), Col(t.m_TextMuted), XC_ICON_SEARCH);
-		if(SettingsKind)
-		{
-			ImGui::SetCursorScreenPos(SMin);
-			if(ImGui::InvisibleButton("##settings_search", ImVec2(FieldW, FieldH)))
-				OpenSearch();
-			ImFont *pFont = Fonts().m_pLabel;
-			char aSearchHint[128];
-			XcFitText(pFont, pFont->FontSize, Tr("Search (Ctrl+F)"), FieldW - S(40.0f), aSearchHint, sizeof(aSearchHint));
-			pDraw->AddText(pFont, pFont->FontSize, ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - pFont->FontSize) * 0.5f), Col(t.m_TextMuted), aSearchHint);
-		}
-		else
 		{
 			ImGui::SetCursorScreenPos(ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - Fonts().m_pLabel->FontSize) * 0.5f - S(3.0f)));
 			ImGui::PushFont(Fonts().m_pLabel);
@@ -321,7 +312,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			ImGui::PushStyleColor(ImGuiCol_TextDisabled, t.m_TextMuted);
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, S(3.0f)));
 			ImGui::SetNextItemWidth(FieldW - S(44.0f));
-			ImGui::InputTextWithHint("##vis_search", Tr("Search the visuals"), m_aVisSearch, sizeof(m_aVisSearch));
+			if(ImGui::InputTextWithHint("##vis_search", SettingsKind ? Tr("Search settings and pages") : Tr("Search the visuals"), m_aVisSearch, sizeof(m_aVisSearch)))
+				m_InlineSelected = 0;
 			ImGui::PopStyleVar();
 			ImGui::PopStyleColor(4);
 			ImGui::PopFont();
@@ -364,7 +356,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	// ---- the cards: the section, or all sections filtered by the search
 	{
 		const float X = Min.x + RailW + ColW;
-		const std::string Query = SettingsKind ? "" : m_aVisSearch;
+		const std::string Query = m_aVisSearch;
 		if(Section != m_VisLastSection || Kind != m_VisLastKind || Query != m_VisLastQuery || Picked != m_VisLastPicked)
 		{
 			// the list on the left comes in again only for a new section or search; picking a card in it only
@@ -388,7 +380,9 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		ImGui::SetCursorScreenPos(ImVec2(X + S(18.0f), Min.y + TopH + S(16.0f)));
 		ClearDrawnCards();
 		BeginSmoothScroll("##vis_window_scroll", ImVec2(Max.x - X - S(30.0f), Max.y - Min.y - TopH - S(28.0f)), ImGuiWindowFlags_NoScrollbar);
-		if(Searching)
+		if(SettingsKind && !Query.empty())
+			RenderInlineSearch();
+		else if(Searching)
 		{
 			SetCardFilter(m_aVisSearch);
 			BeginCardGrid("##vis_found", 2);
@@ -436,7 +430,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		std::vector<std::pair<std::string, std::string>> vCards;
 		for(const SDrawnCard &Card : DrawnCards())
 			vCards.emplace_back(Card.m_Id, Card.m_Title);
-		if(vCards != m_vVisCards)
+		if((!SettingsKind || Query.empty()) && vCards != m_vVisCards)
 		{
 			m_vVisCards = std::move(vCards);
 		}

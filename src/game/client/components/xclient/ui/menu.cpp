@@ -310,7 +310,7 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 			g_Config.m_BrFilterString[0] = '\0';
 			Client()->ServerBrowserUpdate();
 		}
-		else if(m_Page == PAGE_VISUALS && m_aVisSearch[0])
+		else if((m_Page == PAGE_VISUALS || m_Page == PAGE_SETTINGS) && m_aVisSearch[0])
 			m_aVisSearch[0] = '\0';
 		else if(m_Page == PAGE_SETTINGS && m_SettingsSection == SETTINGS_TCLIENT && m_aTcSearch[0])
 			m_aTcSearch[0] = '\0';

@@ -412,6 +412,9 @@ private:
 	int m_SearchSelected = 0;
 	int m_SearchFirst = 0;
 	bool m_ScrollToHighlight = false;
+	int m_InlineSelected = 0;
+	void RenderInlineSearch();
+	void SelectSearchEntry(int Index);
 	void OpenSearch();
 	void RenderSearch();
 	void RenderServers();
@@ -470,6 +473,7 @@ private:
 	void RenderVisualsCosmetics();
 	void RenderSharedCosmeticsCard();
 	void RenderSettingsOnline();
+	void RenderPrivacyCards();
 	// cosmetics sets (menu_cosmetic_presets.cpp)
 	struct SCosmeticPreset
 	{

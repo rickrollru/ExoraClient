@@ -515,7 +515,7 @@ void CXcMenu::RenderSettingsControls()
 		EndCard();
 	}
 
-	if(BeginCard("##prediction", Tr("Prediction"), Tr("How the game guesses ahead of the server, so it plays without delay. Only the picture: what goes to the server stays the same")))
+	if(BeginCard("##prediction", Tr("Prediction and ping"), Tr("How the game guesses ahead of the server, so it plays without delay. Only the picture: what goes to the server stays the same")))
 	{
 		ParamLabel(Tr("Preset"));
 		const char *apPresets[] = {Tr("Responsive"), Tr("Balanced"), Tr("Stable"), Tr("Own")};
@@ -537,6 +537,8 @@ void CXcMenu::RenderSettingsControls()
 		// a change by hand makes the preset the own one
 		const auto Key = []() { return g_Config.m_XcPredAutoMargin + g_Config.m_XcPredSmooth * 2 + g_Config.m_XcPredSmartFreeze * 4 + g_Config.m_ClAntiPing * 8 + g_Config.m_ClAntiPingPreInput * 16 + g_Config.m_XcPredGhost * 32 + (g_Config.m_XcPredAutoMargin ? 0 : g_Config.m_ClPredictionMargin * 128); };
 		const int KeyBefore = Key();
+		ToggleRow(Tr("Predict my movement"), "cl_predict", &g_Config.m_ClPredict);
+		ToggleRow(Tr("Predict the dummy"), "cl_predict_dummy", &g_Config.m_ClPredictDummy);
 		ToggleRow(Tr("Margin by itself"), "xc_pred_auto_margin", &g_Config.m_XcPredAutoMargin);
 		if(g_Config.m_XcPredAutoMargin)
 		{
@@ -544,12 +546,17 @@ void CXcMenu::RenderSettingsControls()
 			Description(aStatus);
 		}
 		else
-			ConfigSlider(Tr("Prediction margin"), "cl_prediction_margin", &g_Config.m_ClPredictionMargin, 1, 100, "%d ms");
+			ConfigSlider(Tr("Prediction margin"), "cl_prediction_margin", &g_Config.m_ClPredictionMargin, 1, 300, "%d ms");
 		ToggleRow(Tr("Smooth corrections of your tee"), "xc_pred_smooth", &g_Config.m_XcPredSmooth);
 		ToggleRow(Tr("Calm freeze: no jumps entering and leaving it"), "xc_pred_smart_freeze", &g_Config.m_XcPredSmartFreeze);
 		ToggleRow(Tr("Predict other players"), "cl_antiping", &g_Config.m_ClAntiPing);
 		if(g_Config.m_ClAntiPing)
+		{
 			ToggleRow(Tr("By their real inputs from the server"), "cl_antiping_preinput", &g_Config.m_ClAntiPingPreInput);
+			ToggleRow(Tr("Smooth other players"), "cl_antiping_smooth", &g_Config.m_ClAntiPingSmooth);
+			ToggleRow(Tr("Grenades"), "cl_antiping_grenade", &g_Config.m_ClAntiPingGrenade);
+			ToggleRow(Tr("Bullets and lasers"), "cl_antiping_weapons", &g_Config.m_ClAntiPingWeapons);
+		}
 		ParamLabel(Tr("Where the server has the tees"));
 		const char *apGhost[] = {Tr("Off"), Tr("Others"), Tr("Everyone")};
 		ConfigSegmented("##pred_ghost", "xc_pred_ghost", &g_Config.m_XcPredGhost, apGhost, 3);
@@ -755,6 +762,11 @@ void CXcMenu::RenderSettingsChat()
 		Description(Tr("Accent: you were mentioned. Mint: team chat. Pink: whisper. Gray: server"));
 		EndCard();
 	}
+	EndCardGrid();
+}
+
+void CXcMenu::RenderPrivacyCards()
+{
 	if(BeginCard("##streamer", Tr("Streamer mode"), Tr("Hide names on name plates, in the scoreboard, the chat and the HUD. Only on your screen")))
 	{
 		ParamLabel(Tr("Hide names"));
@@ -779,7 +791,7 @@ void CXcMenu::RenderSettingsChat()
 			Description(GameClient()->m_XcDiscordRpc.Connected() ? Tr("Connected to Discord") : Tr("Discord is not found: start it and wait a few seconds"));
 		EndCard();
 	}
-	EndCardGrid();
+
 }
 
 // A resolution that is not the monitor's own in real fullscreen: the monitor stretches the picture and it gets
@@ -1076,21 +1088,6 @@ void CXcMenu::RenderSettingsGraphics()
 		EndCard();
 	}
 
-	if(BeginCard("##prediction", Tr("Prediction and ping"), Tr("How the client shows the game ahead of the server, so it feels without lag")))
-	{
-		ToggleRow(Tr("Predict my movement"), "cl_predict", &g_Config.m_ClPredict);
-		ToggleRow(Tr("Predict the dummy"), "cl_predict_dummy", &g_Config.m_ClPredictDummy);
-		ConfigSlider(Tr("Prediction margin, ms"), "cl_prediction_margin", &g_Config.m_ClPredictionMargin, 1, 300);
-		ToggleRow(Tr("Antiping: other players and shots without delay"), "cl_antiping", &g_Config.m_ClAntiPing);
-		if(g_Config.m_ClAntiPing)
-		{
-			ToggleRow(Tr("Smooth other players"), "cl_antiping_smooth", &g_Config.m_ClAntiPingSmooth);
-			ToggleRow(Tr("Grenades"), "cl_antiping_grenade", &g_Config.m_ClAntiPingGrenade);
-			ToggleRow(Tr("Bullets and lasers"), "cl_antiping_weapons", &g_Config.m_ClAntiPingWeapons);
-		}
-		Description(Tr("Everything else is in Settings > DDNet"));
-		EndCard();
-	}
 	if(BeginCard("##latency", Tr("Input delay"), Tr("The mouse in the game already comes as raw input, past the Windows pointer. The delay comes from the frame queue, VSync and the window mode")))
 	{
 		// every setting that adds delay, with its state
