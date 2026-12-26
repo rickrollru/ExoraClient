@@ -5,6 +5,7 @@
 #include <engine/shared/config.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace XcUi
 {
@@ -114,6 +115,24 @@ namespace XcUi
 	void SetAnimationSpeed(float Speed)
 	{
 		s_AnimationSpeed = Speed;
+	}
+
+	// fast at first, gently settling at the end
+	float EaseOutQuart(float x)
+	{
+		x = std::clamp(x, 0.0f, 1.0f);
+		return 1.0f - std::pow(1.0f - x, 4.0f);
+	}
+
+	float SmoothStep01(float x)
+	{
+		x = std::clamp(x, 0.0f, 1.0f);
+		return x * x * (3.0f - 2.0f * x);
+	}
+
+	ImU32 RawColor(const ImVec4 &Color, float Alpha)
+	{
+		return ImGui::ColorConvertFloat4ToU32(ImVec4(Color.x, Color.y, Color.z, Color.w * std::clamp(Alpha, 0.0f, 1.0f)));
 	}
 
 	ImU32 Col(const ImVec4 &Color, float AlphaMul)

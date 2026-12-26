@@ -74,7 +74,6 @@ public:
 	// the bloom, glow and core of Light() as queued sprites
 	void QueueLight(vec2 Pos, float Radius, ColorRGBA Color, float Intensity = 1.0f);
 	// soft light along a line: glow sprites close to each other, Width is the width of the light
-	void QueueLightLine(vec2 From, vec2 To, float Width, ColorRGBA Color, float Intensity = 1.0f);
 	void FlushQueue();
 
 	// sprites collected by an effect that draws right away (in its own place among the layers)

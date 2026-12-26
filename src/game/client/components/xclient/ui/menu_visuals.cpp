@@ -137,7 +137,7 @@ void CXcMenu::RenderWeatherCard()
 		s_LastKind = g_Config.m_XcWeather;
 	int Enabled = g_Config.m_XcWeather > 0;
 	const int WasEnabled = Enabled;
-	if(!BeginCard("##fx_weather", Tr("Weather"), Tr("Falling or rising particles over the map and the menu, also your own pictures and gifs"), &Enabled))
+	if(!BeginCard("##fx_weather", Tr("Weather"), Tr("Falling or rising particles over the map, also your own pictures and gifs"), &Enabled))
 		return;
 	if(Enabled != WasEnabled)
 		SetConfigInt("xc_weather", Enabled ? s_LastKind : 0);
@@ -219,41 +219,19 @@ void CXcMenu::RenderWeatherCard()
 	if(Kind + 1 == CWeather::WEATHER_STARS || Kind + 1 == CWeather::WEATHER_CRYSTALS || Kind + 1 == CWeather::WEATHER_FIREFLIES || Kind + 1 == CWeather::WEATHER_EMBERS)
 		ToggleRow(Tr("Glow"), "xc_weather_glow", &g_Config.m_XcWeatherGlow);
 	ToggleRow(Tr("In game"), "xc_weather_ingame", &g_Config.m_XcWeatherInGame);
-	ToggleRow(Tr("In the main menu"), "xc_weather_menu", &g_Config.m_XcWeatherInMenu);
 	EndCard();
 }
 
 void CXcMenu::HandleWeatherFile(const char *pPath)
 {
-	char aPath[IO_MAX_PATH_LENGTH];
-	str_copy(aPath, str_skip_whitespaces_const(pPath));
-	str_utf8_trim_right(aPath);
-	int Length = str_length(aPath);
-	// "Copy as path" in the Windows explorer puts quotes around the path
-	if(Length >= 2 && aPath[0] == '"' && aPath[Length - 1] == '"')
-	{
-		aPath[Length - 1] = '\0';
-		mem_move(aPath, aPath + 1, Length - 1);
-	}
-	if(aPath[0] == '\0')
-		return;
-	Storage()->CreateFolder(CWeather::FOLDER, IStorage::TYPE_SAVE);
 	char aAdded[128];
-	switch(GameClient()->m_Weather.Images().AddFile(aPath, aAdded, sizeof(aAdded)))
+	if(ImportImage(GameClient()->m_Weather.Images(), pPath, aAdded, sizeof(aAdded)) == CXcBackgrounds::ADD_IMAGE)
 	{
-	case CXcBackgrounds::ADD_IMAGE:
 		SetConfigString("xc_weather_file", aAdded);
 		SetConfigInt("xc_weather", CWeather::WEATHER_CUSTOM);
 		Toast(Tr("Picture added, it falls now"));
 		m_aWeatherPath[0] = '\0';
 		m_WeatherScanned = false;
-		break;
-	case CXcBackgrounds::ADD_UNSUPPORTED:
-		Toast(Tr("Only png, jpg, gif and bmp files"), TOAST_ERROR);
-		break;
-	default:
-		Toast(Tr("Could not read this file"), TOAST_ERROR);
-		break;
 	}
 }
 
@@ -1282,15 +1260,5 @@ void CXcMenu::RenderVisuals()
 	RenderVisualsSection(m_VisualsSection);
 	if(m_VisualsSection != VISUALS_COSMETICS)
 		m_WheelCaptured = false;
-	if(m_ScrollToHighlight)
-	{
-		const float CardY = HighlightedCardY();
-		if(CardY >= 0.0f)
-		{
-			m_ScrollTarget = std::max(CardY - S(12.0f), 0.0f);
-			m_ScrollToHighlight = false;
-		}
-	}
-	ImGui::Dummy(ImVec2(0.0f, S(12.0f)));
-	EndSmoothScroll();
+	EndCardScroll();
 }

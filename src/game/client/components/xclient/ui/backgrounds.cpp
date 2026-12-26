@@ -280,8 +280,7 @@ CXcBackgrounds::EAddResult CXcBackgrounds::AddFile(const char *pPath, char *pAdd
 			*p = '_';
 	}
 	const char *pFolder = IsMap ? "themes" : m_pFolder;
-	if(IsMap)
-		m_pStorage->CreateFolder("themes", IStorage::TYPE_SAVE);
+	m_pStorage->CreateFolder(pFolder, IStorage::TYPE_SAVE);
 
 	char aFile[128];
 	char aPath[IO_MAX_PATH_LENGTH];

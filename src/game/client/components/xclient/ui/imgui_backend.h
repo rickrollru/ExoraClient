@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_XCLIENT_UI_IMGUI_BACKEND_H
 #define GAME_CLIENT_COMPONENTS_XCLIENT_UI_IMGUI_BACKEND_H
 
+#include "fonts.h"
+
 #include <base/vmath.h>
 
 #include <engine/graphics.h>
@@ -18,18 +20,6 @@ class IStorage;
 class CImGuiBackend
 {
 public:
-	struct SFonts
-	{
-		ImFont *m_pBody = nullptr; // regular, main text
-		ImFont *m_pLabel = nullptr; // semi bold, parameter names and buttons
-		ImFont *m_pTitle = nullptr; // bold, card titles
-		ImFont *m_pHeader = nullptr; // bold, page headers
-		ImFont *m_pSmall = nullptr; // regular, descriptions and hints
-		ImFont *m_pIcons = nullptr; // big icons for the top bar
-		ImFont *m_pClock = nullptr; // thin big digits of the start screen clock (digits and colon only)
-		ImFont *m_pDisplay = nullptr; // the wide face, big: the map name of the in-game menu
-	};
-
 	bool Init(IGraphics *pGraphics, IInput *pInput, IStorage *pStorage);
 	void Shutdown();
 	bool IsReady() const { return m_pContext != nullptr; }
@@ -38,7 +28,7 @@ public:
 
 	// Rebuilds the font atlas: Family 0 Manrope, 1 Onest, 2 Unbounded; Scale is the UI scale.
 	void LoadFonts(int Family, float Scale);
-	const SFonts &Fonts() const { return m_Fonts; }
+	const XcUi::SFonts &Fonts() const { return m_Fonts; }
 	int FontFamily() const { return m_FontFamily; }
 	float FontScale() const { return m_FontScale; }
 
@@ -60,7 +50,7 @@ private:
 	IStorage *m_pStorage = nullptr;
 	ImGuiContext *m_pContext = nullptr;
 
-	SFonts m_Fonts;
+	XcUi::SFonts m_Fonts;
 	int m_FontFamily = -1;
 	float m_FontScale = 0.0f;
 	std::vector<std::vector<unsigned char>> m_vFontData; // the atlas keeps pointers into these

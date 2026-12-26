@@ -331,19 +331,7 @@ const SSetting gs_aTcSettings[] = {
 
 void CXcMenu::RenderSettingsTClient()
 {
-	SList List;
-	List.m_pId = "##tclient";
-	List.m_pSearchHint = "Search the TClient settings";
-	List.m_pSettings = gs_aTcSettings;
-	List.m_NumSettings = (int)std::size(gs_aTcSettings);
-	List.m_pGroups = gs_aGroups;
-	List.m_NumGroups = NUM_GROUPS;
-	List.m_OtherGroup = GROUP_OTHER;
-	List.m_pRules = gs_aRules;
-	List.m_NumRules = (int)std::size(gs_aRules);
-	List.m_ppHidden = gs_apHidden;
-	List.m_NumHidden = (int)std::size(gs_apHidden);
-	List.m_pLabels = gs_aLabels;
-	List.m_NumLabels = (int)std::size(gs_aLabels);
+	const SList List = MakeList("##tclient", "Search the TClient settings", gs_aTcSettings, gs_aGroups,
+		GROUP_OTHER, gs_aRules, gs_apHidden, gs_aLabels);
 	RenderSettingsList(List, m_aTcSearch, sizeof(m_aTcSearch), &m_TcOnlyChanged);
 }

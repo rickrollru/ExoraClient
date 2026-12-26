@@ -26,8 +26,6 @@ public:
 	void Stop();
 	void Update();
 	bool Active() const { return m_pMap != nullptr || m_CoopMapId != 0; }
-	// layers were added, removed or resized since the start: their blocks cannot go live
-	bool StructureChanged() const { return m_StructureChanged; }
 
 private:
 	struct SSnap
@@ -53,7 +51,6 @@ private:
 	std::deque<std::vector<uint8_t>> m_vQueue; // packed tiles, one message each
 	float m_NextDiff = 0.0f;
 	float m_DiffedModified = -1.0f; // the change time of the map at the last look
-	bool m_StructureChanged = false;
 
 	CEditorMap *CurrentMap();
 	void TakeSnapshot(CEditorMap *pMap);

@@ -32,14 +32,6 @@ using namespace XcUi;
 // the server browser works on the DDNet state (ui_page, br_filter_*, the community filters),
 // so the classic browser and this one always show the same list
 
-enum
-{
-	PANEL_SERVER = 0,
-	PANEL_FRIENDS,
-	PANEL_FILTERS,
-	NUM_PANELS,
-};
-
 static ImVec4 PingColor(int Ping)
 {
 	if(Ping < 80)
@@ -47,11 +39,6 @@ static ImVec4 PingColor(int Ping)
 	if(Ping < 150)
 		return ImVec4(1.0f, 0.78f, 0.3f, 1.0f);
 	return ImVec4(1.0f, 0.3f, 0.3f, 1.0f);
-}
-
-static ImVec4 ToImVec4(ColorRGBA Color)
-{
-	return ImVec4(Color.r, Color.g, Color.b, Color.a);
 }
 
 // one entry of a DDNet filter list (communities, countries, types) clicked, like the classic browser:
@@ -208,82 +195,6 @@ void CXcMenu::UpdateBrowser()
 	Menus.UpdateCommunityCache(false);
 }
 
-void CXcMenu::RenderBrowserTabs(float Width)
-{
-	const STheme &t = Theme();
-	struct STab
-	{
-		int m_Page;
-		const char *m_pIcon;
-		const char *m_pCommunity;
-		const char *m_pLabel;
-	};
-	std::vector<STab> vTabs = {
-		{CMenus::PAGE_INTERNET, XC_ICON_GLOBE, nullptr, Tr("Internet")},
-		{CMenus::PAGE_FAVORITES, XC_ICON_STAR, nullptr, Tr("Favorites")},
-		{CMenus::PAGE_LAN, XC_ICON_DESKTOP, nullptr, "LAN"},
-	};
-	const std::vector<const CCommunity *> vpFavoriteCommunities = ServerBrowser()->FavoriteCommunities();
-	for(size_t i = 0; i < vpFavoriteCommunities.size() && i < 5; i++)
-		vTabs.push_back({CMenus::PAGE_FAVORITE_COMMUNITY_1 + (int)i, nullptr, vpFavoriteCommunities[i]->Id(), vpFavoriteCommunities[i]->Name()});
-
-	ImGuiWindow *pWindow = ImGui::GetCurrentWindow();
-	ImDrawList *pDraw = pWindow->DrawList;
-	ImFont *pFont = Fonts().m_pLabel;
-	const float Height = S(36.0f);
-	const ImVec2 Pos = ImGui::GetCursorScreenPos();
-	const ImRect Rect(Pos, ImVec2(Pos.x + Width, Pos.y + Height));
-	const ImGuiID Id = pWindow->GetID("##browser_tabs");
-	ImGui::ItemSize(Rect);
-	if(!ImGui::ItemAdd(Rect, Id))
-		return;
-	pDraw->AddRectFilled(Rect.Min, Rect.Max, Col(t.m_Track), S(10.0f));
-	const float Inset = S(3.0f);
-	const float TabWidth = (Width - Inset * 2.0f) / vTabs.size();
-	int Current = 0;
-	for(size_t i = 0; i < vTabs.size(); i++)
-		if(vTabs[i].m_Page == g_Config.m_UiPage)
-			Current = i;
-	const float Shown = Animate(Id, (float)Current, 16.0f);
-	const ImVec2 HighlightMin(Rect.Min.x + Inset + TabWidth * Shown, Rect.Min.y + Inset);
-	pDraw->AddRectFilled(HighlightMin, ImVec2(HighlightMin.x + TabWidth, Rect.Max.y - Inset), Col(t.m_Accent), S(8.0f));
-
-	for(size_t i = 0; i < vTabs.size(); i++)
-	{
-		const STab &Tab = vTabs[i];
-		const ImRect TabRect(ImVec2(Rect.Min.x + Inset + TabWidth * i, Rect.Min.y), ImVec2(Rect.Min.x + Inset + TabWidth * (i + 1), Rect.Max.y));
-		const ImGuiID TabId = Id + 10 + i;
-		bool Hovered, Held;
-		ImGui::ItemAdd(TabRect, TabId);
-		if(ImGui::ButtonBehavior(TabRect, TabId, &Hovered, &Held) && g_Config.m_UiPage != Tab.m_Page)
-		{
-			g_Config.m_UiPage = Tab.m_Page;
-			GameClient()->m_Menus.RefreshBrowserTab(false);
-			PlayUiSound(SOUND_TAB);
-		}
-		if(Hovered && Tab.m_pCommunity)
-			ImGui::SetTooltip("%s", Tab.m_pLabel);
-		const float Under = std::clamp(1.0f - std::abs(Shown - i), 0.0f, 1.0f);
-		const float Hover = Animate(TabId, Hovered ? 1.0f : 0.0f, 18.0f);
-		const ImVec4 TextColor = Mix(Mix(t.m_TextSecondary, t.m_Text, Hover), t.m_OnAccent, Under);
-		// icon + label, the label goes when the tab is too narrow
-		const float IconHeight = S(14.0f);
-		const float IconWidth = Tab.m_pCommunity ? IconHeight * 2.0f : pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, Tab.m_pIcon).x;
-		const ImVec2 LabelSize = pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, Tab.m_pLabel);
-		const bool WithLabel = IconWidth + S(8.0f) + LabelSize.x + S(16.0f) <= TabWidth;
-		const float ContentWidth = IconWidth + (WithLabel ? S(8.0f) + LabelSize.x : 0.0f);
-		float x = TabRect.GetCenter().x - ContentWidth * 0.5f;
-		const float CenterY = TabRect.GetCenter().y;
-		if(Tab.m_pCommunity)
-			DrawCommunityIcon(pDraw, Tab.m_pCommunity, ImVec2(x, CenterY - IconHeight * 0.5f), IconHeight);
-		else
-			DrawIcon(pDraw, pFont, pFont->FontSize, ImVec2(x + IconWidth * 0.5f, CenterY), Col(TextColor), Tab.m_pIcon);
-		x += IconWidth + S(8.0f);
-		if(WithLabel)
-			pDraw->AddText(pFont, pFont->FontSize, ImVec2(x, CenterY - LabelSize.y * 0.5f), Col(TextColor), Tab.m_pLabel);
-	}
-}
-
 void CXcMenu::RenderBrowserCommunities()
 {
 	// the communities shown in the internet and favorites lists (DDNet, KoG, ...), like the classic filter:
@@ -392,116 +303,6 @@ void CXcMenu::RenderBrowserTypes()
 	ImGui::PopID();
 }
 
-bool CXcMenu::RenderServerCard(const CServerInfo *pInfo, float Width, float Height)
-{
-	const STheme &t = Theme();
-	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	const ImVec2 Min = ImGui::GetCursorScreenPos();
-	const ImVec2 Max(Min.x + Width, Min.y + Height);
-	ImGui::PushID(pInfo->m_aAddress);
-	const bool Clicked = ImGui::InvisibleButton("##card", ImVec2(Width, Height));
-	const bool Hovered = ImGui::IsItemHovered();
-	const bool DoubleClicked = Hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-	const ImGuiID Id = ImGui::GetItemID();
-	ImGui::PopID();
-
-	// the play button of the home page: the last server is picked and scrolled into sight (a server may list
-	// several addresses, the last one is one of them)
-	if(m_ScrollToSelected && !m_SelectedServer.empty() && str_find(pInfo->m_aAddress, m_SelectedServer.c_str()))
-	{
-		m_SelectedServer = pInfo->m_aAddress;
-		ImGui::SetScrollHereY(0.3f);
-		m_ScrollToSelected = false;
-	}
-	const bool Selected = m_SelectedServer == pInfo->m_aAddress;
-	const float Hover = Animate(Id, Hovered ? 1.0f : 0.0f, 16.0f);
-	const float Select = Animate(Id + 1, Selected ? 1.0f : 0.0f, 16.0f);
-	const ImVec4 CardColor = Mix(t.m_Card, t.m_CardHover, Hover);
-	pDraw->AddRectFilled(Min, Max, Col(CardColor), S(12.0f));
-	// the scheme of the map on the right, when the map is on the disk; it fades into the card on the left
-	const ImVec2 PreviewMin(Min.x + Width * 0.42f, Min.y + 1.0f);
-	const ImVec2 PreviewMax(Max.x - 1.0f, Max.y - 1.0f);
-	if(DrawMapPreview(pDraw, pInfo, PreviewMin, PreviewMax, S(12.0f), ImDrawFlags_RoundCornersRight, 0.55f + 0.3f * Hover))
-	{
-		const ImU32 Solid = Col(CardColor);
-		const ImU32 Clear = Col(CardColor, 0.0f);
-		const float FadeEnd = PreviewMin.x + (PreviewMax.x - PreviewMin.x) * 0.45f;
-		pDraw->AddRectFilledMultiColor(PreviewMin, ImVec2(FadeEnd, PreviewMax.y), Solid, Clear, Clear, Solid);
-	}
-	pDraw->AddRect(Min, Max, Col(Mix(t.m_Border, t.m_Accent, Select)), S(12.0f), 0, 1.0f + Select);
-
-	const float Pad = S(14.0f);
-	ImFont *pLabel = Fonts().m_pLabel;
-	ImFont *pSmall = Fonts().m_pSmall;
-
-	// the marks in the top right corner: favorite, password, friends, finished map
-	float MarksX = Max.x - Pad;
-	const auto &&Mark = [&](const char *pText, const ImVec4 &Color) {
-		const float MarkWidth = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, pText).x;
-		MarksX -= MarkWidth;
-		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(MarksX, Min.y + Pad + S(2.0f)), Col(Color), pText);
-		MarksX -= S(8.0f);
-	};
-	if(pInfo->m_Favorite != TRISTATE::NONE)
-		Mark(XC_ICON_STAR, t.m_Accent);
-	if(pInfo->m_Flags & SERVER_FLAG_PASSWORD)
-		Mark(XC_ICON_LOCK, t.m_TextMuted);
-	if(g_Config.m_BrIndicateFinished && pInfo->m_HasRank == CServerInfo::RANK_RANKED)
-		Mark(XC_ICON_FLAG_CHECK, ImVec4(0.24f, 0.84f, 0.64f, 1.0f));
-	if(pInfo->m_FriendState != IFriends::FRIEND_NO)
-	{
-		char aFriends[32];
-		str_format(aFriends, sizeof(aFriends), "%s %d", XC_ICON_HEART, pInfo->m_FriendNum);
-		Mark(aFriends, ImVec4(1.0f, 0.36f, 0.54f, 1.0f));
-	}
-
-	// name, then the map below it
-	const ImVec4 NameClip(Min.x + Pad, Min.y, MarksX, Max.y);
-	pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(Min.x + Pad, Min.y + Pad), Col(t.m_Text), pInfo->m_aName, nullptr, 0.0f, &NameClip);
-	const ImVec4 ClipRect(Min.x + Pad, Min.y, Max.x - Pad, Max.y);
-	char aMap[128];
-	str_format(aMap, sizeof(aMap), "%s  %s", XC_ICON_MAP, pInfo->m_aMap);
-	pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(Min.x + Pad, Min.y + Pad + pLabel->FontSize + S(4.0f)), Col(t.m_TextMuted), aMap, nullptr, 0.0f, &ClipRect);
-
-	// how full the server is
-	const int NumPlayers = ServerBrowser()->Players(*pInfo);
-	const int MaxPlayers = std::max(ServerBrowser()->Max(*pInfo), 1);
-	const float BarY = Max.y - Pad - pSmall->FontSize - S(10.0f);
-	const float Fill = std::clamp((float)NumPlayers / MaxPlayers, 0.0f, 1.0f);
-	pDraw->AddRectFilled(ImVec2(Min.x + Pad, BarY), ImVec2(Max.x - Pad, BarY + S(3.0f)), Col(t.m_Track), S(2.0f));
-	if(Fill > 0.0f)
-		pDraw->AddRectFilled(ImVec2(Min.x + Pad, BarY), ImVec2(Min.x + Pad + (Width - Pad * 2.0f) * Fill, BarY + S(3.0f)), Col(t.m_Accent, 0.4f + 0.6f * Fill), S(2.0f));
-
-	// bottom row: players, ping, game type
-	const float RowY = Max.y - Pad - pSmall->FontSize;
-	char aPlayers[64];
-	str_format(aPlayers, sizeof(aPlayers), "%s  %d/%d", XC_ICON_USERS, NumPlayers, ServerBrowser()->Max(*pInfo));
-	pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(Min.x + Pad, RowY), Col(NumPlayers > 0 ? t.m_TextSecondary : t.m_TextMuted), aPlayers);
-	const float PlayersWidth = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aPlayers).x;
-	const float PingX = Min.x + Pad + PlayersWidth + S(16.0f);
-	pDraw->AddCircleFilled(ImVec2(PingX + S(4.0f), RowY + pSmall->FontSize * 0.5f), S(3.5f), Col(PingColor(pInfo->m_Latency)), 12);
-	char aPing[32];
-	str_format(aPing, sizeof(aPing), "%s%d ms", pInfo->m_LatencyIsEstimated ? "~" : "", pInfo->m_Latency);
-	pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(PingX + S(12.0f), RowY), Col(t.m_TextMuted), aPing);
-	if(pInfo->m_aGameType[0])
-	{
-		const ImVec2 TypeSize = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, pInfo->m_aGameType);
-		const ImVec2 ChipMin(Max.x - Pad - TypeSize.x - S(12.0f), RowY - S(3.0f));
-		pDraw->AddRectFilled(ChipMin, ImVec2(Max.x - Pad, RowY + pSmall->FontSize + S(3.0f)), Col(t.m_Track), S(6.0f));
-		const ImVec4 TypeColor = g_Config.m_UiColorizeGametype ? Mix(t.m_TextSecondary, ToImVec4(pInfo->m_GametypeColor), 0.75f) : t.m_TextSecondary;
-		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(ChipMin.x + S(6.0f), RowY), Col(TypeColor), pInfo->m_aGameType);
-	}
-
-	if(Clicked)
-	{
-		m_SelectedServer = pInfo->m_aAddress;
-		m_ServerPanel = PANEL_SERVER;
-	}
-	if(DoubleClicked)
-		Client()->Connect(pInfo->m_aAddress);
-	return Clicked;
-}
-
 void CXcMenu::RenderServerPlayers(const CServerInfo *pInfo)
 {
 	const STheme &t = Theme();
@@ -580,102 +381,6 @@ void CXcMenu::RenderServerPlayers(const CServerInfo *pInfo)
 			}
 		}
 	}
-}
-
-void CXcMenu::RenderServerDetails(const CServerInfo *pInfo)
-{
-	const STheme &t = Theme();
-	if(!pInfo)
-	{
-		Title(Tr("Server browser"));
-		Description(Tr("Pick a server to see who is playing. Double click joins it"));
-		return;
-	}
-
-	// the scheme of the map on top, when the map is on the disk
-	{
-		const ImVec2 PreviewMin = ImGui::GetCursorScreenPos();
-		const ImVec2 PreviewMax(PreviewMin.x + ImGui::GetContentRegionAvail().x, PreviewMin.y + S(130.0f));
-		ImDrawList *pDraw = ImGui::GetWindowDrawList();
-		if(m_MapPreviews.Find(pInfo->m_aMap, pInfo->m_MapCrc))
-		{
-			pDraw->AddRectFilled(PreviewMin, PreviewMax, Col(t.m_Track), S(10.0f));
-			DrawMapPreview(pDraw, pInfo, PreviewMin, PreviewMax, S(10.0f), ImDrawFlags_RoundCornersAll, 1.0f);
-			ImGui::Dummy(ImVec2(0.0f, S(130.0f) + S(8.0f)));
-		}
-	}
-	// map as the big title, the server name below
-	ImGui::PushFont(Fonts().m_pHeader);
-	ImGui::PushTextWrapPos(0.0f);
-	ImGui::TextColored(t.m_Text, "%s", pInfo->m_aMap);
-	ImGui::PopTextWrapPos();
-	ImGui::PopFont();
-	Description(pInfo->m_aName);
-	ImGui::Dummy(ImVec2(0.0f, S(4.0f)));
-
-	const auto InfoRow = [&](const char *pLabel, const char *pValue, const ImVec4 &Color) {
-		RowLabel(pLabel, ImGui::CalcTextSize(pValue).x);
-		ImGui::TextColored(Color, "%s", pValue);
-	};
-	char aBuf[128];
-	str_format(aBuf, sizeof(aBuf), "%d/%d", ServerBrowser()->Players(*pInfo), ServerBrowser()->Max(*pInfo));
-	InfoRow(Tr("Players"), aBuf, t.m_Text);
-	str_format(aBuf, sizeof(aBuf), "%s%d ms", pInfo->m_LatencyIsEstimated ? "~" : "", pInfo->m_Latency);
-	InfoRow(Tr("Ping"), aBuf, PingColor(pInfo->m_Latency));
-	InfoRow(Tr("Game type"), pInfo->m_aGameType, g_Config.m_UiColorizeGametype ? Mix(t.m_Text, ToImVec4(pInfo->m_GametypeColor), 0.75f) : t.m_Text);
-	InfoRow(Tr("Version"), pInfo->m_aVersion, t.m_TextSecondary);
-	if(pInfo->m_aCommunityId[0] && str_comp(pInfo->m_aCommunityId, IServerBrowser::COMMUNITY_NONE) != 0)
-	{
-		const CCommunity *pCommunity = ServerBrowser()->Community(pInfo->m_aCommunityId);
-		InfoRow(Tr("Community"), pCommunity ? pCommunity->Name() : pInfo->m_aCommunityId, t.m_TextSecondary);
-	}
-	if(g_Config.m_BrIndicateFinished && pInfo->m_HasRank != CServerInfo::RANK_UNAVAILABLE)
-		InfoRow(Tr("Map"), pInfo->m_HasRank == CServerInfo::RANK_RANKED ? Tr("finished") : Tr("not finished yet"), pInfo->m_HasRank == CServerInfo::RANK_RANKED ? ImVec4(0.24f, 0.84f, 0.64f, 1.0f) : t.m_TextSecondary);
-	ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
-
-	if(Button(Tr("Join"), true, -1.0f))
-		Client()->Connect(pInfo->m_aAddress);
-	ImGui::Dummy(ImVec2(0.0f, S(2.0f)));
-	const float Half = (ImGui::GetContentRegionAvail().x - S(8.0f)) * 0.5f;
-	const bool Favorite = pInfo->m_Favorite != TRISTATE::NONE;
-	if(Button(Favorite ? Tr("Unfavorite") : Tr("Favorite"), false, Half))
-	{
-		if(Favorite)
-			Favorites()->Remove(pInfo->m_aAddresses, pInfo->m_NumAddresses);
-		else
-		{
-			Favorites()->Add(pInfo->m_aAddresses, pInfo->m_NumAddresses);
-			if(g_Config.m_UiPage == CMenus::PAGE_LAN)
-				Favorites()->AllowPing(pInfo->m_aAddresses, pInfo->m_NumAddresses, true);
-		}
-		Client()->ServerBrowserUpdate();
-	}
-	ImGui::SameLine(0.0f, S(8.0f));
-	if(Button(Tr("Copy address"), false, Half))
-	{
-		char aInfo[512];
-		str_format(aInfo, sizeof(aInfo), "%s\nddnet://%s", pInfo->m_aName, pInfo->m_aAddress);
-		Input()->SetClipboardText(aInfo);
-		Toast(Tr("Address copied"));
-	}
-	if(Favorite)
-	{
-		// a favorite is not asked for its ping unless allowed: the server would see your address
-		int AllowPing = pInfo->m_FavoriteAllowPing != TRISTATE::NONE;
-		if(ToggleLine(Tr("Ask for ping (the server sees your IP)"), &AllowPing))
-		{
-			Favorites()->AllowPing(pInfo->m_aAddresses, pInfo->m_NumAddresses, AllowPing != 0);
-			Client()->ServerBrowserUpdate();
-		}
-	}
-
-	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
-	str_format(aBuf, sizeof(aBuf), "%s (%d)", Tr("Players"), (int)pInfo->m_vClients.size());
-	Title(aBuf);
-	if(pInfo->m_vClients.empty())
-		Description(Tr("Nobody is playing"));
-	else
-		RenderServerPlayers(pInfo);
 }
 
 void CXcMenu::RenderBrowserFriends()
@@ -766,7 +471,6 @@ void CXcMenu::RenderBrowserFriends()
 		if(Clicked && pServer)
 		{
 			m_SelectedServer = pServer->m_aAddress;
-			m_ServerPanel = PANEL_SERVER;
 		}
 		if(DoubleClicked && pServer)
 			Client()->Connect(pServer->m_aAddress);

@@ -60,6 +60,10 @@ namespace XcUi
 	// Applies colors and sizes to ImGuiStyle
 	void ApplyStyle();
 
+	float EaseOutQuart(float x);
+	float SmoothStep01(float x);
+	// The home screens already include the transition in Alpha.
+	ImU32 RawColor(const ImVec4 &Color, float Alpha);
 	ImU32 Col(const ImVec4 &Color, float AlphaMul = 1.0f);
 	ImVec4 Mix(const ImVec4 &a, const ImVec4 &b, float t);
 } // namespace XcUi

@@ -1,5 +1,7 @@
 #include "automap_rules.h"
 
+#include <game/editor/auto_map_hash.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -224,33 +226,6 @@ namespace XcAutomap
 		return Out;
 	}
 
-	// the same random numbers as the DDNet automapper (triple32inc)
-	static uint32_t HashUInt32(uint32_t Num)
-	{
-		Num++;
-		Num ^= Num >> 17;
-		Num *= 0xed5ad4bbu;
-		Num ^= Num >> 11;
-		Num *= 0xac4c1b51u;
-		Num ^= Num >> 15;
-		Num *= 0x31848babu;
-		Num ^= Num >> 14;
-		return Num;
-	}
-
-	static int HashLocation(uint32_t Seed, uint32_t Run, uint32_t Rule, uint32_t X, uint32_t Y)
-	{
-		const uint32_t Prime = 31;
-		uint32_t Hash = 1;
-		Hash = Hash * Prime + HashUInt32(Seed);
-		Hash = Hash * Prime + HashUInt32(Run);
-		Hash = Hash * Prime + HashUInt32(Rule);
-		Hash = Hash * Prime + HashUInt32(X);
-		Hash = Hash * Prime + HashUInt32(Y);
-		Hash = HashUInt32(Hash * Prime);
-		return Hash % 65536;
-	}
-
 	static bool Matches(const SPos &Pos, int Index, int Flags)
 	{
 		switch(Pos.m_Type)
@@ -323,7 +298,7 @@ namespace XcAutomap
 							   return (x + vM[2]) % Mx == 0 && (y + vM[3]) % My == 0;
 						   }))
 							continue;
-						if(Rule.m_Chance < 1.0f && HashLocation(Seed, (uint32_t)r, (uint32_t)i, x, y) >= 65536 * Rule.m_Chance)
+						if(Rule.m_Chance < 1.0f && AutomapHash::HashLocation(Seed, (uint32_t)r, (uint32_t)i, x, y) >= AutomapHash::HASH_MAX * Rule.m_Chance)
 							continue;
 						vIndices[Cell] = Rule.m_Id;
 						vFlags[Cell] = Rule.m_Flags;

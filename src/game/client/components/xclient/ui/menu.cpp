@@ -116,9 +116,6 @@ void CXcMenu::PlayUiSoundCallback(void *pUser, int Sound)
 void CXcMenu::OnShutdown()
 {
 	UnloadAssetPreviews();
-	if(m_pStatsTask)
-		m_pStatsTask->Abort();
-	m_pStatsTask = nullptr;
 	SetSoundPlayer(nullptr, nullptr);
 	for(auto &aSamples : m_aaUiSounds)
 	{
@@ -305,17 +302,7 @@ void CXcMenu::UpdateStyle()
 	{
 		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale);
 		m_FontsRebuilt = true;
-		const CImGuiBackend::SFonts &BackendFonts = m_Backend.Fonts();
-		SFonts Fonts;
-		Fonts.m_pBody = BackendFonts.m_pBody;
-		Fonts.m_pLabel = BackendFonts.m_pLabel;
-		Fonts.m_pTitle = BackendFonts.m_pTitle;
-		Fonts.m_pHeader = BackendFonts.m_pHeader;
-		Fonts.m_pSmall = BackendFonts.m_pSmall;
-		Fonts.m_pIcons = BackendFonts.m_pIcons;
-		Fonts.m_pClock = BackendFonts.m_pClock;
-		Fonts.m_pDisplay = BackendFonts.m_pDisplay;
-		SetFonts(Fonts);
+		SetFonts(m_Backend.Fonts());
 	}
 	// everything the theme is made of, so a change shows at once
 	const unsigned ThemeKey = g_Config.m_XcUiAccentColor ^ (g_Config.m_XcUiTintColor * 31u) ^ ((unsigned)g_Config.m_XcUiTint << 25);
@@ -329,11 +316,6 @@ void CXcMenu::UpdateStyle()
 		SetTheme(g_Config.m_XcUiTheme, g_Config.m_XcUiAccent);
 		ApplyStyle();
 	}
-}
-
-bool CXcMenu::AnimatedBackground() const
-{
-	return EffectiveBackground() == BG_ANIMATED;
 }
 
 void CXcMenu::RenderBackground()
@@ -796,6 +778,22 @@ void CXcMenu::RenderFrame()
 	RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Shown);
 }
 
+void CXcMenu::EndCardScroll()
+{
+	// opened from the search: glide to the found card
+	if(m_ScrollToHighlight)
+	{
+		const float CardY = HighlightedCardY();
+		if(CardY >= 0.0f)
+		{
+			m_ScrollTarget = std::max(CardY - S(12.0f), 0.0f);
+			m_ScrollToHighlight = false;
+		}
+	}
+	ImGui::Dummy(ImVec2(0.0f, S(12.0f)));
+	EndSmoothScroll();
+}
+
 void CXcMenu::BeginSmoothScroll(const char *pId, ImVec2 Size, int ExtraFlags)
 {
 	ImGui::BeginChild(pId, Size, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse | ExtraFlags);
@@ -962,44 +960,3 @@ void CXcMenu::DrawTeePreview(const STeeDraw &Data)
 		GameClient()->m_Accessory.RenderPreview(Center + vec2(0.0f, Bob), Info.m_Size, Alpha, Client()->GlobalTime());
 	Graphics()->WrapClamp();
 }
-
-bool CXcMenu::HomeTile(const char *pId, const char *pIconGlyph, const char *pLabel, const char *pNote, float Width, float Height, float Glow)
-{
-	const STheme &t = Theme();
-	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	const bool Disabled = ImGui::GetCurrentContext()->CurrentItemFlags & ImGuiItemFlags_Disabled;
-	const ImVec2 Pos = ImGui::GetCursorScreenPos();
-	const bool Clicked = ImGui::InvisibleButton(pId, ImVec2(Width, Height));
-	const float Hover = Animate(ImGui::GetID(pId) + 1, ImGui::IsItemHovered() && !Disabled ? 1.0f : 0.0f, 16.0f);
-	const float Fade = Disabled ? 0.45f : 1.0f;
-	const float Lift = Hover * S(3.0f);
-	const ImVec4 Accent(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 1.0f);
-	const ImVec4 Green(0.24f, 0.84f, 0.64f, 1.0f); // mint, "running"
-	const ImVec2 Min(Pos.x, Pos.y - Lift);
-	const ImVec2 Max(Pos.x + Width, Pos.y + Height - Lift);
-	ImVec4 Fill = Mix(t.m_Track, Accent, 0.12f * Hover);
-	Fill = Mix(Fill, Green, 0.14f * Glow);
-	pDraw->AddRectFilled(Min, Max, Col(Fill, Fade), S(12.0f));
-	pDraw->AddRect(Min, Max, Col(Mix(Mix(t.m_Border, t.m_Accent, Hover), Green, Glow), Fade), S(12.0f), 0, 1.0f + std::max(Hover, Glow));
-	const ImVec4 IconColor = Mix(Mix(t.m_TextSecondary, t.m_Accent, Hover), Green, Glow);
-	ImFont *pIcon = Fonts().m_pHeader;
-	const float IconSize = S(26.0f);
-	const float ContentHeight = IconSize + S(10.0f) + Fonts().m_pLabel->FontSize + (pNote ? S(4.0f) + Fonts().m_pSmall->FontSize : 0.0f);
-	float y = (Min.y + Max.y - ContentHeight) * 0.5f;
-	DrawIcon(pDraw, pIcon, IconSize, ImVec2((Min.x + Max.x) * 0.5f, y + IconSize * 0.5f), Col(IconColor, Fade), pIconGlyph);
-	y += IconSize + S(10.0f);
-	ImFont *pLabelFont = Fonts().m_pLabel;
-	const ImVec2 LabelDim = pLabelFont->CalcTextSizeA(pLabelFont->FontSize, FLT_MAX, 0.0f, pLabel);
-	pDraw->AddText(pLabelFont, pLabelFont->FontSize, ImVec2((Min.x + Max.x - LabelDim.x) * 0.5f, y), Col(t.m_Text, Fade), pLabel);
-	if(pNote)
-	{
-		y += pLabelFont->FontSize + S(4.0f);
-		ImFont *pSmall = Fonts().m_pSmall;
-		const ImVec2 NoteDim = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, pNote);
-		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2((Min.x + Max.x - NoteDim.x) * 0.5f, y), Col(Mix(t.m_TextMuted, Green, Glow), Fade), pNote);
-	}
-	if(Clicked)
-		PlayUiSound(SOUND_CLICK);
-	return Clicked;
-}
-

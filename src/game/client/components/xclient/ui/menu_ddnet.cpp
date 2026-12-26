@@ -504,19 +504,7 @@ const SSetting gs_aDdSettings[] = {
 
 void CXcMenu::RenderSettingsDDNet()
 {
-	SList List;
-	List.m_pId = "##ddnet";
-	List.m_pSearchHint = "Search the DDNet settings";
-	List.m_pSettings = gs_aDdSettings;
-	List.m_NumSettings = (int)std::size(gs_aDdSettings);
-	List.m_pGroups = gs_aGroups;
-	List.m_NumGroups = NUM_GROUPS;
-	List.m_OtherGroup = GROUP_OTHER;
-	List.m_pRules = gs_aRules;
-	List.m_NumRules = (int)std::size(gs_aRules);
-	List.m_ppHidden = gs_apHidden;
-	List.m_NumHidden = (int)std::size(gs_apHidden);
-	List.m_pLabels = gs_aLabels;
-	List.m_NumLabels = (int)std::size(gs_aLabels);
+	const SList List = MakeList("##ddnet", "Search the DDNet settings", gs_aDdSettings, gs_aGroups,
+		GROUP_OTHER, gs_aRules, gs_apHidden, gs_aLabels);
 	RenderSettingsList(List, m_aDdSearch, sizeof(m_aDdSearch), &m_DdOnlyChanged);
 }

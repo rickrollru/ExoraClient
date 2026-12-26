@@ -21,7 +21,6 @@ void CXcPrediction::OnReset()
 	m_OffsetValid = false;
 	m_JitterMs = 0.0f;
 	m_CorrectionRate = 0.0f;
-	m_CorrectionSize = 0.0f;
 	m_CorrectionsWindow = 0;
 	m_WasFrozen = false;
 }
@@ -49,7 +48,6 @@ void CXcPrediction::NoteSnapshot(int Tick, bool HasPredicted, vec2 Predicted, ve
 		if(Error > 1.5f && Error < 400.0f)
 		{
 			m_CorrectionsWindow++;
-			m_CorrectionSize = mix(m_CorrectionSize, Error, 0.2f);
 			CXcFastInput::NoteCorrection(); // the jump it makes melts away
 		}
 	}

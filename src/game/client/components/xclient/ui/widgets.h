@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_XCLIENT_UI_WIDGETS_H
 #define GAME_CLIENT_COMPONENTS_XCLIENT_UI_WIDGETS_H
 
+#include "fonts.h"
+
 #include <algorithm>
 #include <engine/external/imgui/imgui.h>
 
@@ -11,25 +13,15 @@
 // the speed comes from the animation setting (instant when animations are off).
 namespace XcUi
 {
-	struct SFonts
-	{
-		ImFont *m_pBody = nullptr;
-		ImFont *m_pLabel = nullptr;
-		ImFont *m_pTitle = nullptr;
-		ImFont *m_pHeader = nullptr;
-		ImFont *m_pSmall = nullptr;
-		ImFont *m_pIcons = nullptr;
-		ImFont *m_pClock = nullptr;
-		ImFont *m_pDisplay = nullptr;
-	};
 	void SetFonts(const SFonts &Fonts);
 	const SFonts &Fonts();
 
 	// Smoothly moves a stored value towards Target. Returns the current value.
 	float Animate(ImGuiID Id, float Target, float Speed = 14.0f);
-	void ResetAnimations();
 	// call when a page or section opens: its cards appear one after another
 	void PageEntered();
+
+	bool MouseIn(ImVec2 Min, ImVec2 Max);
 
 	// --- icons
 	// Icons are placed by their visible shape, not by the text line: the drawing is centered exactly on Center and
@@ -38,8 +30,6 @@ namespace XcUi
 	void DrawIcon(ImDrawList *pDraw, ImFont *pFont, float Size, ImVec2 Center, ImU32 Color, const char *pIcon);
 	// the height of the middle of the capitals above the line top: an icon next to text is centered on it
 	float TextMiddle(ImFont *pFont, float Size);
-	// an icon in a slot of SlotWidth left at x, next to text whose line starts at TextY
-	void DrawIconBesideText(ImDrawList *pDraw, ImFont *pFont, float Size, float x, float SlotWidth, float TextY, ImU32 Color, const char *pIcon);
 
 	// --- dragging
 	// The place 0..1 on a track under the mouse while it is dragged. With Shift held it moves 10 times slower from
@@ -67,7 +57,6 @@ namespace XcUi
 	bool ToggleInt(const char *pId, int *pValue);
 	// full width slider: name on the left, value on the right, track below
 	bool SliderInt(const char *pLabel, int *pValue, int Min, int Max, const char *pFormat = "%d");
-	bool SliderFloat(const char *pLabel, float *pValue, float Min, float Max, const char *pFormat = "%.2f");
 	// 2-4 options side by side in a capsule, the highlight slides to the selected one
 	bool Segmented(const char *pId, int *pCurrent, const char *const *ppItems, int NumItems);
 	// small key plate, shows "..." while waiting for a key

@@ -26,11 +26,6 @@ static constexpr float SNAP_DISTANCE = 10.0f;
 
 namespace
 {
-	float Smooth(float x)
-	{
-		x = std::clamp(x, 0.0f, 1.0f);
-		return x * x * (3.0f - 2.0f * x);
-	}
 	float Ease(float Value, float Target, float Rate, float Dt) { return Value + (Target - Value) * (1.0f - std::exp(-Dt * Rate)); }
 	int IndexOf(const char *pStr, char c)
 	{
@@ -127,7 +122,7 @@ void CXcHud::RenderEditor(ImDrawList *pDraw)
 	const float U = Graphics()->ScreenHeight() / 1080.0f;
 	const float Dt = std::min(Client()->RenderFrameTime(), 0.1f);
 	m_EditorOpen = std::min(m_EditorOpen + Dt / 0.4f, 1.0f);
-	const float Open = Smooth(m_EditorOpen);
+	const float Open = SmoothStep01(m_EditorOpen);
 
 	// the buttons of the editor live in one window over the whole screen (the menu opens above it)
 	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
@@ -323,7 +318,7 @@ bool CXcHud::RenderEditorMenu(float U)
 	const float Dt = std::min(Client()->RenderFrameTime(), 0.1f);
 	m_MenuOpenTime = std::min(m_MenuOpenTime + Dt / 0.32f, 1.0f);
 	// pops out of the click point a little too big, settles
-	const float In = Smooth(m_MenuOpenTime);
+	const float In = SmoothStep01(m_MenuOpenTime);
 	ImFont *pLabel = m_Backend.Fonts().m_pLabel;
 	ImFont *pSmall = m_Backend.Fonts().m_pSmall;
 	ImFont *pTitle = m_Backend.Fonts().m_pTitle;

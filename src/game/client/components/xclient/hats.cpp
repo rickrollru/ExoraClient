@@ -21,10 +21,7 @@
 using namespace XcHelpers;
 
 // a hat spring like the accessory one: lags behind sudden vertical speed changes
-static constexpr float SPRING_STIFFNESS = 220.0f;
-static constexpr float SPRING_DAMPING = 10.0f;
-static constexpr float SPRING_IMPULSE = 0.1f;
-static constexpr float SPRING_MAX = 7.0f;
+static constexpr SHeadMotionParams HAT_MOTION = {2400.0f, 0.25f, 220.0f, 10.0f, 0.1f, 7.0f};
 
 // hats are small on screen: pictures up to 512 px, gifs up to 256 px, no maps
 CXcHats::CXcHats() :
@@ -164,7 +161,7 @@ void CXcHats::SavePlacements()
 void CXcHats::OnReset()
 {
 	for(auto &State : m_aStates)
-		State = SState();
+		State = SHeadMotion();
 }
 
 void CXcHats::OnMapLoad()
@@ -181,47 +178,6 @@ void CXcHats::Update()
 		return;
 	m_LastUpdate = Now;
 	m_Images.Update(g_Config.m_XcHat ? g_Config.m_XcHatFile : "", Dt, g_Config.m_XcHatGifSpeed / 100.0f);
-}
-
-void CXcHats::UpdateState(int ClientId, vec2 Pos, float Dt)
-{
-	SState &State = m_aStates[ClientId];
-	const vec2 Vel = CharacterVelocity(GameClient(), ClientId);
-	const float Sway = g_Config.m_XcHatSway / 100.0f;
-	if(!State.m_Valid || distance(State.m_Pos, Pos) > 200.0f)
-	{
-		State = SState();
-		State.m_Valid = true;
-		State.m_Pos = Pos;
-		State.m_LastVel = Vel;
-		return;
-	}
-	const float TargetTilt = std::clamp(Vel.x / 2400.0f, -0.25f, 0.25f) * Sway;
-	State.m_Tilt = mix(State.m_Tilt, TargetTilt, SmoothFactor(8.0f, Dt));
-	State.m_SpringVel += -(Vel.y - State.m_LastVel.y) * SPRING_IMPULSE * Sway;
-	constexpr float STEP = 1.0f / 240.0f;
-	for(float Remaining = Dt; Remaining > 0.0f; Remaining -= STEP)
-	{
-		const float h = std::min(Remaining, STEP);
-		State.m_SpringVel += (-SPRING_STIFFNESS * State.m_Spring - SPRING_DAMPING * State.m_SpringVel) * h;
-		State.m_Spring += State.m_SpringVel * h;
-	}
-	if(std::abs(State.m_Spring) > SPRING_MAX)
-	{
-		State.m_Spring = std::clamp(State.m_Spring, -SPRING_MAX, SPRING_MAX);
-		State.m_SpringVel = 0.0f;
-	}
-	State.m_Pos = Pos;
-	State.m_LastVel = Vel;
-}
-
-bool CXcHats::LooksLeft(int ClientId) const
-{
-	// the player you control looks where the mouse is, the others where the server says
-	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId == GameClient()->m_aLocalIds[g_Config.m_ClDummy])
-		return GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy].x < 0.0f;
-	const float Angle = GameClient()->m_aClients[ClientId].m_RenderCur.m_Angle / 256.0f;
-	return std::cos(Angle) < 0.0f;
 }
 
 void CXcHats::HatRect(vec2 Pos, float TeeSize, bool LookingLeft, vec2 *pCenter, vec2 *pSize) const
@@ -283,7 +239,7 @@ void CXcHats::RenderAll()
 	const float Dt = std::min(Client()->RenderFrameTime(), 0.1f);
 	for(int ClientId = 0; ClientId < MAX_CLIENTS; ClientId++)
 	{
-		SState &State = m_aStates[ClientId];
+		SHeadMotion &State = m_aStates[ClientId];
 		if(!GameClient()->m_Snap.m_aCharacters[ClientId].m_Active ||
 			!ShowFor(GameClient(), ClientId, g_Config.m_XcHatSelf, g_Config.m_XcHatDummy, g_Config.m_XcHatOthers))
 		{
@@ -297,7 +253,7 @@ void CXcHats::RenderAll()
 			continue;
 		}
 		const CGameClient::CClientData &Data = GameClient()->m_aClients[ClientId];
-		UpdateState(ClientId, Data.m_RenderPos, Dt);
-		RenderOnTee(Data.m_RenderPos, Data.m_RenderInfo.m_Size, LooksLeft(ClientId), State.m_Tilt, State.m_Spring, Alpha);
+		State.Update(Data.m_RenderPos, CharacterVelocity(GameClient(), ClientId), Dt, g_Config.m_XcHatSway / 100.0f, HAT_MOTION);
+		RenderOnTee(Data.m_RenderPos, Data.m_RenderInfo.m_Size, LooksLeft(GameClient(), ClientId), State.m_Tilt, State.m_Spring, Alpha);
 	}
 }

@@ -3,6 +3,8 @@
 
 #include "ui/backgrounds.h"
 
+#include "xc_helpers.h"
+
 #include <base/vmath.h>
 
 #include <engine/shared/protocol.h>
@@ -38,16 +40,7 @@ public:
 	void HatRect(vec2 Pos, float TeeSize, bool LookingLeft, vec2 *pCenter, vec2 *pSize) const;
 
 private:
-	struct SState
-	{
-		bool m_Valid = false;
-		vec2 m_Pos = vec2(0.0f, 0.0f);
-		vec2 m_LastVel = vec2(0.0f, 0.0f);
-		float m_Tilt = 0.0f;
-		float m_Spring = 0.0f;
-		float m_SpringVel = 0.0f;
-	};
-	SState m_aStates[MAX_CLIENTS];
+	XcHelpers::SHeadMotion m_aStates[MAX_CLIENTS];
 	CXcBackgrounds m_Images;
 
 	// every hat remembers where it sits: xclient/hat_placements.txt, "x y size rotation name" per line
@@ -63,12 +56,10 @@ private:
 	void SavePlacements();
 	float m_LastUpdate = -1.0f;
 
-	void UpdateState(int ClientId, vec2 Pos, float Dt);
 	friend class CXcHatsBehind;
 	friend class CXcOverTiles;
 	// draws the hats of all players; called once a frame, behind or in front of the tees (xc_hat_behind)
 	void RenderAll();
-	bool LooksLeft(int ClientId) const;
 };
 
 // The pass behind the tees (wings, capes), registered before the players.

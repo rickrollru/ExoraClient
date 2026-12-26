@@ -45,7 +45,6 @@ public:
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
 	void OnStateChange(int NewState, int OldState) override;
 
-	bool IsEditing() const { return m_Editing; }
 	void SetEditing(bool Editing);
 	// the classic HUD hides what the new one shows
 	bool HidesClassicTimer() const;
@@ -112,7 +111,6 @@ private:
 
 	CImGuiBackend m_Backend;
 	bool m_Editing = false;
-	bool m_EditorPanelLeft = false;
 	int m_Dragging = -1;
 	float m_aDragOffset[2] = {};
 	bool m_aSnapped[2] = {};
@@ -154,8 +152,18 @@ private:
 	void RenderScoreboard(ImDrawList *pDraw, float Dt);
 	void RenderMiniTop(ImDrawList *pDraw, float Alpha);
 	int PlayerTimeMillis(const struct CNetObj_PlayerInfo *pInfo, bool *pCentis) const;
+	enum class ETeeSource { PLAYER, CHAT };
+	struct STeeDraw
+	{
+		CXcHud *m_pHud;
+		ETeeSource m_Source;
+		int m_Index;
+		vec2 m_Pos;
+		float m_Size;
+		float m_Alpha;
+	};
 	static void TeeCallback(const ImDrawList *pList, const ImDrawCmd *pCmd);
-	void AddTee(ImDrawList *pDraw, int ClientId, ImVec2 Center, float Size, float Alpha);
+	void AddTee(ImDrawList *pDraw, ETeeSource Source, int Index, ImVec2 Center, float Size, float Alpha);
 	float m_ScoreboardOpen = 0.0f;
 	// with the scoreboard mouse unlocked (like the classic one): a click on a player opens a small popup
 	bool ScoreboardMouse() const;
@@ -235,8 +243,6 @@ private:
 	void RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha);
 	void RenderChatInput(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float U, float Alpha);
 	void BlurChat();
-	static void ChatTeeCallback(const ImDrawList *pList, const ImDrawCmd *pCmd);
-	void AddChatTee(ImDrawList *pDraw, int LineIndex, ImVec2 Center, float Size, float Alpha);
 	// xc_effects.cpp: active states of the tee (freeze, jetpack, endless hook...) like potion effects
 	enum
 	{

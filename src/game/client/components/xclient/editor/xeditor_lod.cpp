@@ -36,7 +36,6 @@ struct SSource
 	const uint8_t *m_pData = nullptr;
 	int m_Width = 0;
 	int m_Height = 0;
-	int m_PixelSize = 4;
 };
 
 struct SLod

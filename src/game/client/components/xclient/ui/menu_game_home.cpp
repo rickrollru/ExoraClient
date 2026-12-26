@@ -28,12 +28,6 @@ void XcSoftCircle(ImDrawList *pDraw, ImVec2 Center, float Radius, ImVec4 Color);
 
 namespace
 {
-	float EaseOut(float x)
-	{
-		x = std::clamp(x, 0.0f, 1.0f);
-		return 1.0f - std::pow(1.0f - x, 4.0f);
-	}
-	ImU32 Rgba(const ImVec4 &c, float a) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * std::clamp(a, 0.0f, 1.0f))); }
 	void FormatRaceTime(char *pBuf, int Size, int Seconds, int Centi)
 	{
 		if(Seconds >= 3600)
@@ -77,7 +71,7 @@ void CXcMenu::RenderGameHome(float Dt)
 	if(m_HomeLeaveTo >= 0)
 	{
 		m_HomeLeave += Dt;
-		Out = EaseOut(m_HomeLeave / 0.32f);
+		Out = EaseOutQuart(m_HomeLeave / 0.32f);
 		if(m_HomeLeave >= 0.32f)
 		{
 			m_Page = m_HomeLeaveTo;
@@ -90,7 +84,7 @@ void CXcMenu::RenderGameHome(float Dt)
 		}
 	}
 	const float Time = m_HomeTime;
-	const auto Part = [&](int Index) { return EaseOut((Time - 0.06f * Index) / 0.7f) * (1.0f - Out); };
+	const auto Part = [&](int Index) { return EaseOutQuart((Time - 0.06f * Index) / 0.7f) * (1.0f - Out); };
 	const auto Shift = [&](float a) { return (1.0f - a) * S(14.0f) + Out * S(10.0f); };
 	const CServerInfo &Info = Client()->ServerInfo();
 	const auto &Snap = GameClient()->m_Snap;
@@ -112,8 +106,8 @@ void CXcMenu::RenderGameHome(float Dt)
 		const ImVec2 Min(Pos.x, Pos.y - Lift), Max(Pos.x + W, Pos.y + H - Lift);
 		const ImVec4 Red(1.0f, 0.30f, 0.30f, 1.0f), Mint(0.24f, 0.84f, 0.64f, 1.0f);
 		const ImVec4 Edge = Tone == 2 ? ImVec4(Mint.x, Mint.y, Mint.z, 0.35f) : Tone == 1 ? Mix(ImVec4(1, 1, 1, 0.07f), ImVec4(Red.x, Red.y, Red.z, 0.35f), Hover) : ImVec4(1, 1, 1, 0.07f + 0.06f * Hover);
-		pDraw->AddRectFilled(Min, Max, Rgba(ImVec4(1, 1, 1, 0.05f + 0.05f * Hover), a), S(12.0f));
-		pDraw->AddRect(Min, Max, Rgba(Edge, a), S(12.0f), 0, 1.0f);
+		pDraw->AddRectFilled(Min, Max, RawColor(ImVec4(1, 1, 1, 0.05f + 0.05f * Hover), a), S(12.0f));
+		pDraw->AddRect(Min, Max, RawColor(Edge, a), S(12.0f), 0, 1.0f);
 		const ImVec4 TextColor = Tone == 1 ? Mix(t.m_TextSecondary, Red, Hover) : Mix(t.m_TextSecondary, t.m_Text, Tone == 2 ? 1.0f : Hover);
 		float x = Min.x + S(14.0f);
 		if(pIcon)
@@ -121,13 +115,13 @@ void CXcMenu::RenderGameHome(float Dt)
 			if(Tone == 2)
 			{
 				XcSoftCircle(pDraw, ImVec2(x + S(7.0f), (Min.y + Max.y) * 0.5f), S(14.0f), ImVec4(Mint.x, Mint.y, Mint.z, 0.5f * a));
-				pDraw->AddCircleFilled(ImVec2(x + S(7.0f), (Min.y + Max.y) * 0.5f), S(5.0f), Rgba(Mint, a));
+				pDraw->AddCircleFilled(ImVec2(x + S(7.0f), (Min.y + Max.y) * 0.5f), S(5.0f), RawColor(Mint, a));
 			}
 			else
-				DrawIcon(pDraw, pLabel, pLabel->FontSize, ImVec2(x + S(7.0f), (Min.y + Max.y) * 0.5f), Rgba(TextColor, a), pIcon);
+				DrawIcon(pDraw, pLabel, pLabel->FontSize, ImVec2(x + S(7.0f), (Min.y + Max.y) * 0.5f), RawColor(TextColor, a), pIcon);
 			x += S(24.0f);
 		}
-		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x, (Min.y + Max.y - pLabel->FontSize) * 0.5f), Rgba(TextColor, a), pText);
+		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x, (Min.y + Max.y - pLabel->FontSize) * 0.5f), RawColor(TextColor, a), pText);
 		if(Clicked)
 			PlayUiSound(SOUND_CLICK);
 		return std::make_pair(Clicked, ImVec4(Min.x, Min.y, Max.x, Max.y));
@@ -135,8 +129,8 @@ void CXcMenu::RenderGameHome(float Dt)
 	// a little panel that opens downward: grows and fades in
 	const auto Popup = [&](ImVec2 Min, float W, float H, float Open) {
 		const float y = Min.y - (1.0f - Open) * S(8.0f);
-		pDraw->AddRectFilled(ImVec2(Min.x, y), ImVec2(Min.x + W, y + H), Rgba(t.m_Panel, Open * 1.1f), S(14.0f));
-		pDraw->AddRect(ImVec2(Min.x, y), ImVec2(Min.x + W, y + H), Rgba(t.m_Border, Open), S(14.0f), 0, 1.0f);
+		pDraw->AddRectFilled(ImVec2(Min.x, y), ImVec2(Min.x + W, y + H), RawColor(t.m_Panel, Open * 1.1f), S(14.0f));
+		pDraw->AddRect(ImVec2(Min.x, y), ImVec2(Min.x + W, y + H), RawColor(t.m_Border, Open), S(14.0f), 0, 1.0f);
 		return ImVec2(Min.x, y);
 	};
 	const auto SmallButton = [&](const char *pId, ImVec2 Pos, const char *pText, const ImVec4 &Accent, bool Solid, bool Selected, float a) {
@@ -147,14 +141,14 @@ void CXcMenu::RenderGameHome(float Dt)
 		const float Hover = Animate(ImGui::GetItemID(), (ImGui::IsItemHovered() || Selected) ? 1.0f : 0.0f, 16.0f);
 		const ImVec2 Max(Pos.x + Size.x, Pos.y + Size.y);
 		if(Solid)
-			pDraw->AddRectFilled(Pos, Max, Rgba(Mix(Accent, ImVec4(1, 1, 1, 1), 0.12f * Hover), a), S(10.0f));
+			pDraw->AddRectFilled(Pos, Max, RawColor(Mix(Accent, ImVec4(1, 1, 1, 1), 0.12f * Hover), a), S(10.0f));
 		else
 		{
-			pDraw->AddRectFilled(Pos, Max, Rgba(ImVec4(1, 1, 1, 0.06f + 0.05f * Hover), a), S(10.0f));
-			pDraw->AddRect(Pos, Max, Rgba(Mix(ImVec4(1, 1, 1, 0.07f), ImVec4(Accent.x, Accent.y, Accent.z, 0.5f), Hover), a), S(10.0f), 0, 1.0f);
+			pDraw->AddRectFilled(Pos, Max, RawColor(ImVec4(1, 1, 1, 0.06f + 0.05f * Hover), a), S(10.0f));
+			pDraw->AddRect(Pos, Max, RawColor(Mix(ImVec4(1, 1, 1, 0.07f), ImVec4(Accent.x, Accent.y, Accent.z, 0.5f), Hover), a), S(10.0f), 0, 1.0f);
 		}
 		const ImVec4 TextColor = Solid ? ImVec4(1, 1, 1, 1) : Mix(t.m_Text, Accent, Hover);
-		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(Pos.x + S(14.0f), Pos.y + (Size.y - pLabel->FontSize) * 0.5f), Rgba(TextColor, a), pText);
+		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(Pos.x + S(14.0f), Pos.y + (Size.y - pLabel->FontSize) * 0.5f), RawColor(TextColor, a), pText);
 		if(Clicked)
 			PlayUiSound(SOUND_CLICK);
 		return std::make_pair(Clicked, Size.x);
@@ -202,8 +196,8 @@ void CXcMenu::RenderGameHome(float Dt)
 			str_format(aLine, sizeof(aLine), "%s  ·  %d %s", Info.m_aName, Ping, Tr("ms"));
 		const float W = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aLine).x + S(14.0f);
 		const float x = Cx - W * 0.5f;
-		pDraw->AddCircleFilled(ImVec2(x + S(3.5f), y + EyebrowH * 0.5f + Shift(a)), S(3.5f), Rgba(ImVec4(0.24f, 0.84f, 0.64f, 1.0f), a));
-		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x + S(14.0f), y + Shift(a)), Rgba(t.m_TextMuted, a), aLine);
+		pDraw->AddCircleFilled(ImVec2(x + S(3.5f), y + EyebrowH * 0.5f + Shift(a)), S(3.5f), RawColor(ImVec4(0.24f, 0.84f, 0.64f, 1.0f), a));
+		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x + S(14.0f), y + Shift(a)), RawColor(t.m_TextMuted, a), aLine);
 		y += EyebrowH + S(14.0f);
 	}
 	// the map name: a click opens the card about it
@@ -219,12 +213,12 @@ void CXcMenu::RenderGameHome(float Dt)
 		const bool Clicked = ImGui::InvisibleButton("##gh_map", ImVec2(NameW + MoreW, NameSize)) && a > 0.5f;
 		const float Hover = Animate(ImGui::GetItemID(), (ImGui::IsItemHovered() && CanOpen) ? 1.0f : 0.0f, 14.0f);
 		NameRect = ImVec4(Left, y, Left + NameW + MoreW, y + NameSize);
-		pDraw->AddText(pDisplay, NameSize, ImVec2(Left, y + Shift(a)), Rgba(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), pMap);
+		pDraw->AddText(pDisplay, NameSize, ImVec2(Left, y + Shift(a)), RawColor(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), pMap);
 		if(CanOpen)
 		{
 			const ImVec2 MorePos(Left + NameW + S(12.0f) + Hover * S(3.0f), y + NameSize * 0.5f - pSmall->FontSize * 0.5f + Shift(a));
-			pDraw->AddText(pSmall, pSmall->FontSize, MorePos, Rgba(Mix(t.m_TextMuted, t.m_Accent, Hover), a), pMore);
-			DrawIcon(pDraw, pSmall, pSmall->FontSize * 0.8f, ImVec2(MorePos.x + MoreW - S(26.0f) + S(9.0f), MorePos.y + pSmall->FontSize * 0.5f), Rgba(Mix(t.m_TextMuted, t.m_Accent, Hover), a), XC_ICON_ARROW_RIGHT);
+			pDraw->AddText(pSmall, pSmall->FontSize, MorePos, RawColor(Mix(t.m_TextMuted, t.m_Accent, Hover), a), pMore);
+			DrawIcon(pDraw, pSmall, pSmall->FontSize * 0.8f, ImVec2(MorePos.x + MoreW - S(26.0f) + S(9.0f), MorePos.y + pSmall->FontSize * 0.5f), RawColor(Mix(t.m_TextMuted, t.m_Accent, Hover), a), XC_ICON_ARROW_RIGHT);
 			if(Clicked)
 			{
 				PlayUiSound(SOUND_CLICK);
@@ -265,9 +259,9 @@ void CXcMenu::RenderGameHome(float Dt)
 		for(int i = 0; i < Num; i++)
 		{
 			const char *pBar = str_find(aaParts[i], "|");
-			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x, y + Shift(a)), Rgba(t.m_TextMuted, a), aaParts[i], pBar);
+			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x, y + Shift(a)), RawColor(t.m_TextMuted, a), aaParts[i], pBar);
 			x += aW[i][0] + Space;
-			pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x, y + Shift(a) - (pLabel->FontSize - pSmall->FontSize) * 0.5f), Rgba(t.m_Text, a), pBar + 1);
+			pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x, y + Shift(a) - (pLabel->FontSize - pSmall->FontSize) * 0.5f), RawColor(t.m_Text, a), pBar + 1);
 			x += aW[i][1] + Gap;
 		}
 		y += StatsH + S(26.0f);
@@ -288,9 +282,9 @@ void CXcMenu::RenderGameHome(float Dt)
 		const ImVec2 Half(W * 0.5f * Scale, ResumeH * 0.5f * Scale);
 		if(Hover > 0.01f)
 			XcSoftCircle(pDraw, ImVec2(C.x, C.y + S(8.0f)), W * 0.62f, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.22f * Hover * a));
-		pDraw->AddRectFilled(ImVec2(C.x - Half.x, C.y - Half.y), ImVec2(C.x + Half.x, C.y + Half.y), Rgba(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), S(14.0f) * Scale);
+		pDraw->AddRectFilled(ImVec2(C.x - Half.x, C.y - Half.y), ImVec2(C.x + Half.x, C.y + Half.y), RawColor(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), S(14.0f) * Scale);
 		const ImVec2 Dim = pFont->CalcTextSizeA(FontSize * Scale, FLT_MAX, 0.0f, pText);
-		pDraw->AddText(pFont, FontSize * Scale, ImVec2(C.x - Dim.x * 0.5f, C.y - Dim.y * 0.5f), Rgba(ImVec4(0.06f, 0.07f, 0.1f, 1.0f), a), pText);
+		pDraw->AddText(pFont, FontSize * Scale, ImVec2(C.x - Dim.x * 0.5f, C.y - Dim.y * 0.5f), RawColor(ImVec4(0.06f, 0.07f, 0.1f, 1.0f), a), pText);
 		if(Clicked)
 		{
 			PlayUiSound(SOUND_CLICK);
@@ -340,12 +334,12 @@ void CXcMenu::RenderGameHome(float Dt)
 			const bool ShowName = ImGui::IsItemHovered();
 			const float NameIn = Animate(ImGui::GetID("##n"), ShowName ? 1.0f : 0.0f, 12.0f);
 			ImGui::PopID();
-			const float Each = EaseOut((Time - 0.24f - 0.05f * i) / 0.7f) * (1.0f - Out);
+			const float Each = EaseOutQuart((Time - 0.24f - 0.05f * i) / 0.7f) * (1.0f - Out);
 			const float Half = IconSize * 0.5f * (1.0f - 0.06f * Press);
 			const ImVec2 C(x + IconSize * 0.5f, y + IconSize * 0.5f - Hover * S(3.0f) + Shift(Each));
-			pDraw->AddRectFilled(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), Rgba(ImVec4(1, 1, 1, 0.05f + 0.06f * Hover), Each), S(13.0f));
-			pDraw->AddRect(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), Rgba(ImVec4(1, 1, 1, 0.07f + 0.07f * Hover), Each), S(13.0f), 0, 1.0f);
-			DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, C, Rgba(Mix(t.m_TextSecondary, t.m_Text, Hover), Each), aIcons[i].m_pIcon);
+			pDraw->AddRectFilled(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), RawColor(ImVec4(1, 1, 1, 0.05f + 0.06f * Hover), Each), S(13.0f));
+			pDraw->AddRect(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), RawColor(ImVec4(1, 1, 1, 0.07f + 0.07f * Hover), Each), S(13.0f), 0, 1.0f);
+			DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, C, RawColor(Mix(t.m_TextSecondary, t.m_Text, Hover), Each), aIcons[i].m_pIcon);
 			if(aIcons[i].m_Action == ACT_VOTE)
 			{
 				VoteIconRect = ImVec4(C.x - Half, C.y - Half, C.x + Half, C.y + Half);
@@ -355,13 +349,13 @@ void CXcMenu::RenderGameHome(float Dt)
 					const float Pulse = 0.75f + 0.25f * std::sin(Client()->GlobalTime() * 4.0f);
 					const ImVec2 Dot(C.x + Half - S(3.0f), C.y - Half + S(3.0f));
 					XcSoftCircle(pDraw, Dot, S(12.0f), ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.6f * Each * Pulse));
-					pDraw->AddCircleFilled(Dot, S(5.0f), Rgba(t.m_Accent, Each));
+					pDraw->AddCircleFilled(Dot, S(5.0f), RawColor(t.m_Accent, Each));
 				}
 			}
 			if(NameIn > 0.01f && m_GamePopup == GAME_POPUP_NONE)
 			{
 				const ImVec2 Dim = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aIcons[i].m_pName);
-				pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(C.x - Dim.x * 0.5f, y + IconSize + S(8.0f) - (1.0f - NameIn) * S(4.0f)), Rgba(t.m_TextSecondary, NameIn * Each), aIcons[i].m_pName);
+				pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(C.x - Dim.x * 0.5f, y + IconSize + S(8.0f) - (1.0f - NameIn) * S(4.0f)), RawColor(t.m_TextSecondary, NameIn * Each), aIcons[i].m_pName);
 			}
 			if(!Clicked)
 				continue;
@@ -390,7 +384,7 @@ void CXcMenu::RenderGameHome(float Dt)
 
 	// ---- the vote under the icons
 	{
-		const float Open = EaseOut(Animate(ImGui::GetID("##gh_vote_open"), m_GamePopup == GAME_POPUP_VOTE ? 1.0f : 0.0f, 10.0f)) * (1.0f - Out);
+		const float Open = EaseOutQuart(Animate(ImGui::GetID("##gh_vote_open"), m_GamePopup == GAME_POPUP_VOTE ? 1.0f : 0.0f, 10.0f)) * (1.0f - Out);
 		if(Open > 0.01f && Voting.IsVoting())
 		{
 			const float W = std::min(S(440.0f), Avail.x - S(32.0f)), H = S(148.0f);
@@ -400,7 +394,7 @@ void CXcMenu::RenderGameHome(float Dt)
 			char aTitle[256];
 			str_format(aTitle, sizeof(aTitle), "%s: %s", Tr("Vote"), Voting.VoteDescription());
 			pDraw->PushClipRect(ImVec2(P.x + Pad, P.y), ImVec2(P.x + W - Pad, P.y + H), true);
-			pDraw->AddText(pTitle, pTitle->FontSize, ImVec2(P.x + Pad, P.y + Pad), Rgba(t.m_Text, Open), aTitle);
+			pDraw->AddText(pTitle, pTitle->FontSize, ImVec2(P.x + Pad, P.y + Pad), RawColor(t.m_Text, Open), aTitle);
 			pDraw->PopClipRect();
 			// the yes / no bar
 			const int Yes = Voting.XcYes(), No = Voting.XcNo(), Total = std::max(Yes + No, 1);
@@ -410,12 +404,12 @@ void CXcMenu::RenderGameHome(float Dt)
 			const float CountW = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aCount).x;
 			const float BarW = W - Pad * 3.0f - CountW;
 			const float YesW = BarW * Yes / (float)Total * std::min(1.0f, (Yes + No) / (float)std::max(Total, 1));
-			pDraw->AddRectFilled(ImVec2(P.x + Pad, BarY), ImVec2(P.x + Pad + BarW, BarY + S(6.0f)), Rgba(ImVec4(1, 1, 1, 0.08f), Open), S(3.0f));
+			pDraw->AddRectFilled(ImVec2(P.x + Pad, BarY), ImVec2(P.x + Pad + BarW, BarY + S(6.0f)), RawColor(ImVec4(1, 1, 1, 0.08f), Open), S(3.0f));
 			if(Yes > 0)
-				pDraw->AddRectFilled(ImVec2(P.x + Pad, BarY), ImVec2(P.x + Pad + YesW, BarY + S(6.0f)), Rgba(ImVec4(0.24f, 0.84f, 0.64f, 1.0f), Open), S(3.0f));
+				pDraw->AddRectFilled(ImVec2(P.x + Pad, BarY), ImVec2(P.x + Pad + YesW, BarY + S(6.0f)), RawColor(ImVec4(0.24f, 0.84f, 0.64f, 1.0f), Open), S(3.0f));
 			if(No > 0)
-				pDraw->AddRectFilled(ImVec2(P.x + Pad + YesW, BarY), ImVec2(P.x + Pad + YesW + BarW * No / (float)Total, BarY + S(6.0f)), Rgba(ImVec4(1.0f, 0.30f, 0.30f, 1.0f), Open), S(3.0f));
-			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(P.x + W - Pad - CountW, BarY + S(3.0f) - pSmall->FontSize * 0.5f), Rgba(t.m_TextMuted, Open), aCount);
+				pDraw->AddRectFilled(ImVec2(P.x + Pad + YesW, BarY), ImVec2(P.x + Pad + YesW + BarW * No / (float)Total, BarY + S(6.0f)), RawColor(ImVec4(1.0f, 0.30f, 0.30f, 1.0f), Open), S(3.0f));
+			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(P.x + W - Pad - CountW, BarY + S(3.0f) - pSmall->FontSize * 0.5f), RawColor(t.m_TextMuted, Open), aCount);
 			// yes, no, and the page with all the votes
 			const float ButtonsY = BarY + S(20.0f);
 			const int Taken = Voting.TakenChoice();
@@ -464,7 +458,7 @@ void CXcMenu::RenderGameHome(float Dt)
 		}
 
 		// "disconnect?" under the button, so a slip does not throw you off the server
-		const float Open = EaseOut(Animate(ImGui::GetID("##gh_disc_open"), m_GamePopup == GAME_POPUP_DISCONNECT ? 1.0f : 0.0f, 12.0f)) * (1.0f - Out);
+		const float Open = EaseOutQuart(Animate(ImGui::GetID("##gh_disc_open"), m_GamePopup == GAME_POPUP_DISCONNECT ? 1.0f : 0.0f, 12.0f)) * (1.0f - Out);
 		if(Open > 0.01f)
 		{
 			const float W = S(310.0f), Pad = S(14.0f);
@@ -472,14 +466,14 @@ void CXcMenu::RenderGameHome(float Dt)
 			const float H = Pad * 2.0f + Fonts().m_pTitle->FontSize + S(10.0f) + (Racing ? pSmall->FontSize + S(10.0f) : 0.0f) + S(34.0f);
 			const ImVec2 P = Popup(ImVec2(DiscRect.z - W, DiscRect.w + S(10.0f)), W, H, Open);
 			float Py = P.y + Pad;
-			pDraw->AddText(Fonts().m_pTitle, Fonts().m_pTitle->FontSize, ImVec2(P.x + Pad, Py), Rgba(t.m_Text, Open), Tr("Disconnect from the server?"));
+			pDraw->AddText(Fonts().m_pTitle, Fonts().m_pTitle->FontSize, ImVec2(P.x + Pad, Py), RawColor(t.m_Text, Open), Tr("Disconnect from the server?"));
 			Py += Fonts().m_pTitle->FontSize + S(10.0f);
 			if(Racing)
 			{
 				char aRun[128], aTime[32];
 				FormatRaceTime(aTime, sizeof(aTime), RaceSeconds, -1);
 				str_format(aRun, sizeof(aRun), Tr("The run is not finished: %s will be lost."), aTime);
-				pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(P.x + Pad, Py), Rgba(t.m_TextMuted, Open), aRun);
+				pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(P.x + Pad, Py), RawColor(t.m_TextMuted, Open), aRun);
 				Py += pSmall->FontSize + S(10.0f);
 			}
 			auto [YesClicked, YesW] = SmallButton("##gh_disc_yes", ImVec2(P.x + Pad, Py), Tr("Disconnect"), ImVec4(1.0f, 0.30f, 0.30f, 1.0f), true, false, Open);
@@ -510,12 +504,12 @@ void CXcMenu::RenderGameHome(float Dt)
 			Music.TrackText(aTrack, sizeof(aTrack));
 			const float Cover = S(28.0f);
 			const ImVec2 CoverMin(Origin.x, Base - Cover);
-			pDraw->AddRectFilled(CoverMin, ImVec2(CoverMin.x + Cover, CoverMin.y + Cover), Rgba(ImVec4(1, 1, 1, 0.06f), a), S(7.0f));
-			DrawIcon(pDraw, pSmall, pSmall->FontSize, ImVec2(CoverMin.x + Cover * 0.5f, CoverMin.y + Cover * 0.5f), Rgba(t.m_TextMuted, a), XC_ICON_MUSIC);
+			pDraw->AddRectFilled(CoverMin, ImVec2(CoverMin.x + Cover, CoverMin.y + Cover), RawColor(ImVec4(1, 1, 1, 0.06f), a), S(7.0f));
+			DrawIcon(pDraw, pSmall, pSmall->FontSize, ImVec2(CoverMin.x + Cover * 0.5f, CoverMin.y + Cover * 0.5f), RawColor(t.m_TextMuted, a), XC_ICON_MUSIC);
 			const float TextX = CoverMin.x + Cover + S(10.0f);
 			const float MaxW = Avail.x * 0.45f;
 			pDraw->PushClipRect(ImVec2(TextX, CoverMin.y), ImVec2(TextX + MaxW, Base), true);
-			pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(TextX, CoverMin.y + (Cover - pLabel->FontSize) * 0.5f), Rgba(t.m_TextSecondary, a), aTrack);
+			pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(TextX, CoverMin.y + (Cover - pLabel->FontSize) * 0.5f), RawColor(t.m_TextSecondary, a), aTrack);
 			pDraw->PopClipRect();
 			// how far the track is
 			const double Duration = Music.State().m_Duration;
@@ -524,8 +518,8 @@ void CXcMenu::RenderGameHome(float Dt)
 			{
 				const float TrackW = std::min(pLabel->CalcTextSizeA(pLabel->FontSize, FLT_MAX, 0.0f, aTrack).x, MaxW);
 				const float BarX = TextX + TrackW + S(14.0f), BarW = S(90.0f), BarY = CoverMin.y + Cover * 0.5f - S(1.5f);
-				pDraw->AddRectFilled(ImVec2(BarX, BarY), ImVec2(BarX + BarW, BarY + S(3.0f)), Rgba(ImVec4(1, 1, 1, 0.1f), a), S(1.5f));
-				pDraw->AddRectFilled(ImVec2(BarX, BarY), ImVec2(BarX + BarW * (float)std::clamp(Position / Duration, 0.0, 1.0), BarY + S(3.0f)), Rgba(t.m_TextSecondary, a), S(1.5f));
+				pDraw->AddRectFilled(ImVec2(BarX, BarY), ImVec2(BarX + BarW, BarY + S(3.0f)), RawColor(ImVec4(1, 1, 1, 0.1f), a), S(1.5f));
+				pDraw->AddRectFilled(ImVec2(BarX, BarY), ImVec2(BarX + BarW * (float)std::clamp(Position / Duration, 0.0, 1.0), BarY + S(3.0f)), RawColor(t.m_TextSecondary, a), S(1.5f));
 			}
 		}
 
@@ -546,12 +540,12 @@ void CXcMenu::RenderGameHome(float Dt)
 				aW[i] = pLabel->CalcTextSizeA(pLabel->FontSize, FLT_MAX, 0.0f, apText[i]).x + S(26.0f);
 			const float W = aW[0] + aW[1] + Pad * 2.0f;
 			const ImVec2 Min(Origin.x + Avail.x - W, Base - H + Shift(a));
-			pDraw->AddRectFilled(Min, ImVec2(Min.x + W, Min.y + H), Rgba(ImVec4(1, 1, 1, 0.05f), a), S(11.0f));
-			pDraw->AddRect(Min, ImVec2(Min.x + W, Min.y + H), Rgba(ImVec4(1, 1, 1, 0.07f), a), S(11.0f), 0, 1.0f);
+			pDraw->AddRectFilled(Min, ImVec2(Min.x + W, Min.y + H), RawColor(ImVec4(1, 1, 1, 0.05f), a), S(11.0f));
+			pDraw->AddRect(Min, ImVec2(Min.x + W, Min.y + H), RawColor(ImVec4(1, 1, 1, 0.07f), a), S(11.0f), 0, 1.0f);
 			const float Knob = Animate(ImGui::GetID("##gh_team_knob"), Watching ? 1.0f : 0.0f, 12.0f);
 			const float KnobX = Min.x + Pad + aW[0] * Knob;
 			const float KnobW = aW[0] + (aW[1] - aW[0]) * Knob;
-			pDraw->AddRectFilled(ImVec2(KnobX, Min.y + Pad), ImVec2(KnobX + KnobW, Min.y + H - Pad), Rgba(t.m_Text, a), S(8.0f));
+			pDraw->AddRectFilled(ImVec2(KnobX, Min.y + Pad), ImVec2(KnobX + KnobW, Min.y + H - Pad), RawColor(t.m_Text, a), S(8.0f));
 			float x = Min.x + Pad;
 			const bool Busy = Client()->DummyConnecting();
 			for(int i = 0; i < 2; i++)
@@ -563,7 +557,7 @@ void CXcMenu::RenderGameHome(float Dt)
 				ImGui::PopID();
 				const float On = i == 1 ? Knob : 1.0f - Knob;
 				const ImVec4 TextColor = Mix(Mix(t.m_TextMuted, t.m_Text, Hover), ImVec4(0.06f, 0.07f, 0.1f, 1.0f), On);
-				pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x + S(13.0f), Min.y + (H - pLabel->FontSize) * 0.5f), Rgba(TextColor, a), apText[i]);
+				pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x + S(13.0f), Min.y + (H - pLabel->FontSize) * 0.5f), RawColor(TextColor, a), apText[i]);
 				if(Clicked && (i == 1) != Watching)
 				{
 					PlayUiSound(SOUND_CLICK);
@@ -585,7 +579,7 @@ void CXcMenu::RenderGameHome(float Dt)
 
 	// ---- the map card slides in from the right
 	{
-		const float Open = EaseOut(Animate(ImGui::GetID("##gh_card_open"), m_GameMapCard ? 1.0f : 0.0f, 9.0f)) * (1.0f - Out);
+		const float Open = EaseOutQuart(Animate(ImGui::GetID("##gh_card_open"), m_GameMapCard ? 1.0f : 0.0f, 9.0f)) * (1.0f - Out);
 		if(Open > 0.005f)
 		{
 			const float W = std::min(S(400.0f), Avail.x - S(32.0f));

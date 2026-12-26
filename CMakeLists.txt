@@ -3071,6 +3071,7 @@ if(CLIENT)
     components/xclient/editor/xeditor_solver.cpp
     components/xclient/editor/xeditor_solver.h
     components/xclient/editor/xeditor_teleext.cpp
+    components/xclient/editor/xeditor_tiles.h
     components/xclient/editor/xeditor_tune.cpp
     components/xclient/editor/xeditor_wiki.cpp
     components/xclient/editor/xeditor_wiki_pages.h
@@ -3109,7 +3110,6 @@ if(CLIENT)
     components/xclient/music/media_session.h
     components/xclient/music/media_session_linux.cpp
     components/xclient/music/media_session_windows.cpp
-    components/xclient/music/media_volume_windows.cpp
     components/xclient/music/music.cpp
     components/xclient/music/music.h
     components/xclient/prediction.cpp
@@ -3130,6 +3130,7 @@ if(CLIENT)
     components/xclient/ui/backgrounds.h
     components/xclient/ui/feedback.cpp
     components/xclient/ui/feedback.h
+    components/xclient/ui/fonts.h
     components/xclient/ui/icons.h
     components/xclient/ui/imgui_backend.cpp
     components/xclient/ui/imgui_backend.h
@@ -3150,14 +3151,12 @@ if(CLIENT)
     components/xclient/ui/menu_demoplayer.cpp
     components/xclient/ui/menu_demos.cpp
     components/xclient/ui/menu_game_home.cpp
-    components/xclient/ui/menu_home.cpp
     components/xclient/ui/menu_home_v2.cpp
     components/xclient/ui/menu_start.cpp
     components/xclient/ui/menu_update.cpp
     components/xclient/perf_detail.cpp
     components/xclient/perf_detail.h
     components/xclient/ui/menu_mapinfo.cpp
-    components/xclient/ui/menu_music.cpp
     components/xclient/ui/menu_presets.cpp
     components/xclient/ui/menu_search.cpp
     components/xclient/ui/menu_servers.cpp
@@ -3171,8 +3170,6 @@ if(CLIENT)
     components/xclient/ui/menu_votes.cpp
     components/xclient/ui/menu_warlist.cpp
     components/xclient/ui/menus_classic.cpp
-    components/xclient/ui/player_stats.cpp
-    components/xclient/ui/player_stats.h
     components/xclient/ui/settings_list.h
     components/xclient/ui/theme.cpp
     components/xclient/ui/theme.h
@@ -3244,6 +3241,7 @@ if(CLIENT)
     # tidy-alphabetical-start
     auto_map.cpp
     auto_map.h
+    auto_map_hash.h
     component.cpp
     component.h
     editor.cpp
@@ -3590,7 +3588,6 @@ if(CLIENT)
   list(APPEND TARGETS_OWN game-client)
   list(APPEND TARGETS_LINK game-client)
 endif()
-
 
 ########################################################################
 # SERVER

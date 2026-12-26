@@ -1,4 +1,5 @@
 #include "auto_map.h"
+#include "auto_map_hash.h" // XClient
 
 #include <base/io.h>
 #include <base/log.h>
@@ -14,35 +15,6 @@
 
 #include <cinttypes>
 #include <cstdio> // sscanf
-
-// Based on triple32inc from https://github.com/skeeto/hash-prospector/tree/79a6074062a84907df6e45b756134b74e2956760
-static uint32_t HashUInt32(uint32_t Num)
-{
-	Num++;
-	Num ^= Num >> 17;
-	Num *= 0xed5ad4bbu;
-	Num ^= Num >> 11;
-	Num *= 0xac4c1b51u;
-	Num ^= Num >> 15;
-	Num *= 0x31848babu;
-	Num ^= Num >> 14;
-	return Num;
-}
-
-#define HASH_MAX 65536
-
-static int HashLocation(uint32_t Seed, uint32_t Run, uint32_t Rule, uint32_t X, uint32_t Y)
-{
-	const uint32_t Prime = 31;
-	uint32_t Hash = 1;
-	Hash = Hash * Prime + HashUInt32(Seed);
-	Hash = Hash * Prime + HashUInt32(Run);
-	Hash = Hash * Prime + HashUInt32(Rule);
-	Hash = Hash * Prime + HashUInt32(X);
-	Hash = Hash * Prime + HashUInt32(Y);
-	Hash = HashUInt32(Hash * Prime); // Just to double-check that values are well-distributed
-	return Hash % HASH_MAX;
-}
 
 CAutomapper::CAutomapper(CEditorMap *pMap) :
 	CMapObject(pMap)
@@ -594,7 +566,7 @@ void CAutomapper::Proceed(CLayerTiles *pLayer, CLayerTiles *pGameLayer, int Refe
 						});
 
 					if(RespectRules && PassesModuloCheck &&
-						(pIndexRule->m_RandomProbability >= 1.0f || HashLocation(Seed, h, i, x + SeedOffsetX, y + SeedOffsetY) < HASH_MAX * pIndexRule->m_RandomProbability))
+						(pIndexRule->m_RandomProbability >= 1.0f || AutomapHash::HashLocation(Seed, h, i, x + SeedOffsetX, y + SeedOffsetY) < AutomapHash::HASH_MAX * pIndexRule->m_RandomProbability))
 					{
 						CTile Previous = *pTile;
 						pTile->m_Index = pIndexRule->m_Id;

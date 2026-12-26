@@ -20,6 +20,30 @@ namespace XcHelpers
 	// Who this client is from our point of view: us, our dummy or someone else.
 	ETarget TargetOf(const CGameClient *pGameClient, int ClientId);
 
+	struct SHeadMotionParams
+	{
+		float m_TiltSpeed;
+		float m_TiltLimit;
+		float m_Stiffness;
+		float m_Damping;
+		float m_Impulse;
+		float m_MaxOffset;
+	};
+
+	struct SHeadMotion
+	{
+		bool m_Valid = false;
+		vec2 m_Pos = vec2(0.0f, 0.0f);
+		vec2 m_LastVel = vec2(0.0f, 0.0f);
+		float m_Tilt = 0.0f;
+		float m_Spring = 0.0f;
+		float m_SpringVel = 0.0f;
+
+		void Update(vec2 Pos, vec2 Vel, float Dt, float Strength, const SHeadMotionParams &Params);
+	};
+
+	bool LooksLeft(const CGameClient *pGameClient, int ClientId);
+
 	// Picks the setting matching the target ("mine / dummy / others" toggles).
 	bool ShowFor(const CGameClient *pGameClient, int ClientId, int Self, int Dummy, int Others);
 

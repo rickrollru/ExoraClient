@@ -15,6 +15,8 @@
 #include <generated/protocol7.h>
 
 #include <game/client/animstate.h>
+#include <game/client/components/chat.h>
+#include <game/client/render.h>
 #include <game/client/components/xclient/ui/icons.h>
 #include <game/client/components/xclient/ui/lang.h>
 #include <game/client/components/xclient/ui/theme.h>
@@ -29,15 +31,6 @@ using namespace XcUi;
 
 namespace
 {
-struct STeeDraw
-{
-	CXcHud *m_pHud;
-	int m_ClientId;
-	float m_aPos[2];
-	float m_Size;
-	float m_Alpha;
-};
-
 void FormatMillis(int Millis, bool Centis, char *pBuf, int BufSize)
 {
 	const int Seconds = Millis / 1000;
@@ -107,23 +100,37 @@ int CXcHud::PlayerTimeMillis(const CNetObj_PlayerInfo *pInfo, bool *pCentis) con
 	return -2;
 }
 
-void CXcHud::TeeCallback(const ImDrawList *pList, const ImDrawCmd *pCmd)
+void CXcHud::TeeCallback(const ImDrawList *, const ImDrawCmd *pCmd)
 {
-	(void)pList;
 	const STeeDraw *pData = static_cast<const STeeDraw *>(pCmd->UserCallbackData);
 	CXcHud *pHud = pData->m_pHud;
-	const auto &Client = pHud->GameClient()->m_aClients[pData->m_ClientId];
-	CTeeRenderInfo Info = Client.m_RenderInfo;
+	const CTeeRenderInfo *pInfo;
+	bool Afk = false;
+	if(pData->m_Source == ETeeSource::CHAT)
+	{
+		// Chat keeps the sender's appearance even after the player leaves.
+		const auto &Line = pHud->GameClient()->m_Chat.m_aLines[pData->m_Index];
+		if(!Line.m_pManagedTeeRenderInfo)
+			return;
+		pInfo = &Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
+	}
+	else
+	{
+		const auto &Client = pHud->GameClient()->m_aClients[pData->m_Index];
+		pInfo = &Client.m_RenderInfo;
+		Afk = Client.m_Afk;
+	}
+	CTeeRenderInfo Info = *pInfo;
 	Info.m_Size = pData->m_Size;
 	const CAnimState *pIdle = CAnimState::GetIdle();
 	vec2 OffsetToMid;
 	CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, &Info, OffsetToMid);
-	pHud->RenderTools()->RenderTee(pIdle, &Info, Client.m_Afk ? EMOTE_BLINK : EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(pData->m_aPos[0], pData->m_aPos[1]) + OffsetToMid, pData->m_Alpha);
+	pHud->RenderTools()->RenderTee(pIdle, &Info, Afk ? EMOTE_BLINK : EMOTE_NORMAL, vec2(1.0f, 0.0f), pData->m_Pos + OffsetToMid, pData->m_Alpha);
 }
 
-void CXcHud::AddTee(ImDrawList *pDraw, int ClientId, ImVec2 Center, float Size, float Alpha)
+void CXcHud::AddTee(ImDrawList *pDraw, ETeeSource Source, int Index, ImVec2 Center, float Size, float Alpha)
 {
-	const STeeDraw Data = {this, ClientId, {Center.x, Center.y}, Size, Alpha};
+	const STeeDraw Data = {this, Source, Index, {Center.x, Center.y}, Size, Alpha};
 	pDraw->AddCallback(TeeCallback, (void *)&Data, sizeof(Data));
 	pDraw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 }
@@ -309,7 +316,7 @@ void CXcHud::RenderScoreboard(ImDrawList *pDraw, float Dt)
 
 			// tee
 			const float TeeSize = RowHeight * 0.95f * S;
-			AddTee(pDraw, Id, ImVec2(RowMin.x + (42.0f * U + RowHeight * 0.5f) * S, MidY), TeeSize, RowAlpha * (ClientData.m_Afk ? 0.55f : 1.0f));
+			AddTee(pDraw, ETeeSource::PLAYER, Id, ImVec2(RowMin.x + (42.0f * U + RowHeight * 0.5f) * S, MidY), TeeSize, RowAlpha * (ClientData.m_Afk ? 0.55f : 1.0f));
 
 			// name, friend star, clan
 			float NameX = RowMin.x + (50.0f * U + RowHeight) * S;

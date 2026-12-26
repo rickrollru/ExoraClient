@@ -35,8 +35,6 @@ public:
 
 	float JitterMs() const { return m_JitterMs; }
 	float CorrectionsPerSecond() const { return m_CorrectionRate; }
-	float CorrectionSize() const { return m_CorrectionSize; }
-	int TargetMargin() const { return m_TargetMargin; }
 
 	static void ApplyPreset(int Preset);
 	static int CurrentPreset();
@@ -46,7 +44,6 @@ private:
 	float m_OffsetAvg = 0.0f;
 	bool m_OffsetValid = false;
 	float m_CorrectionRate = 0.0f;
-	float m_CorrectionSize = 0.0f;
 	int m_CorrectionsWindow = 0;
 	float m_WindowStart = 0.0f;
 	float m_NextMarginStep = 0.0f;

@@ -3,6 +3,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_XCLIENT_UI_SETTINGS_LIST_H
 #define GAME_CLIENT_COMPONENTS_XCLIENT_UI_SETTINGS_LIST_H
 
+#include <cstddef>
+
 namespace XcSettingsList
 {
 	enum
@@ -64,7 +66,13 @@ namespace XcSettingsList
 		const SLabel *m_pLabels;
 		int m_NumLabels;
 	};
-} // namespace XcSettingsList
 
+	template<std::size_t N, std::size_t G, std::size_t R, std::size_t H, std::size_t L>
+	SList MakeList(const char *pId, const char *pSearchHint, const SSetting (&aSettings)[N], const SGroup (&aGroups)[G],
+		int OtherGroup, const SRule (&aRules)[R], const char *const (&apHidden)[H], const SLabel (&aLabels)[L])
+	{
+		return {pId, pSearchHint, aSettings, (int)N, aGroups, (int)G, OtherGroup, aRules, (int)R, apHidden, (int)H, aLabels, (int)L};
+	}
+} // namespace XcSettingsList
 
 #endif

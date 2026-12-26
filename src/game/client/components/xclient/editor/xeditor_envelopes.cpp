@@ -34,12 +34,6 @@ const char *const ICON_CLOCK = "\xef\x80\x97";
 const char *const ICON_EXPAND = "\xef\x81\xa5";
 const char *const ICON_CURVES = "\xef\x88\x81"; // chart-line
 
-bool MouseIn(ImVec2 Min, ImVec2 Max)
-{
-	const ImVec2 Mouse = ImGui::GetIO().MousePos;
-	return Mouse.x >= Min.x && Mouse.x < Max.x && Mouse.y >= Min.y && Mouse.y < Max.y;
-}
-
 struct SChannel
 {
 	const char *m_pName;

@@ -29,7 +29,6 @@ public:
 	// the whole amount, and the part the game physics is run for (beyond two ticks the tee only glides on);
 	// the float ones change smoothly (the automatic amount glides, it never steps by whole milliseconds)
 	static int AmountMs();
-	static int PhysicsMs();
 	static float AmountMsF();
 	static float PhysicsMsF();
 	// whole ticks the physics runs ahead for this amount

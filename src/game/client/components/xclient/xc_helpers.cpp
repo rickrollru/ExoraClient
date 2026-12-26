@@ -9,6 +9,7 @@
 #include <game/client/components/xclient/ui/theme.h>
 #include <game/client/gameclient.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace XcHelpers
@@ -21,6 +22,46 @@ namespace XcHelpers
 		if(pGameClient->Client()->DummyConnected() && ClientId == pGameClient->m_aLocalIds[!g_Config.m_ClDummy])
 			return ETarget::DUMMY;
 		return ETarget::OTHER;
+	}
+
+	void SHeadMotion::Update(vec2 Pos, vec2 Vel, float Dt, float Strength, const SHeadMotionParams &Params)
+	{
+		if(!m_Valid || distance(m_Pos, Pos) > 200.0f)
+		{
+			*this = SHeadMotion();
+			m_Valid = true;
+		}
+		else
+		{
+			const float TargetTilt = std::clamp(Vel.x / Params.m_TiltSpeed, -Params.m_TiltLimit, Params.m_TiltLimit) * Strength;
+			m_Tilt = mix(m_Tilt, TargetTilt, SmoothFactor(8.0f, Dt));
+			m_SpringVel -= (Vel.y - m_LastVel.y) * Params.m_Impulse * Strength;
+
+			// Limit the integration step to keep jumps and landings stable at low frame rates.
+			constexpr float STEP = 1.0f / 240.0f;
+			for(float Remaining = Dt; Remaining > 0.0f; Remaining -= STEP)
+			{
+				const float h = std::min(Remaining, STEP);
+				m_SpringVel += (-Params.m_Stiffness * m_Spring - Params.m_Damping * m_SpringVel) * h;
+				m_Spring += m_SpringVel * h;
+			}
+			if(std::abs(m_Spring) > Params.m_MaxOffset)
+			{
+				m_Spring = std::clamp(m_Spring, -Params.m_MaxOffset, Params.m_MaxOffset);
+				m_SpringVel = 0.0f;
+			}
+		}
+		m_Pos = Pos;
+		m_LastVel = Vel;
+	}
+
+	bool LooksLeft(const CGameClient *pGameClient, int ClientId)
+	{
+		// the player you control looks where the mouse is, the others where the server says
+		if(pGameClient->Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId == pGameClient->m_aLocalIds[g_Config.m_ClDummy])
+			return pGameClient->m_Controls.m_aMousePos[g_Config.m_ClDummy].x < 0.0f;
+		const float Angle = pGameClient->m_aClients[ClientId].m_RenderCur.m_Angle / 256.0f;
+		return std::cos(Angle) < 0.0f;
 	}
 
 	bool ShowFor(const CGameClient *pGameClient, int ClientId, int Self, int Dummy, int Others)

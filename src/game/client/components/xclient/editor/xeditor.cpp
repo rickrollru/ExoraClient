@@ -84,12 +84,6 @@ ImVec4 LayerColor(const CEditorMap *pMap, const CLayer *pLayer)
 	return Theme().m_TextSecondary;
 }
 
-bool MouseIn(ImVec2 Min, ImVec2 Max)
-{
-	const ImVec2 Mouse = ImGui::GetIO().MousePos;
-	return Mouse.x >= Min.x && Mouse.x < Max.x && Mouse.y >= Min.y && Mouse.y < Max.y;
-}
-
 // a panel window at a fixed place
 bool BeginPanel(const char *pId, ImVec2 Pos, ImVec2 Size, ImVec4 Background, ImGuiWindowFlags ExtraFlags = 0)
 {
@@ -167,15 +161,7 @@ void CXcEditorUi::UpdateFonts()
 	const float FontScale = std::round(Scale() * 20.0f) / 20.0f;
 	if(m_Gui.FontFamily() != g_Config.m_XcUiFont || m_Gui.FontScale() != FontScale)
 		m_Gui.LoadFonts(g_Config.m_XcUiFont, FontScale);
-	const CImGuiBackend::SFonts &BackendFonts = m_Gui.Fonts();
-	SFonts Fonts;
-	Fonts.m_pBody = BackendFonts.m_pBody;
-	Fonts.m_pLabel = BackendFonts.m_pLabel;
-	Fonts.m_pTitle = BackendFonts.m_pTitle;
-	Fonts.m_pHeader = BackendFonts.m_pHeader;
-	Fonts.m_pSmall = BackendFonts.m_pSmall;
-	Fonts.m_pIcons = BackendFonts.m_pIcons;
-	SetFonts(Fonts);
+	SetFonts(m_Gui.Fonts());
 	SetScale(FontScale);
 	SetTheme(g_Config.m_XcUiTheme, g_Config.m_XcUiAccent);
 	ApplyStyle();
@@ -300,7 +286,6 @@ void CXcEditorUi::Render()
 	const bool Dock = Gui && !E.m_ShowPicker && E.m_ActiveExtraEditor != CEditor::EXTRAEDITOR_NONE;
 	const float DockHeaderUi = 0.0f;
 	float DockUi = Dock ? std::clamp(E.m_aExtraEditorSplits[(int)E.m_ActiveExtraEditor], 100.0f, Screen.h * 0.7f) : 0.0f;
-	m_DockHeight = DockUi * k;
 	m_View = {m_LeftWidth / k, m_TopHeight / k, Screen.w - (m_LeftWidth + m_RightWidth) / k, Screen.h - (m_TopHeight + m_StatusHeight) / k - DockUi};
 	m_Dock = {m_View.x, m_View.y + m_View.h + DockHeaderUi, m_View.w, DockUi - DockHeaderUi};
 	E.m_XcWorkArea = m_View;

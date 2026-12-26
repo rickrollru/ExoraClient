@@ -20,10 +20,7 @@ using namespace XcHelpers;
 static constexpr float HEAD_OFFSET = 27.0f;
 
 // spring that lets the accessory lag behind sudden vertical speed changes
-static constexpr float SPRING_STIFFNESS = 250.0f;
-static constexpr float SPRING_DAMPING = 11.0f;
-static constexpr float SPRING_IMPULSE = 0.12f;
-static constexpr float SPRING_MAX = 8.0f;
+static constexpr SHeadMotionParams ACCESSORY_MOTION = {-2000.0f, 0.3f, 250.0f, 11.0f, 0.12f, 8.0f};
 
 void CAccessory::OnReset()
 {
@@ -34,50 +31,6 @@ void CAccessory::OnReset()
 void CAccessory::OnMapLoad()
 {
 	OnReset();
-}
-
-void CAccessory::UpdateState(int ClientId, vec2 Pos, float Dt)
-{
-	SState &State = m_aStates[ClientId];
-	const vec2 Vel = CharacterVelocity(GameClient(), ClientId);
-	const float Physics = g_Config.m_XcAccessoryPhysics / 100.0f;
-
-	if(!State.m_Valid || distance(State.m_Pos, Pos) > 200.0f)
-	{
-		State = SState();
-		State.m_Valid = true;
-		State.m_Pos = Pos;
-		State.m_LastVel = Vel;
-		return;
-	}
-
-	// Lean against horizontal movement.
-	const float TargetTilt = std::clamp(-Vel.x / 2000.0f, -0.3f, 0.3f) * Physics;
-	State.m_Tilt = mix(State.m_Tilt, TargetTilt, SmoothFactor(8.0f, Dt));
-
-	// a jump or a landing pushes the accessory down, then it springs back
-	const float DeltaVelY = Vel.y - State.m_LastVel.y;
-	State.m_SpringVel += -DeltaVelY * SPRING_IMPULSE * Physics;
-
-	// fixed small steps keep the spring stable on any frame rate
-	constexpr float STEP = 1.0f / 240.0f;
-	float Remaining = Dt;
-	while(Remaining > 0.0f)
-	{
-		const float h = std::min(Remaining, STEP);
-		const float Accel = -SPRING_STIFFNESS * State.m_Spring - SPRING_DAMPING * State.m_SpringVel;
-		State.m_SpringVel += Accel * h;
-		State.m_Spring += State.m_SpringVel * h;
-		Remaining -= h;
-	}
-	if(std::abs(State.m_Spring) > SPRING_MAX)
-	{
-		State.m_Spring = std::clamp(State.m_Spring, -SPRING_MAX, SPRING_MAX);
-		State.m_SpringVel = 0.0f;
-	}
-
-	State.m_Pos = Pos;
-	State.m_LastVel = Vel;
 }
 
 void CAccessory::OnRender()
@@ -114,7 +67,7 @@ void CAccessory::OnRender()
 
 		const CGameClient::CClientData &Data = GameClient()->m_aClients[ClientId];
 		const vec2 Pos = Data.m_RenderPos;
-		UpdateState(ClientId, Pos, Dt);
+		State.Update(Pos, CharacterVelocity(GameClient(), ClientId), Dt, g_Config.m_XcAccessoryPhysics / 100.0f, ACCESSORY_MOTION);
 		m_ColorClient = ClientId;
 
 		const float TeeScale = Data.m_RenderInfo.m_Size / 64.0f;
@@ -124,7 +77,7 @@ void CAccessory::OnRender()
 		State.m_Lift = (High ? 30.0f : 20.0f) * Scale * g_Config.m_XcAccessoryHeight / 100.0f;
 		const float Spring = State.m_Spring * Scale;
 		// pushed down = squashed, pulled up = stretched
-		const float Squash = std::clamp(1.0f - State.m_Spring / SPRING_MAX * 0.2f, 0.8f, 1.2f);
+		const float Squash = std::clamp(1.0f - State.m_Spring / ACCESSORY_MOTION.m_MaxOffset * 0.2f, 0.8f, 1.2f);
 		// the head moves around the tee center when tilting
 		const vec2 Head = Rotate(Pos + vec2(0.0f, -HEAD_OFFSET * TeeScale + Spring), Pos, State.m_Tilt);
 
@@ -134,7 +87,7 @@ void CAccessory::OnRender()
 		case ACCESSORY_HALO: RenderHalo(Head + vec2(0.0f, std::sin(m_Time * 2.2f + ClientId) * 2.0f * Scale), Scale, State.m_Tilt, Squash, Alpha); break;
 		case ACCESSORY_CROWN: RenderCrown(Head, Scale, State.m_Tilt, Squash, Alpha); break;
 		case ACCESSORY_HORNS: RenderHorns(Head, Scale, State.m_Tilt, Squash, Alpha); break;
-		case ACCESSORY_SPROUT: RenderSprout(Head, Scale, State.m_Tilt, Squash, Alpha, State.m_Spring / SPRING_MAX); break;
+		case ACCESSORY_SPROUT: RenderSprout(Head, Scale, State.m_Tilt, Squash, Alpha, State.m_Spring / ACCESSORY_MOTION.m_MaxOffset); break;
 		case ACCESSORY_STARS: RenderStars(Head, Scale, State.m_Tilt, Squash, Alpha); break;
 		case ACCESSORY_FLAME: RenderFlame(Head, Scale, State.m_Tilt, Squash, Alpha, CharacterVelocity(GameClient(), ClientId)); break;
 		case ACCESSORY_BOW: RenderBow(Head, Scale, State.m_Tilt, Squash, Alpha); break;

@@ -1,6 +1,8 @@
 #ifndef GAME_CLIENT_COMPONENTS_XCLIENT_ACCESSORY_H
 #define GAME_CLIENT_COMPONENTS_XCLIENT_ACCESSORY_H
 
+#include "xc_helpers.h"
+
 #include <base/color.h>
 #include <base/vmath.h>
 
@@ -36,14 +38,8 @@ public:
 	void RenderPreview(vec2 TeePos, float TeeSize, float Alpha, float Time);
 
 private:
-	struct SState
+	struct SState : XcHelpers::SHeadMotion
 	{
-		bool m_Valid = false;
-		vec2 m_Pos = vec2(0.0f, 0.0f);
-		vec2 m_LastVel = vec2(0.0f, 0.0f);
-		float m_Tilt = 0.0f;
-		float m_Spring = 0.0f; // vertical offset of the accessory relative to the head
-		float m_SpringVel = 0.0f;
 		float m_Lift = 0.0f; // how high it reaches above the head, the name plate goes over it
 	};
 	SState m_aStates[MAX_CLIENTS];
@@ -55,7 +51,6 @@ public:
 private:
 	float m_Time = 0.0f;
 
-	void UpdateState(int ClientId, vec2 Pos, float Dt);
 	ColorRGBA BaseColor(float Offset, float Alpha) const;
 	int m_ColorClient = -1; // player being drawn, for the skin color mode
 	void RenderCone(vec2 Head, float Scale, float Tilt, float Squash, float Alpha) const;

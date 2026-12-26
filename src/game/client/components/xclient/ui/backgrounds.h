@@ -44,6 +44,7 @@ public:
 	explicit CXcBackgrounds(const char *pFolder = FOLDER, int MaxPictureSize = 2560, int MaxGifSize = 960, bool AllowMaps = true);
 	~CXcBackgrounds();
 
+	bool AllowsMaps() const { return m_AllowMaps; }
 	const char *Folder() const { return m_pFolder; }
 
 	void Init(IGraphics *pGraphics, IStorage *pStorage, IEngine *pEngine);

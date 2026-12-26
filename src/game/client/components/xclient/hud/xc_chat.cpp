@@ -12,7 +12,6 @@
 #include <engine/shared/config.h>
 #include <engine/xc_render.h>
 
-#include <game/client/animstate.h>
 #include <game/client/components/chat.h>
 #include <game/client/components/xclient/ui/icons.h>
 #include <game/client/components/xclient/ui/lang.h>
@@ -32,15 +31,6 @@ using namespace XcUi;
 
 namespace
 {
-struct SChatTee
-{
-	CXcHud *m_pHud;
-	int m_LineIndex;
-	float m_aPos[2];
-	float m_Size;
-	float m_Alpha;
-};
-
 // one wrapped row of a message
 struct SRow
 {
@@ -104,29 +94,6 @@ bool CXcHud::DrawsChat() const
 {
 	return g_Config.m_XcChatNew && g_Config.m_XcHud && m_Backend.IsReady() &&
 	       (Client()->State() == IClient::STATE_ONLINE || Client()->State() == IClient::STATE_DEMOPLAYBACK);
-}
-
-void CXcHud::ChatTeeCallback(const ImDrawList *pList, const ImDrawCmd *pCmd)
-{
-	(void)pList;
-	const SChatTee *pData = static_cast<const SChatTee *>(pCmd->UserCallbackData);
-	CXcHud *pHud = pData->m_pHud;
-	const auto &Line = pHud->GameClient()->m_Chat.m_aLines[pData->m_LineIndex];
-	if(!Line.m_pManagedTeeRenderInfo)
-		return;
-	CTeeRenderInfo Info = Line.m_pManagedTeeRenderInfo->TeeRenderInfo();
-	Info.m_Size = pData->m_Size;
-	const CAnimState *pIdle = CAnimState::GetIdle();
-	vec2 OffsetToMid;
-	CRenderTools::GetRenderTeeOffsetToRenderedTee(pIdle, &Info, OffsetToMid);
-	pHud->RenderTools()->RenderTee(pIdle, &Info, EMOTE_NORMAL, vec2(1.0f, 0.0f), vec2(pData->m_aPos[0], pData->m_aPos[1]) + OffsetToMid, pData->m_Alpha);
-}
-
-void CXcHud::AddChatTee(ImDrawList *pDraw, int LineIndex, ImVec2 Center, float Size, float Alpha)
-{
-	const SChatTee Data = {this, LineIndex, {Center.x, Center.y}, Size, Alpha};
-	pDraw->AddCallback(ChatTeeCallback, (void *)&Data, sizeof(Data));
-	pDraw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 }
 
 void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
@@ -378,7 +345,7 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 			if(Look != XC_CHAT_MINIMAL)
 				pDraw->AddCircleFilled(Center, Avatar * 0.58f, Col(ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, 0.9f), a), 24);
 			if(Line.m_pManagedTeeRenderInfo && Line.m_ClientId >= 0)
-				AddChatTee(pDraw, Item.m_Index, Center, Avatar * 0.95f, a);
+				AddTee(pDraw, ETeeSource::CHAT, Item.m_Index, Center, Avatar * 0.95f, a);
 			else
 			{
 				const char *pIcon = XC_ICON_SERVER;

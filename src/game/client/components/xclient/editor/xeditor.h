@@ -110,7 +110,6 @@ private:
 	bool HoldMouseWhileDragging(bool Changed = false);
 	void RenderPanelSplitters();
 	float m_StatusHeight = 0.0f;
-	float m_DockHeight = 0.0f;
 	// the map view between the panels in editor UI units
 	CUIRect m_View = {0.0f, 0.0f, 0.0f, 0.0f};
 	CUIRect m_Dock = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -406,6 +405,7 @@ private:
 	void RenderTuneSummary(); // the zone of the brush in the properties of the tune layer
 	int FindTuneSetting(int Zone, const char *pName, float *pValue) const;
 	int FindTuneMessage(int Zone, bool Enter, char *pMessage, int MessageSize) const;
+	void SetTuneCommand(int Index, const char *pCommand);
 	void SetTuneParam(int Zone, const char *pName, const float *pValue); // nullptr: back to the default
 	void SetTuneMessage(int Zone, bool Enter, const char *pMessage);
 	void PaintTuneZone(int Zone);

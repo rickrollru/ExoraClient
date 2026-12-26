@@ -5,7 +5,6 @@
 #include "map_preview.h"
 #include "imgui_backend.h"
 #include "map_info.h"
-#include "player_stats.h"
 
 #include <engine/console.h>
 
@@ -136,7 +135,6 @@ private:
 	bool m_ScrollToSelected = false; // the list scrolls to the selected server once (the play button of the home page)
 	bool m_ServersRequested = false; // the home page asks for the list too
 	bool m_BrowserOpened = false;
-	int m_ServerPanel = 0; // the right panel: server, friends, filters
 	bool m_ServerExpanded = false; // the selected row is opened in place
 	bool m_BrowserDrawerOpen = false; // the drawer of filters / friends
 	int m_BrowserDrawerTab = 0;
@@ -216,6 +214,7 @@ private:
 	std::string m_BgDeleteArmed; // "f:<file>" or "m:<map>" waiting for the second click
 	float m_BgDeleteArmedUntil = 0.0f;
 	int EffectiveBackground() const;
+	CXcBackgrounds::EAddResult ImportImage(CXcBackgrounds &Images, const char *pPath, char *pAdded, int AddedSize);
 	void HandleBackgroundFile(const char *pPath);
 	void RemoveBackground(const std::string &Key);
 	bool BackgroundTile(const char *pId, IGraphics::CTextureHandle Texture, float TextureAspect, const char *pName, const char *pBadge, bool Selected, bool Deletable, bool *pDelete, float Width, float UMin = 0.0f, float UMax = 1.0f, float TileAspect = 16.0f / 9.0f, bool Contain = false);
@@ -259,7 +258,6 @@ private:
 	float UiScale() const;
 	void UpdateStyle();
 	void RenderBackground();
-	bool AnimatedBackground() const;
 	void RenderAnimatedBackground(struct ImDrawList *pDraw, float Alpha);
 	void RenderMenuBackground(struct ImDrawList *pDraw, float Alpha); // the chosen animated background (xc_menu_anim_style)
 	float m_BackgroundTime = 0.0f;
@@ -271,9 +269,6 @@ private:
 	void RenderTopbarCard(); // Settings > Interface
 	bool TopbarButtonAction(int Button);
 	void RenderHome();
-	// big home tile: icon, name and a small note, lifts under the mouse; Glow 0..1 marks an active state
-	bool HomeTile(const char *pId, const char *pIcon, const char *pLabel, const char *pNote, float Width, float Height, float Glow = 0.0f);
-	void RenderMusicCard(); // menu_music.cpp
 	// the home page (menu_home_v2.cpp)
 	bool IconSquare(const char *pId, const char *pIcon, float Size, const char *pTip, int Kind = 0);
 	void RenderHomeStage(float Width, float Height);
@@ -371,23 +366,13 @@ private:
 	void AddTeeSkin(struct ImDrawList *pDraw, const ImVec2 &Min, const ImVec2 &Max, const char *pSkin, bool CustomColors, int Body, int Feet); // someone else's tee
 	int m_PlayerTarget = 0; // Settings > Player edits 0 = you, 1 = the dummy
 
-	// player stats from ddnet.org (menu_home.cpp)
 	enum
 	{
-		STATS_LOADING = 0,
+		STATS_LOADING = 0, // map details from ddnet.org
 		STATS_LOADED,
-		STATS_UNKNOWN, // no such player on ddnet.org
+		STATS_UNKNOWN, // unknown map
 		STATS_FAILED,
 	};
-	std::shared_ptr<IHttpRequest> m_pStatsTask;
-	char m_aStatsName[64] = {};
-	int m_StatsState = STATS_LOADING;
-	float m_StatsTime = 0.0f;
-	SPlayerStats m_Stats;
-	void UpdatePlayerStats();
-	void RenderPlayerStats();
-
-	// the current map from ddnet.org (menu_mapinfo.cpp)
 	std::shared_ptr<IHttpRequest> m_pMapTask;
 	char m_aMapInfoName[128] = {};
 	int m_MapInfoState = STATS_LOADING;
@@ -405,10 +390,7 @@ private:
 	void RenderSearch();
 	void RenderServers();
 	void UpdateBrowser();
-	void RenderBrowserTabs(float Width);
 	void RenderBrowserTypes();
-	bool RenderServerCard(const CServerInfo *pInfo, float Width, float Height);
-	void RenderServerDetails(const CServerInfo *pInfo);
 	void RenderServerPlayers(const CServerInfo *pInfo);
 	void RenderBrowserFilters();
 	void RenderBrowserFriends();
@@ -422,6 +404,7 @@ private:
 	// search, dragged by its top on a spring
 	void RenderVisualsWindow(float Dt);
 	void RenderSettingsWindow(float Dt);
+	ImVec2 PreparePanelWindow(float Dt, ImVec2 Display, float W, float H);
 	void RenderPanelWindow(float Dt, bool SettingsKind);
 	void RenderPageWindow(float Dt, const char *pIcon, const char *pTitle, void (CXcMenu::*pfnPage)());
 	int m_LastPageWindow = -1;
@@ -436,7 +419,6 @@ private:
 	float m_aVisWinTarget[2] = {-1.0f, -1.0f};
 	float m_aVisWinVel[2] = {};
 	float m_VisWinOpen = 0.0f;
-	bool m_VisWinDrag = false;
 	char m_aVisSearch[64] = {};
 	int m_VisLastSection = -1;
 	std::string m_VisLastQuery;
@@ -569,6 +551,7 @@ private:
 	char m_aVoteFilter[64] = {};
 	void RenderVotes();
 
+	std::vector<SConfigEntry> ListConfigFiles(const char *pFolder);
 	void RefreshConfigList();
 	void ConfigPath(const char *pName, char *pBuf, int BufSize) const;
 	std::string CurrentConfigText() const;
@@ -580,6 +563,7 @@ private:
 	void RenderPlaceholder(const char *pIcon, const char *pTitle, const char *pText, bool ClassicButton);
 	void BeginSmoothScroll(const char *pId, ImVec2 Size, int ExtraFlags = 0);
 	void EndSmoothScroll();
+	void EndCardScroll();
 	// a list inside a scrolled page: it glides too, and while the mouse is over it the page does not move
 	void BeginInnerScroll(const char *pId, ImVec2 Size, int ExtraFlags = 0);
 	void EndInnerScroll();

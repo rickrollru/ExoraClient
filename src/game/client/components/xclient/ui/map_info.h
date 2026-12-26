@@ -23,7 +23,6 @@ struct SMapInfo
 	int m_Stars = 0; // difficulty 0..5
 	long long m_Release = 0; // unix time, 0 = unknown
 	int m_Finishes = 0;
-	int m_Finishers = 0;
 	float m_MedianTime = 0.0f;
 	std::vector<SRank> m_vRanks; // best players, at most 5
 	std::vector<SRank> m_vTeamRanks; // best teams, at most 3

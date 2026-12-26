@@ -64,7 +64,6 @@ public:
 	// XClient: vote counts for the new menu
 	int XcYes() const { return m_Yes; }
 	int XcNo() const { return m_No; }
-	int XcPass() const { return m_Pass; }
 	int XcTotal() const { return m_Total; }
 	const char *VoteDescription() const { return m_aDescription; }
 	const char *VoteReason() const { return m_aReason; }

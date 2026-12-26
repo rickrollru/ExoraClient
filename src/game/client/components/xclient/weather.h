@@ -11,8 +11,7 @@
 
 #include <vector>
 
-// Screen-space weather (snow, leaves, sakura, ash) drawn over the game world
-// and over the main menu background.
+// Screen-space weather (snow, leaves, sakura, ash) drawn over the game world.
 class CWeather : public CComponent
 {
 public:
@@ -47,9 +46,6 @@ public:
 
 	// own weather pictures, for the gallery in the menu
 	CXcBackgrounds &Images() { return m_Images; }
-
-	// Called by the menus between the menu background and the menu UI.
-	void RenderMenu();
 
 private:
 	struct SParticle

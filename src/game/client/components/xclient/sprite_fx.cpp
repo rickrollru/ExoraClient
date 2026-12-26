@@ -207,11 +207,6 @@ void CXcSprites::QueueLight(vec2 Pos, float Radius, ColorRGBA Color, float Inten
 	PushLight(m_vQueue, Pos, Radius, Color, Intensity);
 }
 
-void CXcSprites::QueueLightLine(vec2 From, vec2 To, float Width, ColorRGBA Color, float Intensity)
-{
-	PushLightLine(m_vQueue, From, To, Width, Color, Intensity);
-}
-
 void CXcSprites::FlushQueue()
 {
 	DrawList(m_vQueue);

@@ -130,18 +130,6 @@ void CWeather::OnRender()
 	Graphics()->MapScreen(SavedScreen);
 }
 
-void CWeather::RenderMenu()
-{
-	m_HasLastCamera = false;
-	if(g_Config.m_XcWeather == WEATHER_OFF || !g_Config.m_XcWeatherInMenu)
-		return;
-
-	const CScreenRect SavedScreen = Graphics()->GetScreen();
-	Step(vec2(0.0f, 0.0f));
-	Draw();
-	Graphics()->MapScreen(SavedScreen);
-}
-
 void CWeather::Spawn(SParticle &Particle, bool Anywhere) const
 {
 	const float SizeScale = g_Config.m_XcWeatherSize / 100.0f;

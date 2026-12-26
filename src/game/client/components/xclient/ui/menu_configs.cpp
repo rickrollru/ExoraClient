@@ -155,25 +155,22 @@ bool CXcMenu::ReadConfig(const char *pName, std::string &Text) const
 	return true;
 }
 
-static int ListConfigCallback(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser)
+std::vector<CXcMenu::SConfigEntry> CXcMenu::ListConfigFiles(const char *pFolder)
 {
-	auto *pList = static_cast<std::vector<std::pair<std::string, long long>> *>(pUser);
-	const char *pName = pInfo->m_pName;
-	const int Length = str_length(pName);
-	if(IsDir || Length <= 4 || str_comp(pName + Length - 4, ".cfg") != 0)
+	std::vector<SConfigEntry> vFiles;
+	Storage()->ListDirectoryInfo(IStorage::TYPE_SAVE, pFolder, [](const CFsFileInfo *pInfo, int IsDir, int, void *pUser) {
+		const char *pName = pInfo->m_pName;
+		const int Length = str_length(pName);
+		if(!IsDir && Length > 4 && str_comp(pName + Length - 4, ".cfg") == 0)
+			static_cast<std::vector<SConfigEntry> *>(pUser)->push_back({std::string(pName, Length - 4), (long long)pInfo->m_TimeModified});
 		return 0;
-	pList->emplace_back(std::string(pName, Length - 4), (long long)pInfo->m_TimeModified);
-	(void)StorageType;
-	return 0;
+	}, &vFiles);
+	return vFiles;
 }
 
 void CXcMenu::RefreshConfigList()
 {
-	std::vector<std::pair<std::string, long long>> vFiles;
-	Storage()->ListDirectoryInfo(IStorage::TYPE_SAVE, CONFIG_FOLDER, ListConfigCallback, &vFiles);
-	m_vConfigs.clear();
-	for(const auto &File : vFiles)
-		m_vConfigs.push_back({File.first, File.second});
+	m_vConfigs = ListConfigFiles(CONFIG_FOLDER);
 	// newest first
 	std::sort(m_vConfigs.begin(), m_vConfigs.end(), [](const SConfigEntry &a, const SConfigEntry &b) { return a.m_Modified > b.m_Modified; });
 	m_ConfigsDirty = false;

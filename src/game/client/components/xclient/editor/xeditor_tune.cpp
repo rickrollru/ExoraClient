@@ -130,14 +130,6 @@ float DefaultValue(const char *pScript)
 	return 0.0f;
 }
 
-const STuneInfo *FindInfo(const char *pScript)
-{
-	for(const STuneInfo &Info : s_aTunes)
-		if(str_comp(Info.m_pScript, pScript) == 0)
-			return &Info;
-	return nullptr;
-}
-
 // 0.5 -> "0.5", 10 -> "10", 0.0333 -> "0.0333"
 void FormatValue(char *pBuf, int Size, float Value)
 {
@@ -237,14 +229,13 @@ int CXcEditorUi::FindTuneMessage(int Zone, bool Enter, char *pMessage, int Messa
 	return -1;
 }
 
-void CXcEditorUi::SetTuneParam(int Zone, const char *pName, const float *pValue)
+void CXcEditorUi::SetTuneCommand(int Index, const char *pCommand)
 {
 	CEditorMap *pMap = m_pEditor->Map();
 	CEditorHistory &History = pMap->m_ServerSettingsHistory;
 	int &Selected = pMap->m_MapSettingsCommandContext.m_CommandSelectedIndex;
 	auto &vSettings = pMap->m_vSettings;
-	const int Index = FindTuneSetting(Zone, pName, nullptr);
-	if(!pValue)
+	if(!pCommand)
 	{
 		if(Index < 0)
 			return;
@@ -254,60 +245,49 @@ void CXcEditorUi::SetTuneParam(int Zone, const char *pName, const float *pValue)
 		pMap->OnModify();
 		return;
 	}
+	if(Index >= 0)
+	{
+		if(str_comp(vSettings[Index].m_aCommand, pCommand) == 0)
+			return;
+		History.RecordAction(std::make_shared<CEditorCommandAction>(pMap, CEditorCommandAction::EType::EDIT, &Selected, Index, vSettings[Index].m_aCommand, pCommand));
+		str_copy(vSettings[Index].m_aCommand, pCommand);
+	}
+	else
+	{
+		vSettings.emplace_back(pCommand);
+		History.RecordAction(std::make_shared<CEditorCommandAction>(pMap, CEditorCommandAction::EType::ADD, &Selected, (int)vSettings.size() - 1, pCommand));
+	}
+	pMap->OnModify();
+}
+
+void CXcEditorUi::SetTuneParam(int Zone, const char *pName, const float *pValue)
+{
+	const int Index = FindTuneSetting(Zone, pName, nullptr);
+	if(!pValue)
+	{
+		SetTuneCommand(Index, nullptr);
+		return;
+	}
 	char aValue[32], aCommand[256];
 	FormatValue(aValue, sizeof(aValue), *pValue);
 	if(Zone == 0)
 		str_format(aCommand, sizeof(aCommand), "tune %s %s", pName, aValue);
 	else
 		str_format(aCommand, sizeof(aCommand), "tune_zone %d %s %s", Zone, pName, aValue);
-	if(Index >= 0)
-	{
-		if(str_comp(vSettings[Index].m_aCommand, aCommand) == 0)
-			return;
-		History.RecordAction(std::make_shared<CEditorCommandAction>(pMap, CEditorCommandAction::EType::EDIT, &Selected, Index, vSettings[Index].m_aCommand, aCommand));
-		str_copy(vSettings[Index].m_aCommand, aCommand);
-	}
-	else
-	{
-		vSettings.emplace_back(aCommand);
-		History.RecordAction(std::make_shared<CEditorCommandAction>(pMap, CEditorCommandAction::EType::ADD, &Selected, (int)vSettings.size() - 1, aCommand));
-	}
-	pMap->OnModify();
+	SetTuneCommand(Index, aCommand);
 }
 
 void CXcEditorUi::SetTuneMessage(int Zone, bool Enter, const char *pMessage)
 {
-	CEditorMap *pMap = m_pEditor->Map();
-	CEditorHistory &History = pMap->m_ServerSettingsHistory;
-	int &Selected = pMap->m_MapSettingsCommandContext.m_CommandSelectedIndex;
-	auto &vSettings = pMap->m_vSettings;
 	const int Index = FindTuneMessage(Zone, Enter, nullptr, 0);
 	if(!pMessage[0])
 	{
-		if(Index >= 0)
-		{
-			History.RecordAction(std::make_shared<CEditorCommandAction>(pMap, CEditorCommandAction::EType::DELETE, &Selected, Index, vSettings[Index].m_aCommand));
-			vSettings.erase(vSettings.begin() + Index);
-			Selected = -1;
-			pMap->OnModify();
-		}
+		SetTuneCommand(Index, nullptr);
 		return;
 	}
 	char aCommand[256];
 	str_format(aCommand, sizeof(aCommand), "%s %d \"%s\"", Enter ? "tune_zone_enter" : "tune_zone_leave", Zone, pMessage);
-	if(Index >= 0)
-	{
-		if(str_comp(vSettings[Index].m_aCommand, aCommand) == 0)
-			return;
-		History.RecordAction(std::make_shared<CEditorCommandAction>(pMap, CEditorCommandAction::EType::EDIT, &Selected, Index, vSettings[Index].m_aCommand, aCommand));
-		str_copy(vSettings[Index].m_aCommand, aCommand);
-	}
-	else
-	{
-		vSettings.emplace_back(aCommand);
-		History.RecordAction(std::make_shared<CEditorCommandAction>(pMap, CEditorCommandAction::EType::ADD, &Selected, (int)vSettings.size() - 1, aCommand));
-	}
-	pMap->OnModify();
+	SetTuneCommand(Index, aCommand);
 }
 
 // select the tune layer (make it when there is none) and take a brush of this zone

@@ -44,11 +44,6 @@ int CXcFastInput::AmountMs()
 	return (int)std::round(AmountMsF());
 }
 
-int CXcFastInput::PhysicsMs()
-{
-	return (int)std::round(PhysicsMsF());
-}
-
 bool CXcFastInput::Others()
 {
 	if(!g_Config.m_XcFastInput)

@@ -33,7 +33,6 @@ bool ParseMapInfo(const json_value &Json, SMapInfo &Info)
 	Info.m_Stars = std::clamp((int)NumberOr0(Json["difficulty"]), 0, 5);
 	Info.m_Release = (long long)NumberOr0(Json["release"]);
 	Info.m_Finishes = (int)NumberOr0(Json["finishes"]);
-	Info.m_Finishers = (int)NumberOr0(Json["finishers"]);
 	Info.m_MedianTime = (float)NumberOr0(Json["median_time"]);
 
 	const json_value &Ranks = Json["ranks"];

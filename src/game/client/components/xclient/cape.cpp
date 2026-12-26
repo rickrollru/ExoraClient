@@ -114,15 +114,6 @@ void CXcCape::OnReset()
 	}
 }
 
-bool CXcCape::LooksLeft(int ClientId) const
-{
-	// the player you control looks where the mouse is, the others where the server says
-	if(Client()->State() != IClient::STATE_DEMOPLAYBACK && ClientId == GameClient()->m_aLocalIds[g_Config.m_ClDummy])
-		return GameClient()->m_Controls.m_aMousePos[g_Config.m_ClDummy].x < 0.0f;
-	const float Angle = GameClient()->m_aClients[ClientId].m_RenderCur.m_Angle / 256.0f;
-	return std::cos(Angle) < 0.0f;
-}
-
 void CXcCape::UpdateMotion(SState &State, vec2 Pos, float Dt, bool Jumped) const
 {
 	const float React = g_Config.m_XcCapeReact / 100.0f;
@@ -983,7 +974,7 @@ void CXcCape::OnRender()
 		const float Scale = Data.m_RenderInfo.m_Size / 64.0f;
 		const vec2 Pos = Data.m_RenderPos;
 		// turning around swings the cloth over to the other side instead of jumping
-		const float BackTarget = LooksLeft(ClientId) ? 1.0f : -1.0f;
+		const float BackTarget = LooksLeft(GameClient(), ClientId) ? 1.0f : -1.0f;
 		State.m_Back += (BackTarget - State.m_Back) * SmoothFactor(10.0f, Dt);
 		State.m_Pull = vec2(0.0f, 0.0f);
 		if(Data.m_RenderCur.m_HookState == HOOK_GRABBED)

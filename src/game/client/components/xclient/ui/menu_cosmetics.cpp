@@ -25,34 +25,13 @@ using namespace XcUi;
 
 void CXcMenu::HandleHatFile(const char *pPath)
 {
-	// "Copy as path" in the Windows explorer puts quotes around the path
-	char aPath[IO_MAX_PATH_LENGTH];
-	str_copy(aPath, str_skip_whitespaces_const(pPath));
-	str_utf8_trim_right(aPath);
-	int Length = str_length(aPath);
-	if(Length >= 2 && aPath[0] == '"' && aPath[Length - 1] == '"')
-	{
-		aPath[Length - 1] = '\0';
-		mem_move(aPath, aPath + 1, Length - 1);
-	}
-	if(aPath[0] == '\0')
-		return;
-
 	char aAdded[128];
-	switch(GameClient()->m_XcHats.Images().AddFile(aPath, aAdded, sizeof(aAdded)))
+	if(ImportImage(GameClient()->m_XcHats.Images(), pPath, aAdded, sizeof(aAdded)) == CXcBackgrounds::ADD_IMAGE)
 	{
-	case CXcBackgrounds::ADD_IMAGE:
 		GameClient()->m_XcHats.SelectHat(aAdded);
 		SetConfigInt("xc_hat", 1);
 		Toast(Tr("Hat added, now put it on the tee"));
 		m_aHatPath[0] = '\0';
-		break;
-	case CXcBackgrounds::ADD_UNSUPPORTED:
-		Toast(Tr("Only png, jpg, gif and bmp files"), TOAST_ERROR);
-		break;
-	default:
-		Toast(Tr("Could not read this file"), TOAST_ERROR);
-		break;
 	}
 }
 

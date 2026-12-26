@@ -2,6 +2,7 @@
 // The host is the authority: he gives every shared tab its id, every whole map a number (epoch), and blocks
 // are only applied to the map with the same number, so a late block never lands on a layer that moved.
 #include "xeditor_coop.h"
+#include "xeditor_tiles.h"
 
 #include <base/io.h>
 #include <base/log.h>
@@ -20,11 +21,7 @@
 #include <game/editor/mapitems/layer_group.h>
 #include <game/editor/mapitems/layer_quads.h>
 #include <game/editor/mapitems/layer_sounds.h>
-#include <game/editor/mapitems/layer_speedup.h>
-#include <game/editor/mapitems/layer_switch.h>
-#include <game/editor/mapitems/layer_tele.h>
 #include <game/editor/mapitems/layer_tiles.h>
-#include <game/editor/mapitems/layer_tune.h>
 #include <game/editor/mapitems/sound.h>
 
 #include <algorithm>
@@ -169,44 +166,7 @@ uint64_t Hash(uint64_t h, const void *p, size_t Size)
 }
 uint64_t HashInt(uint64_t h, int v) { return Hash(h, &v, sizeof(v)); }
 uint64_t HashStr(uint64_t h, const char *p) { return Hash(h, p, str_length(p) + 1); }
-
-// the special data of a tile layer next to its CTile array
-int ExtraSize(const CLayerTiles *pLayer)
-{
-	if(pLayer->m_HasTele)
-		return sizeof(CTeleTile);
-	if(pLayer->m_HasSpeedup)
-		return sizeof(CSpeedupTile);
-	if(pLayer->m_HasSwitch)
-		return sizeof(CSwitchTile);
-	if(pLayer->m_HasTune)
-		return sizeof(CTuneTile);
-	return 0;
 }
-uint8_t *ExtraData(CLayerTiles *pLayer)
-{
-	if(pLayer->m_HasTele)
-		return (uint8_t *)static_cast<CLayerTele *>(pLayer)->m_pTeleTile;
-	if(pLayer->m_HasSpeedup)
-		return (uint8_t *)static_cast<CLayerSpeedup *>(pLayer)->m_pSpeedupTile;
-	if(pLayer->m_HasSwitch)
-		return (uint8_t *)static_cast<CLayerSwitch *>(pLayer)->m_pSwitchTile;
-	if(pLayer->m_HasTune)
-		return (uint8_t *)static_cast<CLayerTune *>(pLayer)->m_pTuneTile;
-	return nullptr;
-}
-
-CLayerTiles *TileLayer(CEditorMap *pMap, int Group, int Layer)
-{
-	if(Group < 0 || Group >= (int)pMap->m_vpGroups.size())
-		return nullptr;
-	const auto &vpLayers = pMap->m_vpGroups[Group]->m_vpLayers;
-	if(Layer < 0 || Layer >= (int)vpLayers.size() || vpLayers[Layer]->m_Type != LAYERTYPE_TILES)
-		return nullptr;
-	return static_cast<CLayerTiles *>(vpLayers[Layer].get());
-}
-}
-
 
 // a quick hash of a big block of memory (the tiles of a layer), 8 bytes at a time
 static uint64_t HashBlock(uint64_t h, const uint8_t *p, size_t Size)
@@ -265,14 +225,6 @@ CXcCoop::SMember *CXcCoop::FindMember(int Id)
 	for(SMember &Member : m_vMembers)
 		if(Member.m_Id == Id)
 			return &Member;
-	return nullptr;
-}
-
-CXcCoop::SConn *CXcCoop::ConnOf(int MemberId)
-{
-	for(auto &pConn : m_vpConns)
-		if(pConn->m_MemberId == MemberId && !pConn->m_Dead)
-			return pConn.get();
 	return nullptr;
 }
 
@@ -1590,7 +1542,7 @@ void CXcCoop::TakeSnapshot(SShared &Shared)
 		const auto &vpLayers = pMap->m_vpGroups[g]->m_vpLayers;
 		for(int l = 0; l < (int)vpLayers.size(); l++)
 		{
-			CLayerTiles *pLayer = TileLayer(pMap, g, l);
+			CLayerTiles *pLayer = XcEditorTiles::TileLayer(pMap, g, l);
 			if(!pLayer || !pLayer->m_pTiles)
 				continue;
 			STileSnap Snap;
@@ -1598,14 +1550,14 @@ void CXcCoop::TakeSnapshot(SShared &Shared)
 			Snap.m_Layer = l;
 			Snap.m_Width = pLayer->m_Width;
 			Snap.m_Height = pLayer->m_Height;
-			const int Extra = ExtraSize(pLayer);
+			const int Extra = XcEditorTiles::ExtraSize(pLayer);
 			Snap.m_CellSize = sizeof(CTile) + Extra;
 			const size_t Cells = (size_t)pLayer->m_Width * pLayer->m_Height;
 			const uint8_t *pTiles = (const uint8_t *)pLayer->m_pTiles;
 			Snap.m_vTiles.assign(pTiles, pTiles + Cells * sizeof(CTile));
 			if(Extra)
 			{
-				const uint8_t *pExtra = ExtraData(pLayer);
+				const uint8_t *pExtra = XcEditorTiles::ExtraData(pLayer);
 				if(!pExtra)
 					continue;
 				Snap.m_vExtra.assign(pExtra, pExtra + Cells * Extra);
@@ -1620,14 +1572,14 @@ bool CXcCoop::TilesDirty(const SShared &Shared) const
 {
 	for(const STileSnap &Snap : Shared.m_vSnaps)
 	{
-		CLayerTiles *pLayer = TileLayer(Shared.m_pMap, Snap.m_Group, Snap.m_Layer);
+		CLayerTiles *pLayer = XcEditorTiles::TileLayer(Shared.m_pMap, Snap.m_Group, Snap.m_Layer);
 		if(!pLayer || !pLayer->m_pTiles || pLayer->m_Width != Snap.m_Width || pLayer->m_Height != Snap.m_Height)
 			return true;
 		if(std::memcmp(pLayer->m_pTiles, Snap.m_vTiles.data(), Snap.m_vTiles.size()) != 0)
 			return true;
 		if(!Snap.m_vExtra.empty())
 		{
-			const uint8_t *pExtra = ExtraData(pLayer);
+			const uint8_t *pExtra = XcEditorTiles::ExtraData(pLayer);
 			if(!pExtra || std::memcmp(pExtra, Snap.m_vExtra.data(), Snap.m_vExtra.size()) != 0)
 				return true;
 		}
@@ -1641,12 +1593,12 @@ bool CXcCoop::DiffTiles(SShared &Shared, std::vector<uint8_t> &vOut)
 	CCoopPacker Out;
 	for(STileSnap &Snap : Shared.m_vSnaps)
 	{
-		CLayerTiles *pLayer = TileLayer(Shared.m_pMap, Snap.m_Group, Snap.m_Layer);
-		if(!pLayer || !pLayer->m_pTiles || pLayer->m_Width != Snap.m_Width || pLayer->m_Height != Snap.m_Height || (int)sizeof(CTile) + ExtraSize(pLayer) != Snap.m_CellSize)
+		CLayerTiles *pLayer = XcEditorTiles::TileLayer(Shared.m_pMap, Snap.m_Group, Snap.m_Layer);
+		if(!pLayer || !pLayer->m_pTiles || pLayer->m_Width != Snap.m_Width || pLayer->m_Height != Snap.m_Height || (int)sizeof(CTile) + XcEditorTiles::ExtraSize(pLayer) != Snap.m_CellSize)
 			continue;
 		const int Extra = Snap.m_CellSize - (int)sizeof(CTile);
 		uint8_t *pTiles = (uint8_t *)pLayer->m_pTiles;
-		uint8_t *pExtra = Extra ? ExtraData(pLayer) : nullptr;
+		uint8_t *pExtra = Extra ? XcEditorTiles::ExtraData(pLayer) : nullptr;
 		if(Extra && !pExtra)
 			continue;
 		const size_t RowTiles = (size_t)Snap.m_Width * sizeof(CTile);
@@ -1726,8 +1678,8 @@ void CXcCoop::ApplyTiles(SShared &Shared, const uint8_t *pData, size_t Size, boo
 		const uint32_t Runs = In.U32();
 		if(In.m_Error)
 			break;
-		CLayerTiles *pLayer = TileLayer(pMap, Group, Layer);
-		const bool Fits = pLayer && pLayer->m_pTiles && (int)sizeof(CTile) + ExtraSize(pLayer) == CellSize && (ExtraSize(pLayer) == 0 || ExtraData(pLayer));
+		CLayerTiles *pLayer = XcEditorTiles::TileLayer(pMap, Group, Layer);
+		const bool Fits = pLayer && pLayer->m_pTiles && (int)sizeof(CTile) + XcEditorTiles::ExtraSize(pLayer) == CellSize && (XcEditorTiles::ExtraSize(pLayer) == 0 || XcEditorTiles::ExtraData(pLayer));
 		const size_t Cells = pLayer ? (size_t)pLayer->m_Width * pLayer->m_Height : 0;
 		STileSnap *pSnap = nullptr;
 		if(Fits && UpdateSnap)
@@ -1743,7 +1695,7 @@ void CXcCoop::ApplyTiles(SShared &Shared, const uint8_t *pData, size_t Size, boo
 			if(!pCells || !Fits || (size_t)Start + Count > Cells)
 				continue;
 			uint8_t *pTiles = (uint8_t *)pLayer->m_pTiles;
-			uint8_t *pExtra = Extra ? ExtraData(pLayer) : nullptr;
+			uint8_t *pExtra = Extra ? XcEditorTiles::ExtraData(pLayer) : nullptr;
 			for(uint32_t i = 0; i < Count; i++)
 			{
 				const size_t Cell = Start + i;

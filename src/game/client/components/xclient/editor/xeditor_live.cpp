@@ -1,6 +1,7 @@
 #include "xeditor_live.h"
 
 #include "xeditor_coop.h"
+#include "xeditor_tiles.h"
 
 #include <base/log.h>
 #include <base/net.h>
@@ -12,11 +13,7 @@
 
 #include <game/editor/editor.h>
 #include <game/editor/mapitems/layer_group.h>
-#include <game/editor/mapitems/layer_speedup.h>
-#include <game/editor/mapitems/layer_switch.h>
-#include <game/editor/mapitems/layer_tele.h>
 #include <game/editor/mapitems/layer_tiles.h>
-#include <game/editor/mapitems/layer_tune.h>
 #include <engine/shared/config.h>
 
 #include <game/xc_live_edit.h>
@@ -27,59 +24,22 @@
 
 namespace
 {
-// the extra data of a physics layer next to its CTile array
-int ExtraSize(const CLayerTiles *pLayer)
-{
-	if(pLayer->m_HasTele)
-		return sizeof(CTeleTile);
-	if(pLayer->m_HasSpeedup)
-		return sizeof(CSpeedupTile);
-	if(pLayer->m_HasSwitch)
-		return sizeof(CSwitchTile);
-	if(pLayer->m_HasTune)
-		return sizeof(CTuneTile);
-	return 0;
-}
-
-const uint8_t *ExtraData(CLayerTiles *pLayer)
-{
-	if(pLayer->m_HasTele)
-		return (const uint8_t *)static_cast<CLayerTele *>(pLayer)->m_pTeleTile;
-	if(pLayer->m_HasSpeedup)
-		return (const uint8_t *)static_cast<CLayerSpeedup *>(pLayer)->m_pSpeedupTile;
-	if(pLayer->m_HasSwitch)
-		return (const uint8_t *)static_cast<CLayerSwitch *>(pLayer)->m_pSwitchTile;
-	if(pLayer->m_HasTune)
-		return (const uint8_t *)static_cast<CLayerTune *>(pLayer)->m_pTuneTile;
-	return nullptr;
-}
-
 int LayerFlags(const CLayerTiles *pLayer)
 {
 	return (pLayer->m_HasGame ? 1 : 0) | (pLayer->m_HasTele ? 2 : 0) | (pLayer->m_HasSpeedup ? 4 : 0) | (pLayer->m_HasFront ? 8 : 0) | (pLayer->m_HasSwitch ? 16 : 0) | (pLayer->m_HasTune ? 32 : 0);
 }
 
-CLayerTiles *TileLayer(CEditorMap *pMap, int Group, int Layer)
-{
-	if(Group < 0 || Group >= (int)pMap->m_vpGroups.size())
-		return nullptr;
-	const auto &vpLayers = pMap->m_vpGroups[Group]->m_vpLayers;
-	if(Layer < 0 || Layer >= (int)vpLayers.size() || vpLayers[Layer]->m_Type != LAYERTYPE_TILES)
-		return nullptr;
-	return static_cast<CLayerTiles *>(vpLayers[Layer].get());
-}
-
 // the cells of a layer, kept apart: the tiles and the extra data
 void ReadLayer(CLayerTiles *pLayer, std::vector<uint8_t> &vTiles, std::vector<uint8_t> &vExtra)
 {
-	const int Extra = ExtraSize(pLayer);
+	const int Extra = XcEditorTiles::ExtraSize(pLayer);
 	const size_t Cells = (size_t)pLayer->m_Width * pLayer->m_Height;
 	const uint8_t *pTiles = (const uint8_t *)pLayer->m_pTiles;
 	vTiles.assign(pTiles, pTiles + Cells * sizeof(CTile));
 	vExtra.clear();
 	if(Extra)
 	{
-		if(const uint8_t *pExtra = ExtraData(pLayer))
+		if(const uint8_t *pExtra = XcEditorTiles::ExtraData(pLayer))
 			vExtra.assign(pExtra, pExtra + Cells * Extra);
 		else
 			vExtra.assign(Cells * Extra, 0);
@@ -103,7 +63,6 @@ void CXcLiveEdit::Stop()
 	m_CoopMapId = 0;
 	m_vSnaps.clear();
 	m_vQueue.clear();
-	m_StructureChanged = false;
 }
 
 CEditorMap *CXcLiveEdit::CurrentMap()
@@ -125,12 +84,11 @@ CEditorMap *CXcLiveEdit::CurrentMap()
 void CXcLiveEdit::TakeSnapshot(CEditorMap *pMap)
 {
 	m_vSnaps.clear();
-	m_StructureChanged = false;
 	for(int g = 0; g < (int)pMap->m_vpGroups.size(); g++)
 	{
 		for(int l = 0; l < (int)pMap->m_vpGroups[g]->m_vpLayers.size(); l++)
 		{
-			CLayerTiles *pLayer = TileLayer(pMap, g, l);
+			CLayerTiles *pLayer = XcEditorTiles::TileLayer(pMap, g, l);
 			if(!pLayer || !pLayer->m_pTiles)
 				continue;
 			SSnap Snap;
@@ -138,7 +96,7 @@ void CXcLiveEdit::TakeSnapshot(CEditorMap *pMap)
 			Snap.m_Layer = l;
 			Snap.m_Width = pLayer->m_Width;
 			Snap.m_Height = pLayer->m_Height;
-			Snap.m_CellSize = sizeof(CTile) + ExtraSize(pLayer);
+			Snap.m_CellSize = sizeof(CTile) + XcEditorTiles::ExtraSize(pLayer);
 			Snap.m_Flags = LayerFlags(pLayer);
 			Snap.m_Image = pLayer->m_Image;
 			Snap.m_Name = pLayer->m_aName;
@@ -156,17 +114,14 @@ void CXcLiveEdit::Diff(CEditorMap *pMap)
 	vPacked.reserve(XcLiveEdit::MAX_MESSAGE_DATA);
 	for(SSnap &Snap : m_vSnaps)
 	{
-		CLayerTiles *pLayer = TileLayer(pMap, Snap.m_Group, Snap.m_Layer);
+		CLayerTiles *pLayer = XcEditorTiles::TileLayer(pMap, Snap.m_Group, Snap.m_Layer);
 		// another layer at this place, or a new size: the server does not have it
 		if(!pLayer || !pLayer->m_pTiles || pLayer->m_Width != Snap.m_Width || pLayer->m_Height != Snap.m_Height ||
-			(int)sizeof(CTile) + ExtraSize(pLayer) != Snap.m_CellSize || LayerFlags(pLayer) != Snap.m_Flags || pLayer->m_Image != Snap.m_Image || Snap.m_Name != pLayer->m_aName)
-		{
-			m_StructureChanged = true;
+			(int)sizeof(CTile) + XcEditorTiles::ExtraSize(pLayer) != Snap.m_CellSize || LayerFlags(pLayer) != Snap.m_Flags || pLayer->m_Image != Snap.m_Image || Snap.m_Name != pLayer->m_aName)
 			continue;
-		}
 		const int Extra = Snap.m_CellSize - (int)sizeof(CTile);
 		const uint8_t *pTiles = (const uint8_t *)pLayer->m_pTiles;
-		const uint8_t *pExtra = Extra ? ExtraData(pLayer) : nullptr;
+		const uint8_t *pExtra = Extra ? XcEditorTiles::ExtraData(pLayer) : nullptr;
 		if(Extra && !pExtra)
 			continue;
 		const size_t RowTiles = (size_t)Snap.m_Width * sizeof(CTile);

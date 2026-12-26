@@ -26,33 +26,22 @@ namespace
 		return Type == TILE_TELECHECKIN || Type == TILE_TELECHECKINEVIL;
 	}
 
-	// the number of the pair (1..254), 0 for a check tele in without the ring: the old editor writes 255 there
-	int ExtNumber(const CTeleTile *pTele, int w, int h, int x, int y)
+	// An extended teleporter is a check-in next to a checkpoint with the same number.
+	int PairedNumber(const CTeleTile *pTele, int w, int h, int x, int y, bool Ring)
 	{
 		const CTeleTile &Tile = pTele[y * w + x];
-		if(!IsCheckIn(Tile.m_Type) || Tile.m_Number < 1 || Tile.m_Number > CLayerTele::XC_TELE_EXT_MAX)
+		if(Tile.m_Number < 1 || Tile.m_Number > CLayerTele::XC_TELE_EXT_MAX)
+			return 0;
+		if(Ring ? Tile.m_Type != TILE_TELECHECK : !IsCheckIn(Tile.m_Type))
 			return 0;
 		for(int dy = -1; dy <= 1; dy++)
 			for(int dx = -1; dx <= 1; dx++)
 			{
 				const int nx = x + dx, ny = y + dy;
-				if((dx || dy) && nx >= 0 && ny >= 0 && nx < w && ny < h && pTele[ny * w + nx].m_Type == TILE_TELECHECK && pTele[ny * w + nx].m_Number == Tile.m_Number)
-					return Tile.m_Number;
-			}
-		return 0;
-	}
-
-	// the pair whose ring this tele checkpoint is, 0 if it is a real one
-	int RingNumber(const CTeleTile *pTele, int w, int h, int x, int y)
-	{
-		const CTeleTile &Tile = pTele[y * w + x];
-		if(Tile.m_Type != TILE_TELECHECK)
-			return 0;
-		for(int dy = -1; dy <= 1; dy++)
-			for(int dx = -1; dx <= 1; dx++)
-			{
-				const int nx = x + dx, ny = y + dy;
-				if((dx || dy) && nx >= 0 && ny >= 0 && nx < w && ny < h && IsCheckIn(pTele[ny * w + nx].m_Type) && pTele[ny * w + nx].m_Number == Tile.m_Number && Tile.m_Number <= CLayerTele::XC_TELE_EXT_MAX)
+				if((!dx && !dy) || nx < 0 || ny < 0 || nx >= w || ny >= h)
+					continue;
+				const CTeleTile &Other = pTele[ny * w + nx];
+				if(Other.m_Number == Tile.m_Number && (Ring ? IsCheckIn(Other.m_Type) : Other.m_Type == TILE_TELECHECK))
 					return Tile.m_Number;
 			}
 		return 0;
@@ -111,7 +100,7 @@ void CLayerTele::XcSyncRings(int sx, int sy, int w, int h)
 						// only pairs: a check tele in the brush did not make keeps its plain look
 						const auto RowIt = m_History.find(ny);
 						const bool Painted = RowIt != m_History.end() && RowIt->second.contains(nx);
-						if(Painted || ExtNumber(m_pTeleTile, m_Width, m_Height, nx, ny))
+						if(Painted || PairedNumber(m_pTeleTile, m_Width, m_Height, nx, ny, false))
 							Want = Near.m_Number;
 					}
 					const auto RowIt = m_History.find(ny);
@@ -165,7 +154,7 @@ bool CLayerTele::XcRenderOverlay(int OverlayRenderFlags)
 		Cache.m_Used.reset();
 		for(int y = 0; y < m_Height; y++)
 			for(int x = 0; x < m_Width; x++)
-				if(const int Number = ExtNumber(m_pTeleTile, m_Width, m_Height, x, y))
+				if(const int Number = PairedNumber(m_pTeleTile, m_Width, m_Height, x, y, false))
 					Cache.m_Used.set(Number);
 	}
 	if(Cache.m_Used.none())
@@ -195,10 +184,10 @@ bool CLayerTele::XcRenderOverlay(int OverlayRenderFlags)
 			const CTeleTile &Tile = m_pTeleTile[y * m_Width + x];
 			int Shown = 0;
 			if(IsCheckIn(Tile.m_Type))
-				Shown = ExtNumber(m_pTeleTile, m_Width, m_Height, x, y) ? Tile.m_Number + 255 : 0;
+				Shown = PairedNumber(m_pTeleTile, m_Width, m_Height, x, y, false) ? Tile.m_Number + 255 : 0;
 			else if(Tile.m_Type == TILE_TELECHECKOUT && Tile.m_Number && Cache.m_Used.test(Tile.m_Number))
 				Shown = Tile.m_Number + 255;
-			else if(Tile.m_Type == TILE_TELECHECK && RingNumber(m_pTeleTile, m_Width, m_Height, x, y))
+			else if(Tile.m_Type == TILE_TELECHECK && PairedNumber(m_pTeleTile, m_Width, m_Height, x, y, true))
 				Shown = 0; // the ring is part of the in, the number is written there
 			else if(Tile.m_Number && IsTeleTileNumberUsedAny(Tile.m_Type))
 				Shown = Tile.m_Number;

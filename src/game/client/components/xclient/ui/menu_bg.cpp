@@ -42,23 +42,33 @@ int CXcMenu::EffectiveBackground() const
 	}
 }
 
-void CXcMenu::HandleBackgroundFile(const char *pPath)
+CXcBackgrounds::EAddResult CXcMenu::ImportImage(CXcBackgrounds &Images, const char *pPath, char *pAdded, int AddedSize)
 {
 	// "Copy as path" in the Windows explorer puts quotes around the path
 	char aPath[IO_MAX_PATH_LENGTH];
 	str_copy(aPath, str_skip_whitespaces_const(pPath));
 	str_utf8_trim_right(aPath);
-	int Length = str_length(aPath);
+	const int Length = str_length(aPath);
 	if(Length >= 2 && aPath[0] == '"' && aPath[Length - 1] == '"')
 	{
 		aPath[Length - 1] = '\0';
 		mem_move(aPath, aPath + 1, Length - 1);
 	}
 	if(aPath[0] == '\0')
-		return;
+		return CXcBackgrounds::ADD_FAILED;
 
+	const auto Result = Images.AddFile(aPath, pAdded, AddedSize);
+	if(Result == CXcBackgrounds::ADD_UNSUPPORTED)
+		Toast(Images.AllowsMaps() ? Tr("Only png, jpg, gif, bmp and map files") : Tr("Only png, jpg, gif and bmp files"), TOAST_ERROR);
+	else if(Result == CXcBackgrounds::ADD_FAILED)
+		Toast(Tr("Could not read this file"), TOAST_ERROR);
+	return Result;
+}
+
+void CXcMenu::HandleBackgroundFile(const char *pPath)
+{
 	char aAdded[128];
-	switch(m_Backgrounds.AddFile(aPath, aAdded, sizeof(aAdded)))
+	switch(ImportImage(m_Backgrounds, pPath, aAdded, sizeof(aAdded)))
 	{
 	case CXcBackgrounds::ADD_IMAGE:
 		SetConfigString("xc_menu_bg_file", aAdded);
@@ -74,11 +84,7 @@ void CXcMenu::HandleBackgroundFile(const char *pPath)
 		Toast(Tr("Map added"));
 		m_aBgPath[0] = '\0';
 		break;
-	case CXcBackgrounds::ADD_UNSUPPORTED:
-		Toast(Tr("Only png, jpg, gif, bmp and map files"), TOAST_ERROR);
-		break;
 	default:
-		Toast(Tr("Could not read this file"), TOAST_ERROR);
 		break;
 	}
 }

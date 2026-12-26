@@ -32,21 +32,9 @@ float XcHash(int i, int Salt);
 
 namespace
 {
-	// fast at first, gently settling at the end
-	float EaseOut(float x)
-	{
-		x = std::clamp(x, 0.0f, 1.0f);
-		return 1.0f - std::pow(1.0f - x, 4.0f);
-	}
-	float Smooth(float x)
-	{
-		x = std::clamp(x, 0.0f, 1.0f);
-		return x * x * (3.0f - 2.0f * x);
-	}
 	// a part of a page: it comes in after Delay, over Length
-	float Stagger(float Time, float Delay, float Length = 0.75f) { return EaseOut((Time - Delay) / Length); }
+	float Stagger(float Time, float Delay, float Length = 0.75f) { return EaseOutQuart((Time - Delay) / Length); }
 
-	ImU32 Rgba(const ImVec4 &c, float a) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * std::clamp(a, 0.0f, 1.0f))); }
 }
 
 bool CXcMenu::MinimalHome() const
@@ -88,8 +76,8 @@ void CXcMenu::RenderStartScreen(float Dt)
 			PlayUiSound(SOUND_CLICK);
 		}
 	}
-	const float Appear = EaseOut(m_StartTime / 1.1f);
-	const float Leave = m_StartLeave < 0.0f ? 0.0f : Smooth(m_StartLeave / 0.9f);
+	const float Appear = EaseOutQuart(m_StartTime / 1.1f);
+	const float Leave = m_StartLeave < 0.0f ? 0.0f : SmoothStep01(m_StartLeave / 0.9f);
 	// the home starts to come in while the clock is still leaving
 	if(m_StartLeave > 0.25f && m_StartLocked && m_HomeTime <= 0.0f)
 		m_HomeTime = 0.0001f;
@@ -100,7 +88,7 @@ void CXcMenu::RenderStartScreen(float Dt)
 	}
 
 	// the background stays a little darker while the clock is up
-	pDraw->AddRectFilled(ImVec2(0, 0), Size, Rgba(t.m_Background, 0.38f * (1.0f - Leave)));
+	pDraw->AddRectFilled(ImVec2(0, 0), Size, RawColor(t.m_Background, 0.38f * (1.0f - Leave)));
 
 	const float Alpha = Appear * (1.0f - Leave);
 	const float Rise = (1.0f - Appear) * S(18.0f) + Leave * S(70.0f);
@@ -134,16 +122,16 @@ void CXcMenu::RenderStartScreen(float Dt)
 	const float Top = Size.y * 0.5f - ClockSize * 0.62f - Rise;
 	float x = (Size.x - TotalW) * 0.5f;
 	const ImVec4 White = t.m_Text;
-	pDraw->AddText(pClock, ClockSize, ImVec2(x, Top), Rgba(White, Alpha), aHours);
+	pDraw->AddText(pClock, ClockSize, ImVec2(x, Top), RawColor(White, Alpha), aHours);
 	x += HoursW + Gap;
 	const float Breath = 0.45f + 0.55f * (0.5f + 0.5f * std::cos(m_StartTime * 3.14159f));
-	pDraw->AddText(pClock, ClockSize, ImVec2(x, Top - ClockSize * 0.02f), Rgba(White, Alpha * Breath), ":");
+	pDraw->AddText(pClock, ClockSize, ImVec2(x, Top - ClockSize * 0.02f), RawColor(White, Alpha * Breath), ":");
 	x += ColonW + Gap;
-	pDraw->AddText(pClock, ClockSize, ImVec2(x, Top), Rgba(White, Alpha), aMinutes);
+	pDraw->AddText(pClock, ClockSize, ImVec2(x, Top), RawColor(White, Alpha), aMinutes);
 	if(pSuffix[0])
 	{
 		ImFont *pSmall = Fonts().m_pTitle;
-		pDraw->AddText(pSmall, pSmall->FontSize * 1.2f, ImVec2(x + MinutesW + S(10.0f), Top + ClockSize * 0.2f), Rgba(t.m_TextSecondary, Alpha), pSuffix);
+		pDraw->AddText(pSmall, pSmall->FontSize * 1.2f, ImVec2(x + MinutesW + S(10.0f), Top + ClockSize * 0.2f), RawColor(t.m_TextSecondary, Alpha), pSuffix);
 	}
 
 	// the date and a quiet hint
@@ -160,7 +148,7 @@ void CXcMenu::RenderStartScreen(float Dt)
 		ImFont *pDateFont = Fonts().m_pLabel;
 		const float DateSize = pDateFont->FontSize * 1.15f;
 		const float DateW = pDateFont->CalcTextSizeA(DateSize, FLT_MAX, 0.0f, aDate).x;
-		pDraw->AddText(pDateFont, DateSize, ImVec2((Size.x - DateW) * 0.5f, y), Rgba(t.m_TextSecondary, Alpha * Stagger(m_StartTime, 0.25f, 1.0f)), aDate);
+		pDraw->AddText(pDateFont, DateSize, ImVec2((Size.x - DateW) * 0.5f, y), RawColor(t.m_TextSecondary, Alpha * Stagger(m_StartTime, 0.25f, 1.0f)), aDate);
 		y += DateSize + S(36.0f);
 	}
 	else
@@ -169,7 +157,7 @@ void CXcMenu::RenderStartScreen(float Dt)
 	ImFont *pHintFont = Fonts().m_pSmall;
 	const float HintW = pHintFont->CalcTextSizeA(pHintFont->FontSize, FLT_MAX, 0.0f, pHint).x;
 	const float Pulse = 0.45f + 0.55f * (0.5f + 0.5f * std::cos(m_StartTime * 2.4f));
-	pDraw->AddText(pHintFont, pHintFont->FontSize, ImVec2((Size.x - HintW) * 0.5f, y), Rgba(t.m_TextMuted, Alpha * Pulse * Stagger(m_StartTime, 0.8f, 1.0f)), pHint);
+	pDraw->AddText(pHintFont, pHintFont->FontSize, ImVec2((Size.x - HintW) * 0.5f, y), RawColor(t.m_TextMuted, Alpha * Pulse * Stagger(m_StartTime, 0.8f, 1.0f)), pHint);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -188,7 +176,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 	if(m_HomeLeaveTo >= 0)
 	{
 		m_HomeLeave += Dt;
-		Out = Smooth(m_HomeLeave / 0.32f);
+		Out = SmoothStep01(m_HomeLeave / 0.32f);
 		if(m_HomeLeave >= 0.32f)
 		{
 			m_Page = m_HomeLeaveTo;
@@ -229,7 +217,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		const float Mark = NickH * 0.95f, MarkGap = S(10.0f);
 		const float Left = Cx - (NameW + Mark + MarkGap) * 0.5f;
 		DrawLogo(pDraw, ImVec2(Left + Mark * 0.5f, y + NickH * 0.5f + Shift(a)), Mark, t.m_Accent, a, true);
-		pDraw->AddText(pFont, pFont->FontSize, ImVec2(Left + Mark + MarkGap, y + Shift(a)), Rgba(t.m_Text, a), pName);
+		pDraw->AddText(pFont, pFont->FontSize, ImVec2(Left + Mark + MarkGap, y + Shift(a)), RawColor(t.m_Text, a), pName);
 		y += NickH + S(22.0f);
 	}
 	// Play: lifts a little under the mouse, gives way when pressed
@@ -248,10 +236,10 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		const ImVec2 Half(W * 0.5f * Scale, PlayH * 0.5f * Scale);
 		if(Hover > 0.01f)
 			XcSoftCircle(pDraw, ImVec2(C.x, C.y + S(8.0f)), W * 0.62f, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.22f * Hover * a));
-		pDraw->AddRectFilled(ImVec2(C.x - Half.x, C.y - Half.y), ImVec2(C.x + Half.x, C.y + Half.y), Rgba(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), S(14.0f) * Scale);
+		pDraw->AddRectFilled(ImVec2(C.x - Half.x, C.y - Half.y), ImVec2(C.x + Half.x, C.y + Half.y), RawColor(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), S(14.0f) * Scale);
 		const float FontSize = pFont->FontSize * 1.1f * Scale;
 		const ImVec2 Dim = pFont->CalcTextSizeA(FontSize, FLT_MAX, 0.0f, pLabel);
-		pDraw->AddText(pFont, FontSize, ImVec2(C.x - Dim.x * 0.5f, C.y - Dim.y * 0.5f), Rgba(ImVec4(0.06f, 0.07f, 0.1f, 1.0f), a), pLabel);
+		pDraw->AddText(pFont, FontSize, ImVec2(C.x - Dim.x * 0.5f, C.y - Dim.y * 0.5f), RawColor(ImVec4(0.06f, 0.07f, 0.1f, 1.0f), a), pLabel);
 		if(Clicked)
 		{
 			const char *pLast = g_Config.m_UiServerAddress;
@@ -305,14 +293,14 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			const float Scale = 1.0f - 0.06f * Press;
 			const ImVec2 C(x + IconSize * 0.5f, y + IconSize * 0.5f - Hover * S(3.0f) + Shift(Each));
 			const float Half = IconSize * 0.5f * Scale;
-			pDraw->AddRectFilled(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), Rgba(ImVec4(1, 1, 1, 0.05f + 0.06f * Hover), Each), S(13.0f));
-			pDraw->AddRect(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), Rgba(ImVec4(1, 1, 1, 0.07f + 0.07f * Hover), Each), S(13.0f), 0, 1.0f);
-			DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, C, Rgba(Mix(t.m_TextSecondary, t.m_Text, Hover), Each), aIcons[i].m_pIcon);
+			pDraw->AddRectFilled(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), RawColor(ImVec4(1, 1, 1, 0.05f + 0.06f * Hover), Each), S(13.0f));
+			pDraw->AddRect(ImVec2(C.x - Half, C.y - Half), ImVec2(C.x + Half, C.y + Half), RawColor(ImVec4(1, 1, 1, 0.07f + 0.07f * Hover), Each), S(13.0f), 0, 1.0f);
+			DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, C, RawColor(Mix(t.m_TextSecondary, t.m_Text, Hover), Each), aIcons[i].m_pIcon);
 			if(Hover > 0.01f)
 			{
 				ImFont *pSmall = Fonts().m_pSmall;
 				const ImVec2 Dim = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aIcons[i].m_pName);
-				pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(C.x - Dim.x * 0.5f, y + IconSize + S(8.0f) + (1.0f - Hover) * S(-4.0f)), Rgba(t.m_TextSecondary, Hover * Each), aIcons[i].m_pName);
+				pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(C.x - Dim.x * 0.5f, y + IconSize + S(8.0f) + (1.0f - Hover) * S(-4.0f)), RawColor(t.m_TextSecondary, Hover * Each), aIcons[i].m_pName);
 			}
 			if(!Clicked)
 				continue;
@@ -344,9 +332,9 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		{
 			char aBuf[64];
 			str_format(aBuf, sizeof(aBuf), Tr("%d in Exora now"), Online);
-			pDraw->AddCircleFilled(ImVec2(x + S(4.0f), Base + pSmall->FontSize * 0.5f), S(3.5f), Rgba(ImVec4(0.24f, 0.84f, 0.64f, 1.0f), a * (0.65f + 0.35f * std::sin(Client()->GlobalTime() * 2.0f))));
+			pDraw->AddCircleFilled(ImVec2(x + S(4.0f), Base + pSmall->FontSize * 0.5f), S(3.5f), RawColor(ImVec4(0.24f, 0.84f, 0.64f, 1.0f), a * (0.65f + 0.35f * std::sin(Client()->GlobalTime() * 2.0f))));
 			x += S(14.0f);
-			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x, Base), Rgba(t.m_TextMuted, a), aBuf);
+			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x, Base), RawColor(t.m_TextMuted, a), aBuf);
 			x += pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aBuf).x + S(18.0f);
 		}
 		const CXcMusic &Music = GameClient()->m_XcMusic;
@@ -354,8 +342,8 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		{
 			char aTrack[256];
 			Music.TrackText(aTrack, sizeof(aTrack));
-			DrawIcon(pDraw, pSmall, pSmall->FontSize, ImVec2(x + S(6.0f), Base + pSmall->FontSize * 0.5f), Rgba(t.m_TextMuted, a), XC_ICON_MUSIC);
-			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x + S(18.0f), Base), Rgba(t.m_TextMuted, a), aTrack);
+			DrawIcon(pDraw, pSmall, pSmall->FontSize, ImVec2(x + S(6.0f), Base + pSmall->FontSize * 0.5f), RawColor(t.m_TextMuted, a), XC_ICON_MUSIC);
+			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x + S(18.0f), Base), RawColor(t.m_TextMuted, a), aTrack);
 		}
 	}
 	// Enter plays, like the big button
@@ -420,7 +408,7 @@ void CXcMenu::RenderTeesBackground(ImDrawList *pDraw, float Alpha)
 			const float Bob = std::sin(Time * (0.6f + 0.5f * XcHash(i, 17)) + i) * S(8.0f) * (0.5f + Depth);
 			const ImVec2 C(u * Size.x - (s_Mouse.x - 0.5f) * Parallax + std::sin(Time * 0.23f + i * 1.7f) * S(12.0f), v * Size.y - (s_Mouse.y - 0.5f) * Parallax + Bob);
 			// fade in and out at the edges of the wrap, so nothing pops
-			const float EdgeFade = std::min({Smooth(v * 6.0f), Smooth((1.0f - v) * 6.0f), 1.0f});
+			const float EdgeFade = std::min({SmoothStep01(v * 6.0f), SmoothStep01((1.0f - v) * 6.0f), 1.0f});
 			const float TeeAlpha = Alpha * (Light ? 0.35f + 0.45f * Depth : 0.22f + 0.5f * Depth) * EdgeFade;
 			if(TeeAlpha < 0.01f)
 				continue;

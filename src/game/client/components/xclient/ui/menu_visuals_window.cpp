@@ -37,35 +37,8 @@ namespace
 void CXcMenu::RenderVisualsWindow(float Dt) { RenderPanelWindow(Dt, false); }
 void CXcMenu::RenderSettingsWindow(float Dt) { RenderPanelWindow(Dt, true); }
 
-// the visuals or the settings in one compact window: the same look, the same moves
-void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
+ImVec2 CXcMenu::PreparePanelWindow(float Dt, ImVec2 Display, float W, float H)
 {
-	const STheme &t = Theme();
-	const int Kind = SettingsKind ? 1 : 0;
-	ImGuiIO &Io = ImGui::GetIO();
-	const ImVec2 Display = Io.DisplaySize;
-	const float W = std::min(S((float)g_Config.m_XcUiWindowW), Display.x - S(32.0f));
-	const float H = std::min(S((float)g_Config.m_XcUiWindowH), Display.y - S(40.0f));
-	const float RailW = S(64.0f), ColW = S(220.0f), TopH = S(60.0f);
-	const char *apVisIcons[NUM_VISUALS] = {XC_ICON_SLIDERS, XC_ICON_USER, XC_ICON_BOLT, XC_ICON_HAT, XC_ICON_HAMMER, XC_ICON_CROSSHAIR, XC_ICON_GLOBE, XC_ICON_STAR, XC_ICON_USERS};
-	const char *apVisLabels[NUM_VISUALS] = {Tr("General"), Tr("Tee"), Tr("Movement"), Tr("Cosmetics"), Tr("Weapons"), Tr("Crosshair"), Tr("World"), Tr("Events"), Tr("Names")};
-	const char *apSetIcons[NUM_SETTINGS] = {XC_ICON_PALETTE, XC_ICON_IMAGE, XC_ICON_USER, XC_ICON_GLOBE, XC_ICON_KEYBOARD, XC_ICON_VOLUME, XC_ICON_COMMENTS, XC_ICON_DESKTOP, XC_ICON_LAYERS, XC_ICON_BRUSH, XC_ICON_CROSSHAIR, XC_ICON_SLIDERS, XC_ICON_GEAR};
-	const char *apSetLabels[NUM_SETTINGS] = {Tr("Interface"), Tr("Background"), Tr("Player"), Tr("Online"), Tr("Controls"), Tr("Sound"), Tr("Chat"), Tr("Graphics"), Tr("HUD"), Tr("Textures"), Tr("War list"), "TClient", "DDNet"};
-	const char *const *apIcons = SettingsKind ? apSetIcons : apVisIcons;
-	const char *const *apLabels = SettingsKind ? apSetLabels : apVisLabels;
-	const int NumSections = SettingsKind ? (int)NUM_SETTINGS : (int)NUM_VISUALS;
-	int &Section = SettingsKind ? m_SettingsSection : m_VisualsSection;
-	std::string &Picked = m_aVisPickedCard[Kind];
-	const auto RenderSection = [&](int i) {
-		if(SettingsKind)
-			RenderSettingsSection(i);
-		else
-			RenderVisualsSection(i);
-	};
-	// the war list is one page of its own (a form and the rows): shown whole, the column scrolls to its parts
-	const auto Whole = [&](int i) { return SettingsKind && i == SETTINGS_WARLIST; };
-
-	// the place: the middle at first, then where it was dragged; it follows on a spring
 	if(m_aVisWinTarget[0] < 0.0f || m_VisWinOpen <= 0.0f)
 	{
 		m_aVisWinTarget[0] = (Display.x - W) * 0.5f;
@@ -102,13 +75,45 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	m_VisWinOpen = std::min(m_VisWinOpen + Dt / 0.4f, 1.0f);
 	const float Open = EaseOut(m_VisWinOpen);
 	const ImVec2 Min(m_aVisWinPos[0], m_aVisWinPos[1] + (1.0f - Open) * S(14.0f));
-	const ImVec2 Max(Min.x + W, Min.y + H);
 
 	ImGui::GetStyle().Alpha *= Open;
 	ImGui::SetNextWindowPos(Min);
 	ImGui::SetNextWindowSize(ImVec2(W, H));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+	return Min;
+}
+
+// the visuals or the settings in one compact window: the same look, the same moves
+void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
+{
+	const STheme &t = Theme();
+	const int Kind = SettingsKind ? 1 : 0;
+	ImGuiIO &Io = ImGui::GetIO();
+	const ImVec2 Display = Io.DisplaySize;
+	const float W = std::min(S((float)g_Config.m_XcUiWindowW), Display.x - S(32.0f));
+	const float H = std::min(S((float)g_Config.m_XcUiWindowH), Display.y - S(40.0f));
+	const float RailW = S(64.0f), ColW = S(220.0f), TopH = S(60.0f);
+	const char *apVisIcons[NUM_VISUALS] = {XC_ICON_SLIDERS, XC_ICON_USER, XC_ICON_BOLT, XC_ICON_HAT, XC_ICON_HAMMER, XC_ICON_CROSSHAIR, XC_ICON_GLOBE, XC_ICON_STAR, XC_ICON_USERS};
+	const char *apVisLabels[NUM_VISUALS] = {Tr("General"), Tr("Tee"), Tr("Movement"), Tr("Cosmetics"), Tr("Weapons"), Tr("Crosshair"), Tr("World"), Tr("Events"), Tr("Names")};
+	const char *apSetIcons[NUM_SETTINGS] = {XC_ICON_PALETTE, XC_ICON_IMAGE, XC_ICON_USER, XC_ICON_GLOBE, XC_ICON_KEYBOARD, XC_ICON_VOLUME, XC_ICON_COMMENTS, XC_ICON_DESKTOP, XC_ICON_LAYERS, XC_ICON_BRUSH, XC_ICON_CROSSHAIR, XC_ICON_SLIDERS, XC_ICON_GEAR};
+	const char *apSetLabels[NUM_SETTINGS] = {Tr("Interface"), Tr("Background"), Tr("Player"), Tr("Online"), Tr("Controls"), Tr("Sound"), Tr("Chat"), Tr("Graphics"), Tr("HUD"), Tr("Textures"), Tr("War list"), "TClient", "DDNet"};
+	const char *const *apIcons = SettingsKind ? apSetIcons : apVisIcons;
+	const char *const *apLabels = SettingsKind ? apSetLabels : apVisLabels;
+	const int NumSections = SettingsKind ? (int)NUM_SETTINGS : (int)NUM_VISUALS;
+	int &Section = SettingsKind ? m_SettingsSection : m_VisualsSection;
+	std::string &Picked = m_aVisPickedCard[Kind];
+	const auto RenderSection = [&](int i) {
+		if(SettingsKind)
+			RenderSettingsSection(i);
+		else
+			RenderVisualsSection(i);
+	};
+	// the war list is one page of its own (a form and the rows): shown whole, the column scrolls to its parts
+	const auto Whole = [&](int i) { return SettingsKind && i == SETTINGS_WARLIST; };
+
+	const ImVec2 Min = PreparePanelWindow(Dt, Display, W, H);
+	const ImVec2 Max(Min.x + W, Min.y + H);
 	ImGui::Begin("##xc_visuals_window", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
 	ImGui::PopStyleVar(2);
 	ImGui::PushFont(Fonts().m_pBody);
@@ -390,17 +395,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		}
 		if(SettingsKind || Section != VISUALS_COSMETICS)
 			m_WheelCaptured = false;
-		if(m_ScrollToHighlight)
-		{
-			const float CardY = HighlightedCardY();
-			if(CardY >= 0.0f)
-			{
-				m_ScrollTarget = std::max(CardY - S(12.0f), 0.0f);
-				m_ScrollToHighlight = false;
-			}
-		}
-		ImGui::Dummy(ImVec2(0.0f, S(12.0f)));
-		EndSmoothScroll();
+		EndCardScroll();
 		// the list of the column for the next frame
 		std::vector<std::pair<std::string, std::string>> vCards;
 		for(const SDrawnCard &Card : DrawnCards())
@@ -424,47 +419,8 @@ void CXcMenu::RenderPageWindow(float Dt, const char *pIcon, const char *pTitle, 
 	const float W = std::min(S((float)g_Config.m_XcUiWindowW), Display.x - S(32.0f));
 	const float H = std::min(S((float)g_Config.m_XcUiWindowH), Display.y - S(40.0f));
 	const float TopH = S(60.0f);
-	if(m_aVisWinTarget[0] < 0.0f || m_VisWinOpen <= 0.0f)
-	{
-		m_aVisWinTarget[0] = (Display.x - W) * 0.5f;
-		m_aVisWinTarget[1] = (Display.y - H) * 0.5f;
-	}
-	const float Edge = S(8.0f);
-	m_aVisWinTarget[0] = std::clamp(m_aVisWinTarget[0], Edge, std::max(Edge, Display.x - W - Edge));
-	m_aVisWinTarget[1] = std::clamp(m_aVisWinTarget[1], Edge, std::max(Edge, Display.y - H - Edge));
-	if(m_VisWinOpen <= 0.0f)
-	{
-		m_aVisWinPos[0] = m_aVisWinTarget[0];
-		m_aVisWinPos[1] = m_aVisWinTarget[1];
-		m_aVisWinVel[0] = m_aVisWinVel[1] = 0.0f;
-	}
-	const float Stiff = AnimationSpeed() > 0.0f ? 260.0f : 0.0f;
-	for(int a = 0; a < 2; a++)
-	{
-		if(Stiff <= 0.0f)
-		{
-			m_aVisWinPos[a] = m_aVisWinTarget[a];
-			continue;
-		}
-		const float Damp = 2.0f * std::sqrt(Stiff) * 0.85f;
-		const int Steps = std::max(1, (int)std::ceil(Dt / 0.008f));
-		for(int s = 0; s < Steps; s++)
-		{
-			const float h = Dt / Steps;
-			m_aVisWinVel[a] += ((m_aVisWinTarget[a] - m_aVisWinPos[a]) * Stiff - m_aVisWinVel[a] * Damp) * h;
-			m_aVisWinPos[a] += m_aVisWinVel[a] * h;
-		}
-	}
-	m_VisWinOpen = std::min(m_VisWinOpen + Dt / 0.4f, 1.0f);
-	const float Open = EaseOut(m_VisWinOpen);
-	const ImVec2 Min(m_aVisWinPos[0], m_aVisWinPos[1] + (1.0f - Open) * S(14.0f));
+	const ImVec2 Min = PreparePanelWindow(Dt, Display, W, H);
 	const ImVec2 Max(Min.x + W, Min.y + H);
-
-	ImGui::GetStyle().Alpha *= Open;
-	ImGui::SetNextWindowPos(Min);
-	ImGui::SetNextWindowSize(ImVec2(W, H));
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 	ImGui::Begin("##xc_page_window", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
 	ImGui::PopStyleVar(2);
 	ImGui::PushFont(Fonts().m_pBody);

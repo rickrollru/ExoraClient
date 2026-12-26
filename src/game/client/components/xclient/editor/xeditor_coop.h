@@ -93,7 +93,6 @@ public:
 	uint32_t PlayingMapId() const { return m_PlayingMapId; }
 	// playing it now: online on the server of the room with the editor closed
 	bool PlayingNow() const;
-	int NumSharedMaps() const { return (int)m_vpShared.size(); }
 	// a message for the user after the session ended (or empty)
 	std::string TakeNotice();
 	// what happens right now, for the status line ("getting the map 40%")
@@ -239,7 +238,6 @@ private:
 	void HandleMap(SConn &Conn, const uint8_t *pData, size_t Size);
 	void SendMembers();
 	SMember *FindMember(int Id);
-	SConn *ConnOf(int MemberId);
 
 	uint64_t StateHash(const CEditorMap *pMap) const;
 	uint64_t FullHash(SShared &Shared) const;

@@ -93,35 +93,23 @@ static std::string CosmeticsSummary(const std::string &Text)
 	return Summary;
 }
 
-static int ListCosmeticsCallback(const CFsFileInfo *pInfo, int IsDir, int StorageType, void *pUser)
-{
-	auto *pList = static_cast<std::vector<std::pair<std::string, long long>> *>(pUser);
-	const char *pName = pInfo->m_pName;
-	const int Length = str_length(pName);
-	if(!IsDir && Length > 4 && str_comp(pName + Length - 4, ".cfg") == 0)
-		pList->emplace_back(std::string(pName, Length - 4), (long long)pInfo->m_TimeModified);
-	(void)StorageType;
-	return 0;
-}
-
 void CXcMenu::LoadCosmeticPresets()
 {
 	m_CosmeticPresetsLoaded = true;
 	m_vCosmeticPresets.clear();
-	std::vector<std::pair<std::string, long long>> vFiles;
-	Storage()->ListDirectoryInfo(IStorage::TYPE_SAVE, COSMETICS_FOLDER, ListCosmeticsCallback, &vFiles);
+	auto vFiles = ListConfigFiles(COSMETICS_FOLDER);
 	// the oldest first, so a new set goes to the end of the row
-	std::sort(vFiles.begin(), vFiles.end(), [](const auto &a, const auto &b) { return a.second < b.second; });
+	std::sort(vFiles.begin(), vFiles.end(), [](const auto &a, const auto &b) { return a.m_Modified < b.m_Modified; });
 	for(const auto &File : vFiles)
 	{
 		char aPath[IO_MAX_PATH_LENGTH];
-		str_format(aPath, sizeof(aPath), "%s/%s.cfg", COSMETICS_FOLDER, File.first.c_str());
+		str_format(aPath, sizeof(aPath), "%s/%s.cfg", COSMETICS_FOLDER, File.m_Name.c_str());
 		void *pData;
 		unsigned Size;
 		if(!Storage()->ReadFile(aPath, IStorage::TYPE_SAVE, &pData, &Size))
 			continue;
 		SCosmeticPreset Preset;
-		Preset.m_Name = File.first;
+		Preset.m_Name = File.m_Name;
 		// only the settings of the cosmetics get through, even when the file was edited by hand
 		const std::string Text = FilterConfig(std::string((const char *)pData, Size));
 		free(pData);

@@ -111,7 +111,6 @@ private:
 	CXcBackgrounds m_Pictures;
 	CXcParticles m_Particles;
 
-	bool LooksLeft(int ClientId) const;
 	void UpdateMotion(SState &State, vec2 Pos, float Dt, bool Jumped) const;
 
 	// cape

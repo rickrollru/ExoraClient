@@ -159,9 +159,10 @@ namespace XcUi
 		return (Min.y + Max.y) * 0.5f;
 	}
 
-	void DrawIconBesideText(ImDrawList *pDraw, ImFont *pFont, float Size, float x, float SlotWidth, float TextY, ImU32 Color, const char *pIcon)
+	bool MouseIn(ImVec2 Min, ImVec2 Max)
 	{
-		DrawIcon(pDraw, pFont, Size, ImVec2(x + SlotWidth * 0.5f, TextY + TextMiddle(pFont, Size)), Color, pIcon);
+		const ImVec2 Mouse = ImGui::GetIO().MousePos;
+		return Mouse.x >= Min.x && Mouse.x < Max.x && Mouse.y >= Min.y && Mouse.y < Max.y;
 	}
 
 	static SFonts s_Fonts;
@@ -184,11 +185,6 @@ namespace XcUi
 		if(std::abs(Target - Value) < 0.0005f)
 			Value = Target;
 		return Value;
-	}
-
-	void ResetAnimations()
-	{
-		s_Animations.clear();
 	}
 
 	// ---------------------------------------------------------------------------------------------
@@ -438,18 +434,6 @@ namespace XcUi
 			return false;
 		*pValue = NewValue;
 		PlayUiSound(SOUND_TICK);
-		return true;
-	}
-
-	bool SliderFloat(const char *pLabel, float *pValue, float Min, float Max, const char *pFormat)
-	{
-		char aValue[64];
-		std::snprintf(aValue, sizeof(aValue), pFormat, *pValue);
-		float Fraction = Max > Min ? (*pValue - Min) / (Max - Min) : 0.0f;
-		ImGuiID Id;
-		if(!SliderBehavior(pLabel, &Fraction, aValue, &Id))
-			return false;
-		*pValue = Min + Fraction * (Max - Min);
 		return true;
 	}
 

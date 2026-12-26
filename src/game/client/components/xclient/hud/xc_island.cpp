@@ -43,11 +43,6 @@ namespace
 	{
 		return Value < Target ? std::min(Value + Dt * Speed, Target) : std::max(Value - Dt * Speed, Target);
 	}
-	float Smooth(float x)
-	{
-		x = std::clamp(x, 0.0f, 1.0f);
-		return x * x * (3.0f - 2.0f * x);
-	}
 }
 
 bool CXcHud::IslandHas(char Part) const
@@ -270,7 +265,7 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 	const float Rounding = std::min(H * 0.5f, 26.0f * U);
 
 	// glass: only around a notification and the player (the small island is loose parts); it grows out of the parts
-	const float Shell = Smooth(std::max(m_aIslandLayer[1], m_aIslandLayer[2]));
+	const float Shell = SmoothStep01(std::max(m_aIslandLayer[1], m_aIslandLayer[2]));
 	if(Shell > 0.01f)
 	{
 		if(Alpha * Shell > 0.5f && GameClient()->m_FxRenderer.ModuleActive())
@@ -305,8 +300,8 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 	// ---- layer 0: the small island, loose parts over the game
 	if(m_aIslandLayer[0] > 0.01f)
 	{
-		const float a = Alpha * Smooth(m_aIslandLayer[0]);
-		const float Lift = (1.0f - Smooth(m_aIslandLayer[0])) * -6.0f * U;
+		const float a = Alpha * SmoothStep01(m_aIslandLayer[0]);
+		const float Lift = (1.0f - SmoothStep01(m_aIslandLayer[0])) * -6.0f * U;
 		const float MidY = Min.y + CompactH * 0.5f + Lift;
 		const bool Glass = GameClient()->m_FxRenderer.ModuleActive() && a > 0.5f;
 		const auto Plate = [&](ImVec2 PMin, ImVec2 PMax, const ImVec4 &Tint) {
@@ -337,8 +332,8 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 				const float TextY = MidY - TextSize * 0.55f;
 				pDraw->PushClipRect(ImVec2(TX, PMin.y), ImVec2(PMax.x - EqW - 14.0f * U, PMax.y), true);
 				// the old text leaves upward first, then the new one comes in from below: never both at once
-				const float Out = Smooth(std::min(m_IslandPillSwap * 2.0f, 1.0f));
-				const float Swap = Smooth(std::max(m_IslandPillSwap * 2.0f - 1.0f, 0.0f));
+				const float Out = SmoothStep01(std::min(m_IslandPillSwap * 2.0f, 1.0f));
+				const float Swap = SmoothStep01(std::max(m_IslandPillSwap * 2.0f - 1.0f, 0.0f));
 				if(Out < 1.0f && m_aIslandPillOld[0])
 					pDraw->AddText(pLabel, TextSize, ImVec2(TX, TextY - Out * 12.0f * U), Col(t.m_Text, a * (1.0f - Out)), m_aIslandPillOld);
 				const ImVec2 TP(TX, TextY + (1.0f - Swap) * 12.0f * U);
@@ -400,8 +395,8 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 	// ---- layer 1: a notification
 	if(m_aIslandLayer[1] > 0.01f)
 	{
-		const float a = Alpha * Smooth(m_aIslandLayer[1]);
-		const float Drop = (1.0f - Smooth(m_aIslandLayer[1])) * 8.0f * U;
+		const float a = Alpha * SmoothStep01(m_aIslandLayer[1]);
+		const float Drop = (1.0f - SmoothStep01(m_aIslandLayer[1])) * 8.0f * U;
 		const float MidY = Min.y + CompactH * 0.5f + Drop;
 		float x = (Min.x + Max.x) * 0.5f - NoteW * 0.5f + 16.0f * U;
 		pDraw->AddCircleFilled(ImVec2(x + 11.0f * U, MidY), 11.0f * U, Col(ImVec4(NoteColor.x, NoteColor.y, NoteColor.z, 0.18f), a), 24);
@@ -415,8 +410,8 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 	// ---- layer 2: the player
 	if(m_aIslandLayer[2] > 0.01f)
 	{
-		const float a = Alpha * Smooth(m_aIslandLayer[2]);
-		const float Grow = 0.94f + 0.06f * Smooth(m_aIslandLayer[2]);
+		const float a = Alpha * SmoothStep01(m_aIslandLayer[2]);
+		const float Grow = 0.94f + 0.06f * SmoothStep01(m_aIslandLayer[2]);
 		const float L = (Min.x + Max.x) * 0.5f - PlayerW * 0.5f * Grow + 16.0f * U;
 		float y = Min.y + 16.0f * U;
 		const float ArtS = 56.0f * U;

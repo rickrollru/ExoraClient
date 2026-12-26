@@ -36,20 +36,16 @@
 #define XC_ICON_CLOCK "\xef\x80\x97" // U+F017
 #define XC_ICON_GAUGE "\xef\x98\xa5" // U+F625
 #define XC_ICON_CROSSHAIR "\xef\x81\x9b" // U+F05B
-#define XC_ICON_ARROWS "\xef\x81\x87" // U+F047
 #define XC_ICON_IMAGE "\xef\x80\xbe" // U+F03E
 #define XC_ICON_TRASH "\xef\x87\xb8" // U+F1F8
 #define XC_ICON_PLUS "\xef\x81\xa7" // U+F067
 #define XC_ICON_FILM "\xef\x80\x88" // U+F008
-#define XC_ICON_VOLUME_MUTE "\xef\x9a\xa9" // U+F6A9 volume-xmark
 #define XC_ICON_LOCK "\xef\x80\xa3" // U+F023
 #define XC_ICON_FILTER "\xef\x82\xb0" // U+F0B0
 #define XC_ICON_HEART "\xef\x80\x84" // U+F004
-#define XC_ICON_COPY "\xef\x83\x85" // U+F0C5
 #define XC_ICON_USER_PLUS "\xef\x88\xb4" // U+F234
 #define XC_ICON_USER_XMARK "\xef\x88\xb5" // U+F235
 #define XC_ICON_FLAG_CHECK "\xef\x84\x9e" // U+F11E flag-checkered
-#define XC_ICON_INFO "\xef\x81\x9a" // U+F05A circle-info
 #define XC_ICON_CHECK "\xef\x80\x8c" // U+F00C
 #define XC_ICON_MUSIC "\xef\x80\x81" // U+F001
 #define XC_ICON_PAUSE "\xef\x81\x8c" // U+F04C
@@ -58,7 +54,6 @@
 #define XC_ICON_SLIDERS "\xef\x87\x9e" // U+F1DE
 #define XC_ICON_CODE "\xef\x84\xa1" // U+F121
 #define XC_ICON_HAT "\xef\x9b\xa8" // U+F6E8
-#define XC_ICON_FOLDER_OPEN "\xef\x81\xbc" // U+F07C
 #define XC_ICON_BRUSH "\xef\x95\x9d" // U+F55D
 
 #define XC_ICON_STOP "\xef\x81\x8d" // U+F04D
@@ -70,7 +65,6 @@
 #define XC_ICON_BRACKET_LEFT "\x5b"
 #define XC_ICON_BRACKET_RIGHT "\x5d"
 #define XC_ICON_CAMERA "\xef\x80\xb0" // U+F030
-#define XC_ICON_FLOPPY "\xef\x83\x87" // U+F0C7
 #define XC_ICON_MINUS "\xef\x81\xa8" // U+F068
 
 #endif
