@@ -81,6 +81,7 @@ namespace
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_SOUND, "##fx_event_sounds", "Event sounds", "Short sounds when you freeze, finish, set a record or teleport", "звуки событий фриз финиш рекорд телепорт sounds events"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_EVENTS, "##fx_checkpoint", "Checkpoints", "A ring and rising sparks when your tee passes a time checkpoint", "чекпоинт контрольная точка вспышка checkpoint cp flash"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_EVENTS, "##fx_dummy_arrow", "Arrows to players", "Glowing arrows at the screen edge show where the dummy, team mates and friends are", "стрелка дамми напарник друзья команда за экраном arrow dummy partner team friends"},
+		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_CONFIGS, nullptr, "Visual configs", "Save and share visual effects and cosmetics only.", "конфиг визуалы эффекты косметика пресет visual configs effects import export"},
 		{CXcMenu::PAGE_CONFIGS, -1, nullptr, "Configs", "Save, load and share your settings", "конфиги конфиг config import export импорт экспорт код code"},
 		{CXcMenu::PAGE_DEMOS, -1, nullptr, "Demos", "Watch, rename and delete recorded demos", "демки демо demo replay запись повтор"},
 		{CXcMenu::PAGE_VOTES, -1, nullptr, "Votes", "Vote yes or no, start server votes, kick or move players to the spectators", "голосование голос голосовать кик зрители vote votes kick spectate"},
@@ -213,7 +214,7 @@ namespace
 		// one name per section: a missing one would be a null string and crash the search
 		static const char *const s_apSectionNames[] = {"Interface", "Background", "Player", "Online", "Controls", "Sound", "Chat", "Graphics", "HUD", "Textures", "War list", "TClient", "DDNet"};
 		static_assert(std::size(s_apSectionNames) == CXcMenu::NUM_SETTINGS, "every settings section needs a name");
-		static const char *const s_apVisualNames[] = {"General", "Tee", "Movement", "Cosmetics", "Weapons", "Crosshair", "World", "Events", "Names"};
+		static const char *const s_apVisualNames[] = {"General", "Tee", "Movement", "Cosmetics", "Weapons", "Crosshair", "World", "Events", "Names", "Configs"};
 		static_assert(std::size(s_apVisualNames) == CXcMenu::NUM_VISUALS, "every visuals section needs a name");
 		if(Entry.m_Section >= 0)
 			str_format(aPath, sizeof(aPath), "%s  >  %s", Tr(s_apPageNames[Entry.m_Page]), Tr(Entry.m_Page == CXcMenu::PAGE_VISUALS ? s_apVisualNames[Entry.m_Section] : s_apSectionNames[Entry.m_Section]));

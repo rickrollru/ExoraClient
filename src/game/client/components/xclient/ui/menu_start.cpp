@@ -192,7 +192,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 
 	const float TeeBox = std::min(S(210.0f), Avail.y * 0.32f);
 	const float NickH = Fonts().m_pHeader->FontSize;
-	const float PlayH = S(50.0f), IconSize = std::clamp((Avail.x - S(50.0f)) / 6.0f, S(24.0f), S(46.0f));
+	const float PlayH = S(50.0f), IconSize = std::clamp((Avail.x - S(40.0f)) / 5.0f, S(24.0f), S(46.0f));
 	const float BlockH = TeeBox + S(10.0f) + NickH + S(22.0f) + PlayH + S(18.0f) + IconSize;
 	float y = Origin.y + std::max((Avail.y - BlockH) * 0.46f, 0.0f);
 	const float Cx = Origin.x + Avail.x * 0.5f;
@@ -231,12 +231,13 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		const float Hover = Animate(ImGui::GetID("##min_play_h"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 12.0f);
 		const float Press = Animate(ImGui::GetID("##min_play_p"), ImGui::IsItemActive() ? 1.0f : 0.0f, 22.0f);
 		const float Scale = 1.0f + 0.012f * Hover - 0.025f * Press;
-		const float Lift = Hover * S(1.0f) - Shift(a);
+		const float Lift = Hover * S(2.0f) - Shift(a);
 		const ImVec2 C(Cx, y + PlayH * 0.5f - Lift);
 		const ImVec2 Half(W * 0.5f * Scale, PlayH * 0.5f * Scale);
 		const float Radius = S(14.0f) * Scale;
 		const ImVec2 Left(C.x - Half.x, C.y - Half.y), Right(C.x + Half.x, C.y + Half.y);
-		const ImVec4 Surface = Mix(t.m_Text, t.m_Panel, 0.065f * Hover + 0.04f * Press);
+		const ImVec4 Highlight = Mix(t.m_Accent, t.m_Panel, 0.18f);
+		const ImVec4 Surface = Mix(Mix(t.m_Text, Highlight, 0.24f * Hover), t.m_Panel, 0.08f * Press);
 		pDraw->AddRectFilled(Left, Right, RawColor(Surface, a), Radius);
 
 		// Track the pointer in button space so resizing and the entrance animation cannot displace the sheen.
@@ -246,12 +247,11 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		if(Hover > 0.005f)
 		{
 			// A soft, slightly diagonal reflection. Fade out before the rounded ends.
-			const ImVec4 Light = t.m_Dark ? ImVec4(1, 1, 1, 1) : Mix(t.m_Text, t.m_Panel, 0.18f);
 			const float Span = Half.x - Radius;
 			const auto Sheen = [&](float X, float Y) {
 				const float D = (X - 0.76f * Follow + Y * 0.095f) * 2.45f;
 				const float Edge = std::clamp((1.0f - std::abs(X)) * 4.0f, 0.0f, 1.0f);
-				return RawColor(Light, a * Hover * (0.78f - 0.18f * Y) * Edge * std::exp(-D * D));
+				return RawColor(Highlight, a * Hover * (0.22f - 0.05f * Y) * Edge * std::exp(-D * D));
 			};
 			float PrevX = C.x - Span;
 			ImU32 Top = Sheen(-1, -1), Bottom = Sheen(-1, 1);
@@ -294,7 +294,6 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			ACT_SERVERS = 0,
 			ACT_EDITOR,
 			ACT_DEMOS,
-			ACT_PRESETS,
 			ACT_SETTINGS,
 			ACT_QUIT,
 		};
@@ -302,7 +301,6 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			{XC_ICON_SERVER, Tr("Servers"), ACT_SERVERS},
 			{XC_ICON_MAP, Tr("Map editor"), ACT_EDITOR},
 			{XC_ICON_FILM, Tr("Demos"), ACT_DEMOS},
-			{XC_ICON_PALETTE, Tr("Theme presets"), ACT_PRESETS},
 			{XC_ICON_GEAR, Tr("Settings"), ACT_SETTINGS},
 			{XC_ICON_POWER, Tr("Quit"), ACT_QUIT},
 		};
@@ -338,7 +336,6 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			{
 			case ACT_SERVERS: LeaveHome(PAGE_SERVERS); break;
 			case ACT_DEMOS: LeaveHome(PAGE_DEMOS); break;
-			case ACT_PRESETS: OpenThemePresets(); break;
 			case ACT_SETTINGS: LeaveHome(PAGE_SETTINGS); break;
 			case ACT_EDITOR:
 				PlayUiSound(SOUND_CLICK);

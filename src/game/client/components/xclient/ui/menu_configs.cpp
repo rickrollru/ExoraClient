@@ -20,10 +20,13 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <string_view>
+#include <unordered_set>
 
 using namespace XcUi;
 
 static const char *const CONFIG_FOLDER = "xclient/configs";
+static const char *const VISUAL_FOLDER = "xclient/visuals";
 static const char *const CODE_PREFIX = "XC1:";
 
 // --------------------------------------------------------------------------------------------
@@ -31,7 +34,7 @@ static const char *const CODE_PREFIX = "XC1:";
 
 void CXcMenu::ConfigPath(const char *pName, char *pBuf, int BufSize) const
 {
-	str_format(pBuf, BufSize, "%s/%s.cfg", CONFIG_FOLDER, pName);
+	str_format(pBuf, BufSize, "%s/%s.cfg", m_VisualConfigs ? VISUAL_FOLDER : CONFIG_FOLDER, pName);
 }
 
 // settings that belong to this client and never go into a config or a code: the id and the secret of the shared
@@ -68,7 +71,34 @@ std::string CXcMenu::CurrentConfigText() const
 	return Text;
 }
 
-std::string CXcMenu::FilterConfig(const std::string &Text)
+// Only registered visual settings may be saved or applied, including when importing a full XC1 code.
+static bool VisualSetting(std::string_view Name)
+{
+	static const std::unordered_set<std::string_view> s_Registered = {
+#define MACRO_CONFIG_INT(Name, ScriptName, ...) #ScriptName,
+#define MACRO_CONFIG_COL(Name, ScriptName, ...) #ScriptName,
+#define MACRO_CONFIG_STR(Name, ScriptName, ...) #ScriptName,
+#include <engine/shared/config_variables_xclient.h>
+#undef MACRO_CONFIG_INT
+#undef MACRO_CONFIG_COL
+#undef MACRO_CONFIG_STR
+	};
+	if(!s_Registered.count(Name) || Name.substr(0, 3) != "xc_")
+		return false;
+	Name.remove_prefix(3);
+	if(Name == "fx_style" || Name == "fx_over_tiles" || Name == "hats_over_tiles")
+		return true;
+	static const std::unordered_set<std::string_view> s_Effects = {
+		"bloom", "fxglow", "fxtune", "impact", "hit", "weather", "jump", "land", "run", "trail",
+		"items", "projectile", "laser", "freeze", "hammer", "explosion", "replace", "crosshair",
+		"motion", "speed", "world", "vignette", "finish", "death", "spawn", "teleport", "checkpoint",
+		"dummy", "team", "friend", "name", "jelly", "flying", "floaters", "screen", "camera", "flash",
+		"shake", "hat", "cape", "scarf", "accessory", "hook", "glow", "block", "ambience", "particles",
+		"weapon", "swing", "tee", "3d"};
+	return s_Effects.count(Name.substr(0, Name.find('_'))) != 0;
+}
+
+std::string CXcMenu::FilterConfig(const std::string &Text, bool VisualsOnly)
 {
 	// a config may come from anyone: only XClient settings get through, no binds, no connect, no exec
 	std::string Result;
@@ -87,6 +117,13 @@ std::string CXcMenu::FilterConfig(const std::string &Text)
 		// one command per line, no command separators
 		if(Line.compare(0, 3, "xc_") != 0 || Line.find(';') != std::string::npos || PrivateSetting(Line.c_str()))
 			continue;
+		if(VisualsOnly)
+		{
+			const size_t Space = Line.find(' ');
+			if(Space == std::string::npos || Space + 1 == Line.size() || Line.find('\r') != std::string::npos || Line.find('\0') != std::string::npos ||
+				!VisualSetting(std::string_view(Line).substr(0, Space)))
+				continue;
+		}
 		Result += Line;
 		Result += '\n';
 	}
@@ -130,14 +167,15 @@ bool CXcMenu::DecodeConfig(const char *pCode, std::string &Text)
 bool CXcMenu::WriteConfig(const char *pName, const std::string &Text)
 {
 	Storage()->CreateFolder("xclient", IStorage::TYPE_SAVE);
-	Storage()->CreateFolder(CONFIG_FOLDER, IStorage::TYPE_SAVE);
+	Storage()->CreateFolder(m_VisualConfigs ? VISUAL_FOLDER : CONFIG_FOLDER, IStorage::TYPE_SAVE);
 	char aPath[IO_MAX_PATH_LENGTH];
 	ConfigPath(pName, aPath, sizeof(aPath));
 	IOHANDLE File = Storage()->OpenFile(aPath, IOFLAG_WRITE, IStorage::TYPE_SAVE);
 	if(!File)
 		return false;
-	io_write(File, Text.data(), (unsigned)Text.size());
-	io_close(File);
+	const bool Written = io_write(File, Text.data(), (unsigned)Text.size()) == Text.size();
+	if(io_close(File) != 0 || !Written)
+		return false;
 	m_ConfigsDirty = true;
 	return true;
 }
@@ -170,7 +208,7 @@ std::vector<CXcMenu::SConfigEntry> CXcMenu::ListConfigFiles(const char *pFolder)
 
 void CXcMenu::RefreshConfigList()
 {
-	m_vConfigs = ListConfigFiles(CONFIG_FOLDER);
+	m_vConfigs = ListConfigFiles(m_VisualConfigs ? VISUAL_FOLDER : CONFIG_FOLDER);
 	// newest first
 	std::sort(m_vConfigs.begin(), m_vConfigs.end(), [](const SConfigEntry &a, const SConfigEntry &b) { return a.m_Modified > b.m_Modified; });
 	m_ConfigsDirty = false;
@@ -189,18 +227,29 @@ static void SanitizeName(char *pName)
 
 void CXcMenu::OpenThemePresets()
 {
-	if(m_Page == PAGE_HOME)
-		LeaveHome(PAGE_SETTINGS);
-	else
-		m_Page = PAGE_SETTINGS;
+	m_Page = PAGE_SETTINGS;
 	m_SettingsSection = SETTINGS_INTERFACE;
 	m_ScrollTarget = 0.0f;
 	HighlightCard("##presets");
 	m_ScrollToHighlight = true;
 }
 
-void CXcMenu::RenderConfigs()
+void CXcMenu::RenderConfigs(bool VisualsOnly)
 {
+	if(m_VisualConfigs != VisualsOnly)
+	{
+		m_VisualConfigs = VisualsOnly;
+		m_ConfigsDirty = true;
+		m_SelectedConfig.clear();
+		m_SelectedCode.clear();
+		m_RenameFor.clear();
+		m_aNewConfigName[0] = m_aImportCode[0] = m_aRenameBuffer[0] = '\0';
+		m_DeleteArmedUntil = 0.0f;
+	}
+	const auto Snapshot = [&]() {
+		const std::string Text = CurrentConfigText();
+		return VisualsOnly ? "# Exora visuals\n" + FilterConfig(Text, true) : Text;
+	};
 	// A full config must never capture an unconfirmed theme.
 	CancelThemePreview();
 	const STheme &t = Theme();
@@ -215,15 +264,15 @@ void CXcMenu::RenderConfigs()
 	const ImVec2 ListPos = ImGui::GetCursorScreenPos();
 
 	ImGui::BeginChild("##config_list", ImVec2(ListWidth, PaneHeight), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
-	Header(Tr("Configs"));
-	Description(Tr("Your Exora Client settings, saved locally. Share a config with a short code."));
+	Header(VisualsOnly ? Tr("Visual configs") : Tr("Configs"));
+	Description(VisualsOnly ? Tr("Save and share visual effects and cosmetics only.") : Tr("Your Exora Client settings, saved locally. Share a config with a short code."));
 	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
 
-	if(Button(Tr("Theme presets"), false, -1.0f))
+	if(!VisualsOnly && Button(Tr("Theme presets"), false, -1.0f))
 		OpenThemePresets();
 
 	BeginCardGrid("##config_actions", ListWidth < S(500.0f) ? 1 : 2);
-	if(BeginCard("##new", Tr("New config"), Tr("Saves your current settings")))
+	if(BeginCard("##new", Tr("New config"), VisualsOnly ? nullptr : Tr("Saves your current settings")))
 	{
 		InputText("##new_name", m_aNewConfigName, sizeof(m_aNewConfigName), Tr("Config name"));
 		if(Button(Tr("Save current"), true, -1.0f))
@@ -231,13 +280,19 @@ void CXcMenu::RenderConfigs()
 			char aName[32];
 			str_copy(aName, m_aNewConfigName[0] ? m_aNewConfigName : "config");
 			SanitizeName(aName);
-			if(WriteConfig(aName, CurrentConfigText()))
+			char aPath[IO_MAX_PATH_LENGTH];
+			ConfigPath(aName, aPath, sizeof(aPath));
+			if(Storage()->FileExists(aPath, IStorage::TYPE_SAVE))
+				Toast(Tr("A file with this name already exists"), TOAST_ERROR);
+			else if(WriteConfig(aName, Snapshot()))
 			{
 				m_SelectedConfig = aName;
 				m_SelectedCode.clear();
 				m_aNewConfigName[0] = '\0';
 				Toast(Tr("Saved"));
 			}
+			else
+				Toast(Tr("Could not save"), TOAST_ERROR);
 		}
 		EndCard();
 	}
@@ -247,19 +302,28 @@ void CXcMenu::RenderConfigs()
 		if(Button(Tr("Import"), false, -1.0f))
 		{
 			std::string Text;
-			if(DecodeConfig(m_aImportCode, Text) && !FilterConfig(Text).empty())
-			{
-				char aName[32];
-				str_format(aName, sizeof(aName), "imported_%d", (int)m_vConfigs.size() + 1);
-				WriteConfig(aName, "# Exora Client config (imported)\n" + FilterConfig(Text));
-				m_SelectedConfig = aName;
-				m_SelectedCode.clear();
-				m_aImportCode[0] = '\0';
-				Toast(Tr("Imported"));
-			}
+			const bool Decoded = DecodeConfig(m_aImportCode, Text);
+			const std::string Safe = Decoded ? FilterConfig(Text, VisualsOnly) : "";
+			if(Safe.empty())
+				Toast(Decoded && VisualsOnly ? Tr("No visual settings found") : Tr("This code is not a valid config"), TOAST_ERROR);
 			else
 			{
-				Toast(Tr("This code is not a valid config"), TOAST_ERROR);
+				char aName[32], aPath[IO_MAX_PATH_LENGTH];
+				int Number = (int)m_vConfigs.size();
+				do
+				{
+					str_format(aName, sizeof(aName), "imported_%d", ++Number);
+					ConfigPath(aName, aPath, sizeof(aPath));
+				} while(Storage()->FileExists(aPath, IStorage::TYPE_SAVE));
+				if(WriteConfig(aName, (VisualsOnly ? "# Exora visuals\n" : "# Exora Client config (imported)\n") + Safe))
+				{
+					m_SelectedConfig = aName;
+					m_SelectedCode.clear();
+					m_aImportCode[0] = '\0';
+					Toast(Tr("Imported"));
+				}
+				else
+					Toast(Tr("Could not save"), TOAST_ERROR);
 			}
 		}
 		EndCard();
@@ -348,7 +412,7 @@ void CXcMenu::RenderConfigs()
 			std::string Text;
 			if(ReadConfig(Selected->m_Name.c_str(), Text))
 			{
-				const std::string Safe = FilterConfig(Text);
+				const std::string Safe = FilterConfig(Text, VisualsOnly);
 				size_t Start = 0;
 				while(Start < Safe.size())
 				{
@@ -357,14 +421,21 @@ void CXcMenu::RenderConfigs()
 					Console()->ExecuteLine(Line.c_str(), IConsole::CLIENT_ID_UNSPECIFIED, false);
 					Start = End == std::string::npos ? Safe.size() : End + 1;
 				}
-				Toast(Tr("Loaded"));
+				if(Safe.empty())
+					Toast(VisualsOnly ? Tr("No visual settings found") : Tr("This code is not a valid config"), TOAST_ERROR);
+				else
+					Toast(Tr("Loaded"));
 			}
 		}
 		if(Button(Tr("Overwrite with current"), false, -1.0f))
 		{
-			WriteConfig(Selected->m_Name.c_str(), CurrentConfigText());
-			m_SelectedCode.clear();
-			Toast(Tr("Saved"));
+			if(WriteConfig(Selected->m_Name.c_str(), Snapshot()))
+			{
+				m_SelectedCode.clear();
+				Toast(Tr("Saved"));
+			}
+			else
+				Toast(Tr("Could not save"), TOAST_ERROR);
 		}
 
 		ImGui::Dummy(ImVec2(0.0f, S(4.0f)));
@@ -377,7 +448,9 @@ void CXcMenu::RenderConfigs()
 			SanitizeName(aNewName);
 			char aNewPath[IO_MAX_PATH_LENGTH];
 			ConfigPath(aNewName, aNewPath, sizeof(aNewPath));
-			if(Storage()->RenameFile(aPath, aNewPath, IStorage::TYPE_SAVE))
+			if(Storage()->FileExists(aNewPath, IStorage::TYPE_SAVE))
+				Toast(Tr("A file with this name already exists"), TOAST_ERROR);
+			else if(Storage()->RenameFile(aPath, aNewPath, IStorage::TYPE_SAVE))
 			{
 				m_SelectedConfig = aNewName;
 				m_ConfigsDirty = true;
@@ -409,7 +482,7 @@ void CXcMenu::RenderConfigs()
 		{
 			std::string Text;
 			if(ReadConfig(m_SelectedConfig.c_str(), Text))
-				m_SelectedCode = EncodeConfig(FilterConfig(Text));
+				m_SelectedCode = EncodeConfig(FilterConfig(Text, VisualsOnly));
 		}
 		ImGui::PushFont(Fonts().m_pSmall);
 		ImGui::PushTextWrapPos(0.0f);

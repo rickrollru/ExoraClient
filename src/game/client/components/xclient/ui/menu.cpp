@@ -285,7 +285,7 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 	{
 		if(ImGui::GetIO().WantTextInput || m_StartLocked)
 			m_Backend.OnInput(Event);
-		else if((m_Page == PAGE_CONFIGS && ImGui::GetTime() < m_DeleteArmedUntil) ||
+		else if(((m_Page == PAGE_CONFIGS || (m_Page == PAGE_VISUALS && m_VisualsSection == VISUALS_CONFIGS)) && ImGui::GetTime() < m_DeleteArmedUntil) ||
 			(m_Page == PAGE_DEMOS && !m_DemoDeleteArmed.empty() && ImGui::GetTime() < m_DemoDeleteArmedUntil) ||
 			(m_Page == PAGE_SETTINGS && !m_PresetDeleteArmed.empty() && ImGui::GetTime() < m_PresetDeleteArmedUntil) ||
 			(!m_BgDeleteArmed.empty() && ImGui::GetTime() < m_BgDeleteArmedUntil) ||

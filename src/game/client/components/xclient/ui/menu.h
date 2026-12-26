@@ -76,6 +76,7 @@ public:
 		VISUALS_WORLD,
 		VISUALS_EVENTS,
 		VISUALS_NAMES,
+		VISUALS_CONFIGS,
 		NUM_VISUALS,
 	};
 
@@ -170,10 +171,11 @@ private:
 	};
 	std::vector<SConfigEntry> m_vConfigs;
 	bool m_ConfigsDirty = true;
+	bool m_VisualConfigs = false;
 	std::string m_SelectedConfig;
 	std::string m_SelectedCode; // export code of the selected config
 	char m_aNewConfigName[32] = {};
-	char m_aImportCode[4096] = {};
+	char m_aImportCode[32768] = {};
 	char m_aRenameBuffer[32] = {};
 	std::string m_RenameFor; // config the rename field was filled for
 	float m_DeleteArmedUntil = 0.0f;
@@ -503,7 +505,7 @@ private:
 	bool m_WheelCaptured = false; // the hat preview uses the mouse wheel, the page must not scroll
 	void RenderVisuals();
 	void OpenThemePresets();
-	void RenderConfigs();
+	void RenderConfigs(bool VisualsOnly = false);
 
 	// demos page (menu_demos.cpp)
 	struct SDemoEntry
@@ -585,7 +587,7 @@ private:
 	bool ReadConfig(const char *pName, std::string &Text) const;
 	static std::string EncodeConfig(const std::string &Text);
 	static bool DecodeConfig(const char *pCode, std::string &Text);
-	static std::string FilterConfig(const std::string &Text);
+	static std::string FilterConfig(const std::string &Text, bool VisualsOnly = false);
 	void RenderPlaceholder(const char *pIcon, const char *pTitle, const char *pText, bool ClassicButton);
 	void BeginSmoothScroll(const char *pId, ImVec2 Size, int ExtraFlags = 0);
 	void EndSmoothScroll();

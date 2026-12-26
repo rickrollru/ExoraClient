@@ -129,8 +129,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	pDraw->AddLine(ImVec2(Split, Min.y), ImVec2(Split, Max.y), Col(t.m_Border));
 	pDraw->AddLine(ImVec2(Min.x, Min.y + TopH), ImVec2(Max.x, Min.y + TopH), Col(t.m_Border));
 
-	const char *apVisIcons[NUM_VISUALS] = {XC_ICON_SLIDERS, XC_ICON_USER, XC_ICON_BOLT, XC_ICON_HAT, XC_ICON_HAMMER, XC_ICON_CROSSHAIR, XC_ICON_GLOBE, XC_ICON_STAR, XC_ICON_USERS};
-	const char *apVisLabels[NUM_VISUALS] = {Tr("General"), Tr("Tee"), Tr("Movement"), Tr("Cosmetics"), Tr("Weapons"), Tr("Crosshair"), Tr("World"), Tr("Events"), Tr("Names")};
+	const char *apVisIcons[NUM_VISUALS] = {XC_ICON_SLIDERS, XC_ICON_USER, XC_ICON_BOLT, XC_ICON_HAT, XC_ICON_HAMMER, XC_ICON_CROSSHAIR, XC_ICON_GLOBE, XC_ICON_STAR, XC_ICON_USERS, XC_ICON_FOLDER};
+	const char *apVisLabels[NUM_VISUALS] = {Tr("General"), Tr("Tee"), Tr("Movement"), Tr("Cosmetics"), Tr("Weapons"), Tr("Crosshair"), Tr("World"), Tr("Events"), Tr("Names"), Tr("Configs")};
 	const char *apSetIcons[NUM_SETTINGS] = {XC_ICON_PALETTE, XC_ICON_IMAGE, XC_ICON_USER, XC_ICON_GLOBE, XC_ICON_KEYBOARD, XC_ICON_VOLUME, XC_ICON_COMMENTS, XC_ICON_DESKTOP, XC_ICON_LAYERS, XC_ICON_BRUSH, XC_ICON_CROSSHAIR, XC_ICON_SLIDERS, XC_ICON_GEAR};
 	const char *apSetLabels[NUM_SETTINGS] = {Tr("Interface"), Tr("Background"), Tr("Player"), Tr("Online"), Tr("Controls"), Tr("Sound"), Tr("Chat"), Tr("Graphics"), Tr("HUD"), Tr("Textures"), Tr("War list"), "TClient", "DDNet"};
 	int &Section = SettingsKind ? m_SettingsSection : m_VisualsSection;
@@ -185,23 +185,12 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	}
 
 	const float BottomY = Max.y - S(26.0f);
-	// Fade the middle action before the outer buttons slide into a stack.
-	const float ThemeAlpha = SmoothStep01((RailW - S(142.0f)) / S(36.0f));
 	const float Stack = 1.0f - SmoothStep01((RailW - S(80.0f)) / S(80.0f));
-	const float FooterW = std::clamp((RailW - S(32.0f)) / 3.0f, S(36.0f), S(64.0f)) + S(4.0f) * Stack;
+	const float FooterW = std::max(S(40.0f), (RailW - S(26.0f)) * 0.5f);
 	const float FooterX = Min.x + S(10.0f);
 	const float SwitchY = BottomY - S(34.0f) * Stack;
 	if(Action("##find", FooterX, BottomY, FooterW, XC_ICON_SEARCH, Tr("Search (Ctrl+F)"), nullptr, m_SearchOpen))
 		OpenSearch();
-	if(ThemeAlpha > 0.0f)
-	{
-		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * ThemeAlpha);
-		ImGui::BeginDisabled(ThemeAlpha < 0.1f);
-		if(Action("##themes", FooterX + FooterW + S(6.0f), BottomY, FooterW, XC_ICON_PALETTE, Tr("Theme presets"), nullptr))
-			OpenThemePresets();
-		ImGui::EndDisabled();
-		ImGui::PopStyleVar();
-	}
 	const char *pOther = SettingsKind ? Tr("Visuals") : Tr("Settings");
 	if(Action("##switch", Split - S(10.0f) - FooterW, SwitchY, FooterW, SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR, pOther, nullptr))
 	{
@@ -299,7 +288,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	{
 		Group(Tr("Effects"), {VISUALS_GENERAL, VISUALS_WORLD, VISUALS_EVENTS});
 		Group(Tr("Player"), {VISUALS_TEE, VISUALS_MOVEMENT, VISUALS_COSMETICS, VISUALS_NAMES});
-		Group(Tr("Game"), {VISUALS_WEAPONS, VISUALS_CROSSHAIR});
+		Group(Tr("Game"), {VISUALS_WEAPONS, VISUALS_CROSSHAIR, VISUALS_CONFIGS});
 	}
 	ImGui::PopStyleVar();
 	ImGui::EndChild();
@@ -314,7 +303,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	}
 	const float BodyW = W - RailW - Pad * 2.0f;
 	// Base the breakpoint on the expanded width, so cards do not jump columns mid-animation.
-	const bool FitsTwo = W - FullRail - Pad * 2.0f >= S(720.0f);
+	const bool Configs = !SettingsKind && Section == VISUALS_CONFIGS;
+	const bool FitsTwo = !Configs && W - FullRail - Pad * 2.0f >= S(720.0f);
 	const int Columns = FitsTwo ? g_Config.m_XcMenuColumns : 1;
 	int Fold = 0;
 	{
@@ -327,8 +317,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		const float ColumnX = CloseX - (FitsTwo ? WidthFor(pColumns) + S(6.0f) : 0.0f);
 		if(FitsTwo && Action("##columns", ColumnX, Mid, WidthFor(pColumns), XC_ICON_LAYERS, pColumns, Wide ? pColumns : nullptr))
 			g_Config.m_XcMenuColumns = Columns == 1 ? 2 : 1;
-		const float FoldX = ColumnX - WidthFor(pFold) - S(6.0f);
-		if(Action("##fold", FoldX, Mid, WidthFor(pFold), m_AllFolded ? XC_ICON_PLUS : XC_ICON_MINUS, pFold, Wide ? pFold : nullptr))
+		const float FoldX = Configs ? CloseX : ColumnX - WidthFor(pFold) - S(6.0f);
+		if(!Configs && Action("##fold", FoldX, Mid, WidthFor(pFold), m_AllFolded ? XC_ICON_PLUS : XC_ICON_MINUS, pFold, Wide ? pFold : nullptr))
 			Fold = m_AllFolded ? 1 : -1;
 		float X = Split + Pad;
 		pDraw->PushClipRect(ImVec2(X, Min.y), ImVec2(FoldX - S(8.0f), Min.y + TopH), true);
@@ -367,18 +357,27 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			g_Config.m_XcMenuVisualsSection = Section;
 		CancelBind();
 	}
-	BeginSmoothScroll("##vis_window_scroll", Area, ImGuiWindowFlags_NoScrollbar);
-	ImGui::PushID(Kind);
-	ImGui::PushID(Section);
-	BeginPanelCards(Columns, Fold);
-	if(SettingsKind)
-		RenderSettingsSection(Section);
+	if(Configs)
+	{
+		ImGui::BeginChild("##visual_configs", Area, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+		RenderConfigs(true);
+		ImGui::EndChild();
+	}
 	else
-		RenderVisualsSection(Section);
-	m_AllFolded = EndPanelCards();
-	ImGui::PopID();
-	ImGui::PopID();
-	EndCardScroll();
+	{
+		BeginSmoothScroll("##vis_window_scroll", Area, ImGuiWindowFlags_NoScrollbar);
+		ImGui::PushID(Kind);
+		ImGui::PushID(Section);
+		BeginPanelCards(Columns, Fold);
+		if(SettingsKind)
+			RenderSettingsSection(Section);
+		else
+			RenderVisualsSection(Section);
+		m_AllFolded = EndPanelCards();
+		ImGui::PopID();
+		ImGui::PopID();
+		EndCardScroll();
+	}
 	if(SettingsKind || Section != VISUALS_COSMETICS)
 		m_WheelCaptured = false;
 	ResizeGrip(pDraw, Max);

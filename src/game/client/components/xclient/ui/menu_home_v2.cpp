@@ -256,9 +256,10 @@ void CXcMenu::RenderHomeStage(float Width, float Height)
 	ImGui::SetCursorScreenPos(ImVec2(Min.x + Pad, RowY));
 	const bool Clicked = ImGui::InvisibleButton("##home_play", ImVec2(PlayWidth, RowHeight));
 	const float Hover = Animate(ImGui::GetID("##home_play_hover"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 16.0f);
-	const ImVec2 PlayMin(Min.x + Pad, RowY);
-	const ImVec2 PlayMax(PlayMin.x + PlayWidth, RowY + RowHeight);
-	pDraw->AddRectFilled(PlayMin, PlayMax, Col(Mix(t.m_Accent, ImVec4(1, 1, 1, 1), 0.1f * Hover)), S(14.0f));
+	const float Lift = IsOnline() ? 0.0f : S(2.0f) * Hover;
+	const ImVec2 PlayMin(Min.x + Pad, RowY - Lift);
+	const ImVec2 PlayMax(PlayMin.x + PlayWidth, PlayMin.y + RowHeight);
+	pDraw->AddRectFilled(PlayMin, PlayMax, Col(Mix(t.m_Accent, ImVec4(1, 1, 1, 1), (IsOnline() ? 0.1f : 0.22f) * Hover)), S(14.0f));
 	const char *pPlay = IsOnline() ? Tr("Back to the game") : Tr("Play");
 	ImFont *pPlayFont = Fonts().m_pTitle;
 	const float PlaySize = pPlayFont->FontSize * 1.15f;
