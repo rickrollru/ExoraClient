@@ -423,7 +423,7 @@ private:
 	void RenderServerPlayers(const CServerInfo *pInfo);
 	void RenderBrowserFilters();
 	void RenderBrowserFriends();
-	void RenderBrowserStatus(int NumShown, int NumPlayers);
+	void RenderBrowserStatus(int NumShown, int NumPlayers, float Width);
 	void DrawFlag(struct ImDrawList *pDraw, int Country, ImVec2 Min, float Height, float Alpha = 1.0f);
 	void DrawCommunityIcon(struct ImDrawList *pDraw, const char *pCommunityId, ImVec2 Min, float Height, bool Active = true);
 	// visuals page (menu_visuals.cpp)

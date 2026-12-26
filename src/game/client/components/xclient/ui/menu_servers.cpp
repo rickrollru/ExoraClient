@@ -711,7 +711,7 @@ void CXcMenu::RenderBrowserFilters()
 		Client()->ServerBrowserUpdate();
 }
 
-void CXcMenu::RenderBrowserStatus(int NumShown, int NumPlayers)
+void CXcMenu::RenderBrowserStatus(int NumShown, int NumPlayers, float Width)
 {
 	const STheme &t = Theme();
 	ImFont *pSmall = Fonts().m_pSmall;
@@ -724,17 +724,22 @@ void CXcMenu::RenderBrowserStatus(int NumShown, int NumPlayers)
 		str_format(aStatus, sizeof(aStatus), "%d %s · %d %s", NumShown, Tr("servers"), NumPlayers, Tr("players"));
 	const float Height = S(36.0f);
 	const ImVec2 Pos = ImGui::GetCursorScreenPos();
-	ImGui::GetWindowDrawList()->AddText(pSmall, pSmall->FontSize, ImVec2(Pos.x + S(4.0f), Pos.y + (Height - pSmall->FontSize) * 0.5f), Col(t.m_TextMuted), aStatus);
-
-	// join by address on the right
 	const float ButtonWidth = S(120.0f);
-	const float FieldWidth = std::min(S(320.0f), ImGui::GetContentRegionAvail().x * 0.5f);
-	ImGui::SetCursorScreenPos(ImVec2(Pos.x + ImGui::GetContentRegionAvail().x - ButtonWidth - FieldWidth - S(8.0f), Pos.y));
-	ImGui::BeginChild("##address", ImVec2(FieldWidth, Height), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+	const float FieldWidth = std::min(S(320.0f), Width * 0.5f);
+	const float ButtonX = Pos.x + Width - ButtonWidth;
+	const float FieldX = ButtonX - S(8.0f) - FieldWidth;
+	const float CenterY = Pos.y + Height * 0.5f;
+	ImDrawList *pDraw = ImGui::GetWindowDrawList();
+	pDraw->PushClipRect(Pos, ImVec2(FieldX - S(8.0f), Pos.y + Height), true);
+	pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(Pos.x + S(4.0f), CenterY - TextMiddle(pSmall, pSmall->FontSize)), Col(t.m_TextMuted), aStatus);
+	pDraw->PopClipRect();
+
+	// Keep both controls in the page itself. Only the server rows should scroll.
+	const float InputHeight = Fonts().m_pBody->FontSize + S(16.0f);
+	ImGui::SetCursorScreenPos(ImVec2(FieldX, CenterY - InputHeight * 0.5f));
 	InputText("##server_address", g_Config.m_UiServerAddress, sizeof(g_Config.m_UiServerAddress), Tr("Server address"), FieldWidth);
 	const bool EnterPressed = !m_SearchOpen && ImGui::IsItemFocused() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
-	ImGui::EndChild();
-	ImGui::SameLine(0.0f, S(8.0f));
+	ImGui::SetCursorScreenPos(ImVec2(ButtonX, Pos.y));
 	if((Button(Tr("Connect"), false, ButtonWidth) || EnterPressed) && g_Config.m_UiServerAddress[0])
 		Client()->Connect(g_Config.m_UiServerAddress);
 }
@@ -1062,8 +1067,8 @@ void CXcMenu::RenderServers()
 	}
 
 	// the list: rows, drawn only where they are seen; a row may open in place
-	const float FootH = S(40.0f);
-	const float ListH = Origin.y + Area.y - FootH - y;
+	const float FooterY = Origin.y + Area.y - S(40.0f);
+	const float ListH = std::max(1.0f, FooterY - S(10.0f) - y);
 	ImGui::SetCursorScreenPos(ImVec2(Left - S(6.0f), y));
 	BeginInnerScroll("##server_rows", ImVec2(Width + S(12.0f), ListH));
 	const int NumServers = ServerBrowser()->NumSortedServers();
@@ -1137,10 +1142,8 @@ void CXcMenu::RenderServers()
 	EndInnerScroll();
 
 	// the foot: how many, the address field
-	ImGui::SetCursorScreenPos(ImVec2(Left, Origin.y + Area.y - FootH + S(6.0f)));
-	ImGui::BeginChild("##browser_status", ImVec2(Width, FootH - S(6.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
-	RenderBrowserStatus(NumShown, NumPlayers);
-	ImGui::EndChild();
+	ImGui::SetCursorScreenPos(ImVec2(Left, FooterY));
+	RenderBrowserStatus(NumShown, NumPlayers, Width);
 
 	// the drawer on the right: filters (with the communities and the map types) or friends
 	m_BrowserDrawer = std::clamp(m_BrowserDrawer + (m_BrowserDrawerOpen ? Dt : -Dt) / 0.35f, 0.0f, 1.0f);
