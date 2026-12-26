@@ -144,6 +144,7 @@ MACRO_CONFIG_INT(XcMenuPage, xc_menu_page, 0, 0, 16, CFGFLAG_CLIENT | CFGFLAG_SA
 MACRO_CONFIG_INT(XcTopbarStyle, xc_topbar_style, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Look of the top bar of the menu (0 = classic, 1 = solid panel)")
 MACRO_CONFIG_STR(XcTopbarTabs, xc_topbar_tabs, 128, "home servers visuals configs demos votes settings", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Tabs shown in the top bar, in order; the others are in the ... menu")
 MACRO_CONFIG_STR(XcTopbarButtons, xc_topbar_buttons, 128, "search language theme classic profile", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Buttons shown on the right of the top bar, in order; the others are in the ... menu")
+MACRO_CONFIG_INT(XcMenuCompactRail, xc_menu_compact_rail, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show only icons in the settings and visuals sidebar")
 MACRO_CONFIG_INT(XcMenuSettingsSection, xc_menu_settings_section, 0, 0, 32, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Settings section of the new menu that was open last time")
 MACRO_CONFIG_INT(XcMenuVisualsSection, xc_menu_visuals_section, 0, 0, 32, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Visuals section of the new menu that was open last time")
 MACRO_CONFIG_STR(XcMapInfoUrl, xc_map_info_url, 128, "https://ddnet.org/maps/?json=%s", CFGFLAG_CLIENT | CFGFLAG_SAVE, "Where the map card gets its info from, %s is the map name")

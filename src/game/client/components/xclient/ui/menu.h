@@ -504,6 +504,7 @@ private:
 	float m_aHatDragMouse[2] = {};
 	bool m_WheelCaptured = false; // the hat preview uses the mouse wheel, the page must not scroll
 	void RenderVisuals();
+	void OpenThemePresets();
 	void RenderConfigs();
 
 	// demos page (menu_demos.cpp)

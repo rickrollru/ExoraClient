@@ -17,7 +17,6 @@
 #include <engine/shared/config.h>
 
 #include <game/client/components/xclient/hud/xc_hud.h>
-#include <game/client/components/xclient/streamer.h>
 #include <game/client/gameclient.h>
 
 #include <algorithm>
@@ -96,7 +95,10 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	const ImVec2 Display = Io.DisplaySize;
 	const float W = std::min(S((float)g_Config.m_XcUiWindowW), Display.x - S(32.0f));
 	const float H = std::min(S((float)g_Config.m_XcUiWindowH), Display.y - S(40.0f));
-	const float RailW = S(64.0f), ColW = S(220.0f), TopH = S(60.0f);
+	const bool Compact = g_Config.m_XcMenuCompactRail != 0;
+	const float RailW = Compact ? S(60.0f) : std::clamp(W * 0.17f, S(144.0f), S(192.0f));
+	const float ColW = std::clamp(W * 0.19f, S(132.0f), S(216.0f));
+	const float TopH = S(58.0f);
 	const char *apVisIcons[NUM_VISUALS] = {XC_ICON_SLIDERS, XC_ICON_USER, XC_ICON_BOLT, XC_ICON_HAT, XC_ICON_HAMMER, XC_ICON_CROSSHAIR, XC_ICON_GLOBE, XC_ICON_STAR, XC_ICON_USERS};
 	const char *apVisLabels[NUM_VISUALS] = {Tr("General"), Tr("Tee"), Tr("Movement"), Tr("Cosmetics"), Tr("Weapons"), Tr("Crosshair"), Tr("World"), Tr("Events"), Tr("Names")};
 	const char *apSetIcons[NUM_SETTINGS] = {XC_ICON_PALETTE, XC_ICON_IMAGE, XC_ICON_USER, XC_ICON_GLOBE, XC_ICON_KEYBOARD, XC_ICON_VOLUME, XC_ICON_COMMENTS, XC_ICON_DESKTOP, XC_ICON_LAYERS, XC_ICON_BRUSH, XC_ICON_CROSSHAIR, XC_ICON_SLIDERS, XC_ICON_GEAR};
@@ -126,36 +128,64 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, 0.95f)), Round);
 	pDraw->AddRect(Min, Max, Col(t.m_Border), Round, 0, 1.0f);
 	pDraw->AddLine(ImVec2(Min.x + RailW, Min.y), ImVec2(Min.x + RailW, Max.y), Col(t.m_Border), 1.0f);
-	pDraw->AddLine(ImVec2(Min.x + RailW + ColW, Min.y), ImVec2(Min.x + RailW + ColW, Max.y), Col(t.m_Border), 1.0f);
 	pDraw->AddLine(ImVec2(Min.x + RailW + ColW, Min.y + TopH), ImVec2(Max.x, Min.y + TopH), Col(t.m_Border), 1.0f);
 
 	const bool Searching = !SettingsKind && m_aVisSearch[0] != '\0';
 
 	// ---- the rail: the logo, the sections, the settings at the bottom
 	{
-		DrawLogo(pDraw, ImVec2(Min.x + RailW * 0.5f, Min.y + S(32.0f)), S(30.0f), t.m_Accent, 1.0f, false);
-		const float B = S(42.0f);
-		const float Top = Min.y + S(70.0f);
-		const float Step = std::min(S(48.0f), (H - S(140.0f)) / NumSections);
+		const float Top = Min.y + TopH;
+		const float Step = std::clamp((H - TopH - S(64.0f)) / NumSections, S(1.0f), S(46.0f));
+		const float B = std::min(S(40.0f), Step * 0.94f);
+		const float RowW = RailW - S(16.0f);
+		const float IconX = Min.x + S(30.0f);
+		const float Mid = Min.y + TopH * 0.5f;
+		ImGui::SetCursorScreenPos(ImVec2(Min.x + S(8.0f), Min.y + S(8.0f)));
+		if(ImGui::InvisibleButton("##sidebar_toggle", ImVec2(RowW, TopH - S(16.0f))))
+		{
+			g_Config.m_XcMenuCompactRail ^= 1;
+			PlayUiSound(SOUND_CLICK);
+		}
+		const bool OverLogo = ImGui::IsItemHovered();
+		if(OverLogo)
+			ImGui::SetTooltip("%s", Compact ? Tr("Expand sidebar") : Tr("Collapse sidebar"));
+		DrawLogo(pDraw, ImVec2(IconX, Mid), S(28.0f), t.m_Accent, 1.0f, false);
+		ImFont *pRailFont = Fonts().m_pLabel;
+		const auto Label = [&](const char *pText, float Center, float Hover) {
+			if(Compact)
+				return;
+			char aText[128];
+			const float Size = std::min(pRailFont->FontSize, B * 0.78f);
+			XcFitText(pRailFont, Size, pText, RailW - S(66.0f), aText, sizeof(aText));
+			pDraw->AddText(pRailFont, Size, ImVec2(Min.x + S(50.0f), std::round(Center - TextMiddle(pRailFont, Size))), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), aText);
+			if(ImGui::IsItemHovered() && str_comp(aText, pText))
+				ImGui::SetTooltip("%s", pText);
+		};
+		Label("Exora", Mid, 1.0f);
+		if(!Compact)
+			DrawIcon(pDraw, Fonts().m_pIcons, S(12.0f), ImVec2(Min.x + RailW - S(22.0f), Mid), Col(OverLogo ? t.m_Text : t.m_TextMuted), XC_ICON_ARROW_LEFT);
+		else if(OverLogo)
+			DrawIcon(pDraw, Fonts().m_pIcons, S(9.0f), ImVec2(Min.x + RailW - S(9.0f), Mid), Col(t.m_Text), XC_ICON_ARROW_RIGHT);
 		const float KnobY = Animate(ImGui::GetID("##vis_rail_knob"), Top + Section * Step, 16.0f);
 		if(!Searching)
 		{
-			const ImVec2 KMin(Min.x + (RailW - B) * 0.5f, KnobY), KMax(KMin.x + B, KMin.y + B);
-			pDraw->AddRectFilled(KMin, KMax, Col(ImVec4(1, 1, 1, 0.08f)), S(11.0f));
-			pDraw->AddRectFilled(ImVec2(Min.x + S(1.0f), KMin.y + S(12.0f)), ImVec2(Min.x + S(4.0f), KMax.y - S(12.0f)), Col(t.m_Accent), S(2.0f));
+			const ImVec2 KMin(Min.x + S(8.0f), KnobY), KMax(KMin.x + RowW, KMin.y + B);
+			pDraw->AddRectFilled(KMin, KMax, Col(t.m_Accent, 0.12f), S(11.0f));
+			pDraw->AddRectFilled(ImVec2(Min.x + S(1.0f), KMin.y + B * 0.24f), ImVec2(Min.x + S(4.0f), KMax.y - B * 0.24f), Col(t.m_Accent), S(2.0f));
 		}
 		for(int i = 0; i < NumSections; i++)
 		{
-			const ImVec2 P(Min.x + (RailW - B) * 0.5f, Top + i * Step);
+			const ImVec2 P(Min.x + S(8.0f), Top + i * Step);
 			ImGui::SetCursorScreenPos(P);
 			ImGui::PushID(i);
-			const bool Clicked = ImGui::InvisibleButton("##vis_rail", ImVec2(B, B));
+			const bool Clicked = ImGui::InvisibleButton("##vis_rail", ImVec2(RowW, B));
 			const bool Hovered = ImGui::IsItemHovered();
 			const float Hover = Animate(ImGui::GetID("##h"), (Hovered || (i == Section && !Searching)) ? 1.0f : 0.0f, 16.0f);
 			const float Press = Animate(ImGui::GetID("##p"), ImGui::IsItemActive() ? 1.0f : 0.0f, 22.0f);
 			ImGui::PopID();
-			DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize * (1.0f - 0.1f * Press), ImVec2(P.x + B * 0.5f, P.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), apIcons[i]);
-			if(Hovered)
+			DrawIcon(pDraw, Fonts().m_pIcons, std::min(Fonts().m_pIcons->FontSize, B * 0.75f) * (1.0f - 0.1f * Press), ImVec2(IconX, P.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), apIcons[i]);
+			Label(apLabels[i], P.y + B * 0.5f, Hover);
+			if(Compact && Hovered)
 				ImGui::SetTooltip("%s", apLabels[i]);
 			if(Clicked && (i != Section || Searching))
 			{
@@ -167,13 +197,14 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			}
 		}
 		// the settings
-		const ImVec2 P(Min.x + (RailW - B) * 0.5f, Max.y - B - S(14.0f));
+		const ImVec2 P(Min.x + S(8.0f), Max.y - B - S(14.0f));
 		ImGui::SetCursorScreenPos(P);
-		const bool Clicked = ImGui::InvisibleButton("##vis_settings", ImVec2(B, B));
+		const bool Clicked = ImGui::InvisibleButton("##vis_settings", ImVec2(RowW, B));
 		const float Hover = Animate(ImGui::GetID("##vis_settings_h"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 16.0f);
 		// the other window: the visuals from the settings, the settings from the visuals
-		DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, ImVec2(P.x + B * 0.5f, P.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR);
-		if(ImGui::IsItemHovered())
+		DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, ImVec2(IconX, P.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, Hover)), SettingsKind ? XC_ICON_WAND : XC_ICON_GEAR);
+		Label(SettingsKind ? Tr("Visuals") : Tr("Settings"), P.y + B * 0.5f, Hover);
+		if(Compact && ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", SettingsKind ? Tr("Visuals") : Tr("Settings"));
 		if(Clicked)
 		{
@@ -188,8 +219,9 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 	{
 		const float X = Min.x + RailW;
 		ImFont *pHead = Fonts().m_pTitle;
-		const char *pHeadText = Searching ? Tr("Search") : apLabels[Section];
-		pDraw->AddText(pHead, pHead->FontSize * 1.1f, ImVec2(X + S(18.0f), Min.y + S(20.0f)), Col(t.m_Text), pHeadText);
+		char aHeading[128];
+		XcFitText(pHead, pHead->FontSize * 1.1f, Searching ? Tr("Search") : apLabels[Section], ColW - S(28.0f), aHeading, sizeof(aHeading));
+		pDraw->AddText(pHead, pHead->FontSize * 1.1f, ImVec2(X + S(18.0f), Min.y + S(20.0f)), Col(t.m_Text), aHeading);
 		const float Top = Min.y + S(60.0f);
 		const float RowH = S(34.0f);
 		ImGui::SetCursorScreenPos(ImVec2(X + S(10.0f), Top));
@@ -205,7 +237,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		const float KnobY = Animate(ImGui::GetID("##vis_col_knob"), ListMin.y + std::max(PickedRow, 0) * Step, 16.0f);
 		const float KnobA = Animate(ImGui::GetID("##vis_col_knob_a"), PickedRow >= 0 ? 1.0f : 0.0f, 12.0f);
 		if(KnobA > 0.01f)
-			pList->AddRectFilled(ImVec2(ListMin.x, KnobY), ImVec2(ListMin.x + ColW - S(20.0f), KnobY + RowH), Col(ImVec4(1, 1, 1, 0.06f), KnobA), S(9.0f));
+			pList->AddRectFilled(ImVec2(ListMin.x, KnobY), ImVec2(ListMin.x + ColW - S(20.0f), KnobY + RowH), Col(t.m_Text, 0.06f * KnobA), S(9.0f));
 		for(int i = 0; i < (int)m_vVisCards.size(); i++)
 		{
 			ImGui::PushID(i);
@@ -219,8 +251,9 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			const float FontSize = pLabel->FontSize;
 			char aTitle[128];
 			XcFitText(pLabel, FontSize, m_vVisCards[i].second.c_str(), ColW - S(44.0f), aTitle, sizeof(aTitle));
-			const float TextWidth = pLabel->CalcTextSizeA(FontSize, FLT_MAX, 0.0f, aTitle).x;
-			const float TextX = std::floor(P.x + (ColW - S(20.0f) - TextWidth) * 0.5f + 0.5f);
+			const float TextX = P.x + S(12.0f);
+			if(ImGui::IsItemHovered() && str_comp(aTitle, m_vVisCards[i].second.c_str()))
+				ImGui::SetTooltip("%s", m_vVisCards[i].second.c_str());
 			const float TextY = std::floor(P.y + RowH * 0.5f - TextMiddle(pLabel, FontSize) + 0.5f);
 			pList->AddText(pLabel, FontSize, ImVec2(TextX, TextY), Col(Mix(t.m_TextMuted, t.m_Text, Hover), In), aTitle);
 			if(Clicked)
@@ -256,7 +289,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		EndInnerScroll();
 	}
 
-	// ---- the top: search, the profile, close; the free part drags the window
+	// ---- the top: search and close; the free part drags the window
 	{
 		const float X = Min.x + RailW + ColW;
 		const float SearchW = std::min(S(420.0f), (Max.x - X) * 0.55f);
@@ -264,7 +297,7 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		const ImVec2 SMin(X + S(16.0f), Min.y + (TopH - FieldH) * 0.5f);
 		const bool Focused = SettingsKind ? m_SearchOpen : ImGui::GetID("##vis_search") == ImGui::GetActiveID();
 		const float Focus = Animate(ImGui::GetID("##vis_search_f"), Focused ? 1.0f : 0.0f, 14.0f);
-		const float FieldW = SearchW + Focus * S(60.0f);
+		const float FieldW = std::max(S(60.0f), std::min(SearchW + Focus * S(60.0f), Max.x - X - S(88.0f)));
 		pDraw->AddRectFilled(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(ImVec4(1, 1, 1, 0.04f + 0.03f * Focus)), S(10.0f));
 		pDraw->AddRect(SMin, ImVec2(SMin.x + FieldW, SMin.y + FieldH), Col(Mix(t.m_Border, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.5f), Focus)), S(10.0f), 0, 1.0f);
 		DrawIcon(pDraw, Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(SMin.x + S(18.0f), SMin.y + FieldH * 0.5f), Col(t.m_TextMuted), XC_ICON_SEARCH);
@@ -274,7 +307,9 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 			if(ImGui::InvisibleButton("##settings_search", ImVec2(FieldW, FieldH)))
 				OpenSearch();
 			ImFont *pFont = Fonts().m_pLabel;
-			pDraw->AddText(pFont, pFont->FontSize, ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - pFont->FontSize) * 0.5f), Col(t.m_TextMuted), Tr("Search (Ctrl+F)"));
+			char aSearchHint[128];
+			XcFitText(pFont, pFont->FontSize, Tr("Search (Ctrl+F)"), FieldW - S(40.0f), aSearchHint, sizeof(aSearchHint));
+			pDraw->AddText(pFont, pFont->FontSize, ImVec2(SMin.x + S(32.0f), SMin.y + (FieldH - pFont->FontSize) * 0.5f), Col(t.m_TextMuted), aSearchHint);
 		}
 		else
 		{
@@ -301,20 +336,8 @@ void CXcMenu::RenderPanelWindow(float Dt, bool SettingsKind)
 		pDraw->AddRectFilled(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(ImVec4(1, 1, 1, 0.05f * CloseHover)), S(9.0f));
 		pDraw->AddRect(CMin, ImVec2(CMin.x + B, CMin.y + B), Col(t.m_Border), S(9.0f), 0, 1.0f);
 		DrawIcon(pDraw, Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(CMin.x + B * 0.5f, CMin.y + B * 0.5f), Col(Mix(t.m_TextMuted, t.m_Text, CloseHover)), XC_ICON_XMARK);
-		// the profile: the name, "Exora", the logo
-		const char *pName = XcStreamer::OwnName(g_Config.m_PlayerName[0] ? g_Config.m_PlayerName : Client()->PlayerName());
-		ImFont *pBold = Fonts().m_pLabel;
-		const float NameW = pBold->CalcTextSizeA(pBold->FontSize, FLT_MAX, 0.0f, pName).x;
-		const float ProfileR = CMin.x - S(14.0f);
-		const float LogoS = S(30.0f);
-		DrawLogo(pDraw, ImVec2(ProfileR - LogoS * 0.5f, Min.y + TopH * 0.5f), LogoS, t.m_Accent, 1.0f, true);
-		pDraw->AddText(pBold, pBold->FontSize, ImVec2(ProfileR - LogoS - S(10.0f) - NameW, Min.y + TopH * 0.5f - pBold->FontSize), Col(t.m_Text), pName);
-		const char *pClient = "Exora";
-		const float ClientW = Fonts().m_pSmall->CalcTextSizeA(Fonts().m_pSmall->FontSize, FLT_MAX, 0.0f, pClient).x;
-		pDraw->AddText(Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(ProfileR - LogoS - S(10.0f) - ClientW, Min.y + TopH * 0.5f + S(1.0f)), Col(t.m_Accent), pClient);
-		// the free part of the top drags the window
 		const float DragL = SMin.x + FieldW + S(10.0f);
-		const float DragR = ProfileR - LogoS - S(16.0f) - std::max(NameW, ClientW);
+		const float DragR = CMin.x - S(10.0f);
 		if(DragR > DragL)
 		{
 			ImGui::SetCursorScreenPos(ImVec2(DragL, Min.y));

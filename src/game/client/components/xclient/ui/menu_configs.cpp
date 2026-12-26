@@ -187,6 +187,20 @@ static void SanitizeName(char *pName)
 // --------------------------------------------------------------------------------------------
 // page
 
+void CXcMenu::OpenThemePresets()
+{
+	if(m_Page == PAGE_HOME)
+		LeaveHome(PAGE_SETTINGS);
+	else
+		m_Page = PAGE_SETTINGS;
+	m_SettingsSection = SETTINGS_INTERFACE;
+	m_aVisPickedCard[1] = "##presets";
+	m_aVisSearch[0] = 0;
+	m_ScrollTarget = 0.0f;
+	HighlightCard("##presets");
+	m_ScrollToHighlight = true;
+}
+
 void CXcMenu::RenderConfigs()
 {
 	// A full config must never capture an unconfirmed theme.
@@ -208,15 +222,7 @@ void CXcMenu::RenderConfigs()
 	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
 
 	if(Button(Tr("Theme presets"), false, -1.0f))
-	{
-		m_Page = PAGE_SETTINGS;
-		m_SettingsSection = SETTINGS_INTERFACE;
-		m_aVisPickedCard[1] = "##presets";
-		m_aVisSearch[0] = 0;
-		m_ScrollTarget = 0.0f;
-		HighlightCard("##presets");
-		m_ScrollToHighlight = true;
-	}
+		OpenThemePresets();
 
 	BeginCardGrid("##config_actions", ListWidth < S(500.0f) ? 1 : 2);
 	if(BeginCard("##new", Tr("New config"), Tr("Saves your current settings")))

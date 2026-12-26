@@ -221,6 +221,8 @@ namespace XcUi
 			{"Pictures and gifs", "Картинки и гифки"},
 			{"Animated DDNet maps behind the main menu", "Анимированные карты DDNet за главным меню"},
 			{"Drag and resize HUD elements", "Перетаскивай элементы HUD и меняй их размер"},
+			{"Collapse sidebar", "Свернуть панель"},
+			{"Expand sidebar", "Развернуть панель"},
 			{"Theme presets", "Пресеты темы"},
 			{"Save theme, accent, font and background together", "Тема, акцент, шрифт и фон вместе одним кликом"},
 			{"Performance", "Производительность"},

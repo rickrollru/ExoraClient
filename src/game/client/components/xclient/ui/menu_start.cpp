@@ -192,7 +192,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 
 	const float TeeBox = std::min(S(210.0f), Avail.y * 0.32f);
 	const float NickH = Fonts().m_pHeader->FontSize;
-	const float PlayH = S(50.0f), IconSize = S(46.0f);
+	const float PlayH = S(50.0f), IconSize = std::clamp((Avail.x - S(50.0f)) / 6.0f, S(24.0f), S(46.0f));
 	const float BlockH = TeeBox + S(10.0f) + NickH + S(22.0f) + PlayH + S(18.0f) + IconSize;
 	float y = Origin.y + std::max((Avail.y - BlockH) * 0.46f, 0.0f);
 	const float Cx = Origin.x + Avail.x * 0.5f;
@@ -235,7 +235,11 @@ void CXcMenu::RenderMinimalHome(float Dt)
 		const ImVec2 C(Cx, y + PlayH * 0.5f - Lift);
 		const ImVec2 Half(W * 0.5f * Scale, PlayH * 0.5f * Scale);
 		if(Hover > 0.01f)
-			XcSoftCircle(pDraw, ImVec2(C.x, C.y + S(8.0f)), W * 0.62f, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.22f * Hover * a));
+		{
+			const ImVec2 Mouse = ImGui::GetMousePos();
+			const ImVec2 Spot(std::clamp(Mouse.x, C.x - Half.x, C.x + Half.x), std::clamp(Mouse.y, C.y - Half.y, C.y + Half.y));
+			XcSoftCircle(pDraw, Spot, PlayH * 1.65f, ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.32f * Hover * a));
+		}
 		pDraw->AddRectFilled(ImVec2(C.x - Half.x, C.y - Half.y), ImVec2(C.x + Half.x, C.y + Half.y), RawColor(Mix(t.m_Text, ImVec4(1, 1, 1, 1), Hover), a), S(14.0f) * Scale);
 		const float FontSize = pFont->FontSize * 1.1f * Scale;
 		const ImVec2 Dim = pFont->CalcTextSizeA(FontSize, FLT_MAX, 0.0f, pLabel);
@@ -265,7 +269,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			ACT_SERVERS = 0,
 			ACT_EDITOR,
 			ACT_DEMOS,
-			ACT_VISUALS,
+			ACT_PRESETS,
 			ACT_SETTINGS,
 			ACT_QUIT,
 		};
@@ -273,6 +277,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			{XC_ICON_SERVER, Tr("Servers"), ACT_SERVERS},
 			{XC_ICON_MAP, Tr("Map editor"), ACT_EDITOR},
 			{XC_ICON_FILM, Tr("Demos"), ACT_DEMOS},
+			{XC_ICON_PALETTE, Tr("Theme presets"), ACT_PRESETS},
 			{XC_ICON_GEAR, Tr("Settings"), ACT_SETTINGS},
 			{XC_ICON_POWER, Tr("Quit"), ACT_QUIT},
 		};
@@ -308,7 +313,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			{
 			case ACT_SERVERS: LeaveHome(PAGE_SERVERS); break;
 			case ACT_DEMOS: LeaveHome(PAGE_DEMOS); break;
-			case ACT_VISUALS: LeaveHome(PAGE_VISUALS); break;
+			case ACT_PRESETS: OpenThemePresets(); break;
 			case ACT_SETTINGS: LeaveHome(PAGE_SETTINGS); break;
 			case ACT_EDITOR:
 				PlayUiSound(SOUND_CLICK);
