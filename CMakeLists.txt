@@ -3074,8 +3074,6 @@ if(CLIENT)
     components/xclient/editor/xeditor_images.cpp
     components/xclient/editor/xeditor_live.cpp
     components/xclient/editor/xeditor_live.h
-    components/xclient/editor/xeditor_lod.cpp
-    components/xclient/editor/xeditor_lod.h
     components/xclient/editor/xeditor_mesh.cpp
     components/xclient/editor/xeditor_mesh.h
     components/xclient/editor/xeditor_prefabs.cpp

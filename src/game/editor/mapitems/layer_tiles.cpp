@@ -13,7 +13,6 @@
 #include <game/editor/editor_actions.h>
 #include <game/editor/enums.h>
 
-#include <game/client/components/xclient/editor/xeditor_lod.h> // XClient
 #include <game/client/components/xclient/editor/xeditor_mesh.h> // XClient
 
 #include <iterator>
@@ -197,15 +196,9 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 	pRenderMap->m_EnvelopeEvaluator.EnvelopeEval(m_ColorEnvOffset, m_ColorEnv, ColorEnv, 4);
 	const ColorRGBA Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f).Multiply(ColorEnv);
 
-	// XClient: use cached visible chunks at overview zoom without overlay numbers
-	if(!g_Config.m_XcEditorMesh)
-		m_pXcMesh.reset();
-	if(XcEditorLod::Render(Editor(), this, pRenderMap, Color))
-		return;
-
 	// XClient: keep the DDNet overlay pass and the old path for non-buffered backends.
 	Graphics()->BlendNormal();
-	// Bound GPU allocations even with overview LOD disabled on very large maps.
+	// Limit GPU allocations at extreme zoom. Both paths use the original tiles.
 	const auto View = Graphics()->GetScreen();
 	const float VisibleW = std::min((float)m_Width, View.Width() / 32.0f);
 	const float VisibleH = std::min((float)m_Height, View.Height() / 32.0f);
@@ -1344,14 +1337,11 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropSta
 
 void CLayerTiles::FlagModified(int x, int y, int w, int h)
 {
-	const float Previous = Map()->m_LastModifiedTime; // XClient
 	Map()->OnModify();
 	if(m_Seed != 0 && m_AutomapperConfig != -1 && m_AutoAutomapper && m_Image >= 0)
 	{
 		Map()->m_vpImages[m_Image]->m_Automapper.ProceedLocalized(this, Map()->m_pGameLayer.get(), m_AutomapperReference, m_AutomapperConfig, m_Seed, x, y, w, h);
 	}
-	else if(w > 0 && h > 0) // XClient: automapping can extend beyond the brush.
-		XcEditorLod::TilesChanged(Map(), Previous, x, y, w, h);
 }
 
 bool CLayerTiles::IsEnvelopeUsed(int EnvelopeIndex) const
