@@ -202,7 +202,7 @@ namespace XcUi
 		if(Previous < 0.0f)
 			Previous = Target;
 		const float Step = AnimationSpeed() > 0.0f ? ImGui::GetIO().DeltaTime * AnimationSpeed() / Seconds : 1.0f;
-		const float Progress = Previous + std::clamp(Target - Previous, -Step, Step);
+		const float Progress = std::abs(Target - Previous) <= Step + 0.00001f ? Target : Previous + (Open ? Step : -Step);
 		pState->SetFloat(Id, Progress);
 		return SmoothStep01(Progress);
 	}
@@ -216,10 +216,10 @@ namespace XcUi
 	};
 	static std::vector<SReveal> s_vReveals;
 
-	bool BeginReveal(const char *pId, bool Open)
+	bool BeginReveal(const char *pId, bool Open, float Seconds)
 	{
 		const ImGuiID Id = ImGui::GetID(pId);
-		const float Fraction = PanelTransition(Id, Open, 0.15f);
+		const float Fraction = PanelTransition(Id, Open, Seconds);
 		if(Fraction <= 0.0f)
 			return false;
 		const ImGuiID HeightId = ImHashStr("height", 0, Id);
@@ -249,7 +249,11 @@ namespace XcUi
 			// Reserve only the visible height. The full group is measured even on its first frame.
 			ImGui::GetCurrentWindow()->DC.CursorMaxPos = State.m_SavedMax;
 			ImGui::SetCursorScreenPos(State.m_Start);
+			// Collapse the trailing item gap with the content as well.
+			const ImVec2 Gap = ImGui::GetStyle().ItemSpacing;
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(Gap.x, Gap.y * State.m_Fraction));
 			ImGui::Dummy(ImVec2(Size.x, Size.y * State.m_Fraction));
+			ImGui::PopStyleVar();
 		}
 	}
 
@@ -1099,8 +1103,11 @@ namespace XcUi
 			if(Folded)
 				s_FoldedCards++;
 			ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, HeaderPos.y + Height));
-			if(!BeginReveal("##card_body", !Folded))
+			if(!BeginReveal("##card_body", !Folded, 0.20f))
 			{
+				// EndGroup includes the last hit rectangle. Keep the extra clickable
+				// header padding out of the collapsed layout.
+				ImGui::Dummy(ImVec2(0.0f, 0.0f));
 				ImGui::EndGroup();
 				FinishCard();
 				return false;
