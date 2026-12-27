@@ -9,47 +9,23 @@
 
 #include <array>
 
-static bool operator<(const ColorRGBA &Left, const ColorRGBA &Right) // NOLINT(unused-function)
-{
-	if(Left.r != Right.r)
-		return Left.r < Right.r;
-	else if(Left.g != Right.g)
-		return Left.g < Right.g;
-	else if(Left.b != Right.b)
-		return Left.b < Right.b;
-	else
-		return Left.a < Right.a;
-}
-
-static std::vector<ColorRGBA> GetUniqueColors(const CImageInfo &Image)
-{
-	std::set<ColorRGBA> ColorSet;
-	std::vector<ColorRGBA> vUniqueColors;
-	for(size_t x = 0; x < Image.m_Width; x++)
-	{
-		for(size_t y = 0; y < Image.m_Height; y++)
-		{
-			ColorRGBA Color = Image.PixelColor(x, y);
-			if(Color.a > 0 && ColorSet.insert(Color).second)
-				vUniqueColors.push_back(Color);
-		}
-	}
-	std::sort(vUniqueColors.begin(), vUniqueColors.end());
-
-	return vUniqueColors;
-}
+// XClient: the Rust image module returns sorted RGBA colors and one-based
+// indices. Counting stops as soon as the map image limit would be exceeded.
+extern "C" size_t xc_tile_palette(const uint8_t *pPixels, size_t Count, uint8_t *pColors, size_t Capacity, uint16_t *pIndices);
 
 constexpr int NumTilesRow = 16;
 constexpr int NumTilesColumn = 16;
 constexpr int NumTiles = NumTilesRow * NumTilesColumn;
 constexpr int TileSize = 64;
 
-static int GetColorIndex(const std::array<ColorRGBA, NumTiles> &ColorGroup, ColorRGBA Color)
+static constexpr size_t MAX_COLORS = 63 * (NumTiles - 1);
+using TPalette = std::array<uint8_t, MAX_COLORS * 4>;
+
+static size_t TilePalette(const CImageInfo &Image, TPalette &Colors, uint16_t *pIndices)
 {
-	std::array<ColorRGBA, NumTiles>::const_iterator Iterator = std::find(ColorGroup.begin(), ColorGroup.end(), Color);
-	if(Iterator == ColorGroup.end())
-		return 0;
-	return Iterator - ColorGroup.begin();
+	if(!Image.m_pData || Image.m_Format != CImageInfo::FORMAT_RGBA)
+		return MAX_COLORS + 1;
+	return xc_tile_palette(Image.m_pData, Image.m_Width * Image.m_Height, Colors.data(), MAX_COLORS, pIndices);
 }
 
 static std::vector<std::array<ColorRGBA, NumTiles>> GroupColors(const std::vector<ColorRGBA> &vColors)
@@ -129,17 +105,25 @@ static std::shared_ptr<CLayerTiles> AddLayerWithImage(CEditorMap *pMap, const st
 	return pLayer;
 }
 
-static void SetTilelayerIndices(const std::shared_ptr<CLayerTiles> &pLayer, const std::array<ColorRGBA, NumTiles> &aColorGroup, const CImageInfo &Image)
-{
-	for(int x = 0; x < pLayer->m_Width; x++)
-	{
-		for(int y = 0; y < pLayer->m_Height; y++)
-			pLayer->m_pTiles[x + y * pLayer->m_Width].m_Index = GetColorIndex(aColorGroup, Image.PixelColor(x, y));
-	}
-}
-
 void CEditorMap::AddTileArt(CImageInfo &&Image, const char *pFilename, bool IgnoreHistory)
 {
+	// XClient: finish indexing before modifying the map, including on redo.
+	TPalette Colors{};
+	std::vector<uint16_t> vIndices(Image.m_Width * Image.m_Height);
+	const size_t Count = TilePalette(Image, Colors, vIndices.data());
+	if(m_vpImages.size() + (Count + NumTiles - 2) / (NumTiles - 1) >= 64)
+	{
+		Image.Free();
+		Editor()->ShowFileDialogError("Too many colors for tile art.");
+		return;
+	}
+	std::vector<ColorRGBA> vUniqueColors;
+	vUniqueColors.reserve(Count);
+	for(size_t i = 0; i < Count; ++i)
+	{
+		const uint8_t *p = &Colors[i * 4];
+		vUniqueColors.emplace_back(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f, p[3] / 255.0f);
+	}
 	char aTileArtFilename[IO_MAX_PATH_LENGTH];
 	fs_split_file_extension(fs_filename(pFilename), aTileArtFilename, sizeof(aTileArtFilename));
 
@@ -148,15 +132,22 @@ void CEditorMap::AddTileArt(CImageInfo &&Image, const char *pFilename, bool Igno
 
 	int ImageCount = m_vpImages.size();
 
-	auto vUniqueColors = GetUniqueColors(Image);
 	auto vaColorGroups = GroupColors(vUniqueColors);
 	auto vColorImages = ColorGroupsToImages(vaColorGroups);
+	std::vector<std::shared_ptr<CLayerTiles>> vpLayers;
 	char aImageName[IO_MAX_PATH_LENGTH];
 	for(size_t i = 0; i < vColorImages.size(); i++)
 	{
 		str_format(aImageName, sizeof(aImageName), "%s %" PRIzu, aTileArtFilename, i + 1);
-		std::shared_ptr<CLayerTiles> pLayer = AddLayerWithImage(this, pGroup, Image.m_Width, Image.m_Height, vColorImages[i], aImageName);
-		SetTilelayerIndices(pLayer, vaColorGroups[i], Image);
+		vpLayers.push_back(AddLayerWithImage(this, pGroup, Image.m_Width, Image.m_Height, vColorImages[i], aImageName));
+	}
+	// New layers start empty. Write each non-transparent pixel just once.
+	for(size_t i = 0; i < vIndices.size(); ++i)
+	{
+		if(!vIndices[i])
+			continue;
+		const int Index = vIndices[i] - 1;
+		vpLayers[Index / (NumTiles - 1)]->m_pTiles[i].m_Index = 1 + Index % (NumTiles - 1);
 	}
 	auto IndexMap = SortImages();
 
@@ -171,8 +162,9 @@ void CEditorMap::AddTileArt(CImageInfo &&Image, const char *pFilename, bool Igno
 
 void CEditor::TileArtCheckColors()
 {
-	auto vUniqueColors = GetUniqueColors(m_TileArtImageInfo);
-	int NumColorGroups = std::ceil(vUniqueColors.size() / 255.0f);
+	// XClient: count only, without allocating per-pixel indices for the confirmation dialog.
+	TPalette Colors{};
+	const size_t NumColorGroups = (TilePalette(m_TileArtImageInfo, Colors, nullptr) + NumTiles - 2) / (NumTiles - 1);
 	if(Map()->m_vpImages.size() + NumColorGroups >= 64)
 	{
 		m_PopupEventType = CEditor::POPEVENT_TILE_ART_TOO_MANY_COLORS;

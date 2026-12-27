@@ -53,50 +53,7 @@ bool LoadAnyImage(IStorage *pStorage, const char *pFilename, int StorageType, CI
 	return true;
 }
 
-static bool SamePixel(const uint8_t *pA, const uint8_t *pB)
-{
-	return std::memcmp(pA, pB, 4) == 0;
-}
-
-// Scale2x (EPX): every pixel becomes 2x2, corners take the neighbor color when two neighbors agree
-static void Scale2x(const uint8_t *pSrc, int W, int H, uint8_t *pDst)
-{
-	const auto Px = [&](int x, int y) {
-		x = std::clamp(x, 0, W - 1);
-		y = std::clamp(y, 0, H - 1);
-		return pSrc + ((size_t)y * W + x) * 4;
-	};
-	const int DstW = W * 2;
-	for(int y = 0; y < H; y++)
-	{
-		for(int x = 0; x < W; x++)
-		{
-			const uint8_t *pP = Px(x, y);
-			const uint8_t *pA = Px(x, y - 1);
-			const uint8_t *pB = Px(x + 1, y);
-			const uint8_t *pC = Px(x - 1, y);
-			const uint8_t *pD = Px(x, y + 1);
-			const uint8_t *apOut[4] = {pP, pP, pP, pP};
-			if(!SamePixel(pA, pD) && !SamePixel(pC, pB))
-			{
-				if(SamePixel(pC, pA))
-					apOut[0] = pA;
-				if(SamePixel(pA, pB))
-					apOut[1] = pB;
-				if(SamePixel(pD, pC))
-					apOut[2] = pC;
-				if(SamePixel(pB, pD))
-					apOut[3] = pD;
-			}
-			uint8_t *pRow0 = pDst + ((size_t)(y * 2) * DstW + x * 2) * 4;
-			uint8_t *pRow1 = pRow0 + (size_t)DstW * 4;
-			std::memcpy(pRow0, apOut[0], 4);
-			std::memcpy(pRow0 + 4, apOut[1], 4);
-			std::memcpy(pRow1, apOut[2], 4);
-			std::memcpy(pRow1 + 4, apOut[3], 4);
-		}
-	}
-}
+extern "C" void xc_scale2x(const uint8_t *pSrc, size_t Width, size_t Height, uint8_t *pDst);
 
 static float CatmullRom(float t, int i)
 {
@@ -161,7 +118,7 @@ bool Upscale(CImageInfo &Image, int Factor, EUpscale Mode)
 	if(Image.m_Format != CImageInfo::FORMAT_RGBA || (Factor != 2 && Factor != 4))
 		return false;
 	const int W = (int)Image.m_Width, H = (int)Image.m_Height;
-	if(W * Factor > MAX_SIDE || H * Factor > MAX_SIDE)
+	if(!Image.m_pData || W <= 0 || H <= 0 || Image.m_Width > (size_t)(MAX_SIDE / Factor) || Image.m_Height > (size_t)(MAX_SIDE / Factor))
 		return false;
 
 	CImageInfo Result;
@@ -172,13 +129,13 @@ bool Upscale(CImageInfo &Image, int Factor, EUpscale Mode)
 	if(Mode == EUpscale::SHARP)
 	{
 		if(Factor == 2)
-			Scale2x(Image.m_pData, W, H, Result.m_pData);
+			xc_scale2x(Image.m_pData, W, H, Result.m_pData);
 		else
 		{
 			// Scale4x = Scale2x twice
 			std::vector<uint8_t> vTwice((size_t)W * H * 16);
-			Scale2x(Image.m_pData, W, H, vTwice.data());
-			Scale2x(vTwice.data(), W * 2, H * 2, Result.m_pData);
+			xc_scale2x(Image.m_pData, W, H, vTwice.data());
+			xc_scale2x(vTwice.data(), W * 2, H * 2, Result.m_pData);
 		}
 	}
 	else

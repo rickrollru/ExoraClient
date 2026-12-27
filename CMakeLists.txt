@@ -1082,6 +1082,7 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
   Cargo.toml
   build.rs
   config.rs
+  editor_image.rs
   lib.rs
   rust_version.rs
   # tidy-alphabetical-end

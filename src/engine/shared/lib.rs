@@ -15,6 +15,7 @@
 extern crate ddnet_test;
 
 mod config;
+mod editor_image; // XClient
 mod rust_version;
 
 pub use config::*;

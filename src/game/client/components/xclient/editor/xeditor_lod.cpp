@@ -38,18 +38,31 @@ struct SSource
 	int m_Height = 0;
 };
 
-struct SLod
+struct SChunk
 {
 	IGraphics::CTextureHandle m_Texture;
+	float m_Modified = -1.0f;
+	float m_LastCheck = -1.0f;
+	float m_LastUsed = 0.0f;
+	uint64_t m_Hash = 0;
+	bool m_Empty = false;
+	bool m_Dirty = true;
+};
+
+struct SLod
+{
+	const CEditorMap *m_pMap = nullptr;
+	int m_Side = 0;
 	const CTile *m_pTiles = nullptr;
 	int m_Width = 0;
 	int m_Height = 0;
-	int m_Size = 0;
 	const void *m_pSource = nullptr;
-	float m_Modified = -1.0f;
-	uint64_t m_Hash = 0;
-	float m_LastCheck = 0.0f;
-	float m_LastUsed = 0.0f;
+	std::map<std::pair<int, int>, SChunk> m_Chunks;
+};
+
+struct SRegion
+{
+	int m_X, m_Y, m_W, m_H;
 };
 
 std::map<std::string, std::unique_ptr<CImageInfo>> s_EditorPictures;
@@ -57,10 +70,9 @@ std::map<std::pair<const void *, int>, STileColors> s_TileColors;
 std::map<const CLayerTiles *, SLod> s_Lods;
 float s_LastSweep = 0.0f;
 
-uint64_t HashTiles(const CTile *pTiles, int Num)
+uint64_t HashTiles(const CTile *pTiles, int Num, uint64_t Hash)
 {
 	// FNV over the raw tiles: only to notice changes the map did not report
-	uint64_t Hash = 1469598103934665603ull;
 	const uint8_t *pBytes = reinterpret_cast<const uint8_t *>(pTiles);
 	const size_t Size = (size_t)Num * sizeof(CTile);
 	size_t i = 0;
@@ -137,23 +149,27 @@ const STileColors &TileColors(const SSource &Source, int Size)
 	return Colors;
 }
 
-void Build(IGraphics *pGraphics, SLod &Lod, const CLayerTiles *pLayer, const STileColors &Colors)
+void Build(IGraphics *pGraphics, SChunk &Chunk, const CLayerTiles *pLayer, const STileColors &Colors, const SRegion &Region)
 {
-	if(Lod.m_Texture.IsValid())
-		pGraphics->UnloadTexture(&Lod.m_Texture);
+	if(Chunk.m_Texture.IsValid())
+		pGraphics->UnloadTexture(&Chunk.m_Texture);
 	const int Size = Colors.m_Size;
 	CImageInfo Image;
-	Image.m_Width = (size_t)pLayer->m_Width * Size;
-	Image.m_Height = (size_t)pLayer->m_Height * Size;
+	Image.m_Width = (size_t)Region.m_W * Size;
+	Image.m_Height = (size_t)Region.m_H * Size;
 	Image.m_Format = CImageInfo::FORMAT_RGBA;
-	Image.m_pData = static_cast<uint8_t *>(malloc(Image.DataSize()));
-	mem_zero(Image.m_pData, Image.DataSize());
-	for(int y = 0; y < pLayer->m_Height; y++)
-		for(int x = 0; x < pLayer->m_Width; x++)
+	Chunk.m_Empty = true;
+	for(int y = 0; y < Region.m_H; y++)
+		for(int x = 0; x < Region.m_W; x++)
 		{
-			const CTile &Tile = pLayer->m_pTiles[y * pLayer->m_Width + x];
+			const CTile &Tile = pLayer->m_pTiles[(size_t)(Region.m_Y + y) * pLayer->m_Width + Region.m_X + x];
 			if(!Tile.m_Index)
 				continue;
+			if(Chunk.m_Empty)
+			{
+				Image.AllocateFillZero();
+				Chunk.m_Empty = false;
+			}
 			const uint8_t *pTile = &Colors.m_vColors[(size_t)Tile.m_Index * Size * Size * 4];
 			for(int py = 0; py < Size; py++)
 				for(int px = 0; px < Size; px++)
@@ -173,10 +189,32 @@ void Build(IGraphics *pGraphics, SLod &Lod, const CLayerTiles *pLayer, const STi
 					mem_copy(Image.m_pData + (((size_t)y * Size + py) * Image.m_Width + (size_t)x * Size + px) * 4, pTile + ((size_t)v * Size + u) * 4, 4);
 				}
 		}
-	Lod.m_Texture = pGraphics->LoadTextureRawMove(Image, 0, "xc_editor_lod");
-	Lod.m_Size = Size;
+	if(!Chunk.m_Empty)
+		Chunk.m_Texture = pGraphics->LoadTextureRawMove(Image, 0, "xc_editor_lod");
 }
 } // namespace
+
+void XcEditorLod::TilesChanged(const CEditorMap *pMap, float Previous, int X, int Y, int Width, int Height)
+{
+	// A brush may update companion layers (game/front/tele) and the Gores
+	// brush also touches neighbouring tiles. Keep earlier invalidations.
+	for(auto &Layer : s_Lods)
+	{
+		SLod &Lod = Layer.second;
+		if(Lod.m_pMap != pMap)
+			continue;
+		for(auto &Part : Lod.m_Chunks)
+		{
+			const int Left = Part.first.first, Top = Part.first.second;
+			SChunk &Chunk = Part.second;
+			if(Left < X + Width + 1 && Left + Lod.m_Side > X - 1 &&
+				Top < Y + Height + 1 && Top + Lod.m_Side > Y - 1)
+				Chunk.m_Dirty = true;
+			else if(Chunk.m_Modified == Previous)
+				Chunk.m_Modified = pMap->m_LastModifiedTime;
+		}
+	}
+}
 
 bool XcEditorLod::Render(CEditor *pEditor, const CLayerTiles *pLayer, const CEditorMap *pMap, ColorRGBA Color)
 {
@@ -191,12 +229,21 @@ bool XcEditorLod::Render(CEditor *pEditor, const CLayerTiles *pLayer, const CEdi
 		s_LastSweep = Now;
 		for(auto It = s_Lods.begin(); It != s_Lods.end();)
 		{
-			if(Now - It->second.m_LastUsed > 10.0f || Now < It->second.m_LastUsed)
+			auto &Chunks = It->second.m_Chunks;
+			for(auto Part = Chunks.begin(); Part != Chunks.end();)
 			{
-				if(It->second.m_Texture.IsValid())
-					pGraphics->UnloadTexture(&It->second.m_Texture);
-				It = s_Lods.erase(It);
+				SChunk &Chunk = Part->second;
+				if(Now - Chunk.m_LastUsed > 10.0f || Now < Chunk.m_LastUsed)
+				{
+					if(Chunk.m_Texture.IsValid())
+						pGraphics->UnloadTexture(&Chunk.m_Texture);
+					Part = Chunks.erase(Part);
+				}
+				else
+					++Part;
 			}
+			if(Chunks.empty())
+				It = s_Lods.erase(It);
 			else
 				++It;
 		}
@@ -239,39 +286,76 @@ bool XcEditorLod::Render(CEditor *pEditor, const CLayerTiles *pLayer, const CEdi
 		pSourceKey = pImage->m_pData;
 	}
 
-	// pixels per tile: up to 4, the picture stays at most 4096 wide
+	// Keep texture uploads bounded even on maps larger than the GPU texture limit.
 	const int Size = std::clamp(4096 / std::max(pLayer->m_Width, pLayer->m_Height), 1, 4);
+	const int Side = 512 / Size;
 	SLod &Lod = s_Lods[pLayer];
-	Lod.m_LastUsed = Now;
-	bool Rebuild = !Lod.m_Texture.IsValid() || Lod.m_pTiles != pLayer->m_pTiles || Lod.m_Width != pLayer->m_Width ||
-		       Lod.m_Height != pLayer->m_Height || Lod.m_Size != Size || Lod.m_pSource != pSourceKey || Lod.m_Modified != pMap->m_LastModifiedTime;
-	// a change the map did not report (co-op, undo...) is found by a check once a second
-	if(!Rebuild && Now - Lod.m_LastCheck > 1.0f)
+	if(Lod.m_pMap != pMap || Lod.m_pTiles != pLayer->m_pTiles || Lod.m_Width != pLayer->m_Width ||
+		Lod.m_Height != pLayer->m_Height || Lod.m_pSource != pSourceKey)
 	{
-		Lod.m_LastCheck = Now;
-		Rebuild = HashTiles(pLayer->m_pTiles, pLayer->m_Width * pLayer->m_Height) != Lod.m_Hash;
-	}
-	if(Rebuild)
-	{
-		Build(pGraphics, Lod, pLayer, TileColors(Source, Size));
+		for(auto &Entry : Lod.m_Chunks)
+			if(Entry.second.m_Texture.IsValid())
+				pGraphics->UnloadTexture(&Entry.second.m_Texture);
+		Lod.m_Chunks.clear();
+		Lod.m_pMap = pMap;
+		Lod.m_Side = Side;
 		Lod.m_pTiles = pLayer->m_pTiles;
 		Lod.m_Width = pLayer->m_Width;
 		Lod.m_Height = pLayer->m_Height;
 		Lod.m_pSource = pSourceKey;
-		Lod.m_Modified = pMap->m_LastModifiedTime;
-		Lod.m_Hash = HashTiles(pLayer->m_pTiles, pLayer->m_Width * pLayer->m_Height);
-		Lod.m_LastCheck = Now;
 	}
-	if(!Lod.m_Texture.IsValid())
-		return false;
+
+	const int StartX = std::max(0, (int)(Screen.m_TopLeft.x / (32.0f * Side))) * Side;
+	const int StartY = std::max(0, (int)(Screen.m_TopLeft.y / (32.0f * Side))) * Side;
+	const float EndX = std::min((float)Lod.m_Width, Screen.m_BottomRight.x / 32.0f);
+	const float EndY = std::min((float)Lod.m_Height, Screen.m_BottomRight.y / 32.0f);
+	// Prepare before drawing: a failed upload can still use the standard renderer.
+	for(int y = StartY; y < EndY; y += Side)
+		for(int x = StartX; x < EndX; x += Side)
+		{
+			SChunk &Chunk = Lod.m_Chunks[{x, y}];
+			Chunk.m_LastUsed = Now;
+			const bool Ready = Chunk.m_Empty || Chunk.m_Texture.IsValid();
+			if(Ready && !Chunk.m_Dirty && Chunk.m_Modified == pMap->m_LastModifiedTime && Now >= Chunk.m_LastCheck && Now - Chunk.m_LastCheck < 1.0f)
+				continue;
+
+			// A map edit may affect only one chunk, or even an unrelated layer.
+			// The periodic check also catches co-op and undo without a modification event.
+			const SRegion Region{x, y, std::min(Side, Lod.m_Width - x), std::min(Side, Lod.m_Height - y)};
+			uint64_t Hash = 1469598103934665603ull;
+			for(int Row = 0; Row < Region.m_H; ++Row)
+				Hash = HashTiles(Lod.m_pTiles + (size_t)(y + Row) * Lod.m_Width + x, Region.m_W, Hash);
+			// Spread the initial safety checks across frames on large layers.
+			if(!Ready)
+				Chunk.m_LastCheck = Now - ((x / Side + 7 * (y / Side)) % 31) / 32.0f;
+			else if(Now < Chunk.m_LastCheck || Now - Chunk.m_LastCheck >= 1.0f)
+				Chunk.m_LastCheck = Now;
+			Chunk.m_Dirty = false;
+			Chunk.m_Modified = pMap->m_LastModifiedTime;
+			if(Ready && Chunk.m_Hash == Hash)
+				continue;
+			Build(pGraphics, Chunk, pLayer, TileColors(Source, Size), Region);
+			if(!Chunk.m_Empty && !Chunk.m_Texture.IsValid())
+				return false;
+			Chunk.m_Hash = Hash;
+		}
 
 	pGraphics->BlendNormal();
-	pGraphics->TextureSet(Lod.m_Texture);
-	pGraphics->QuadsBegin();
-	pGraphics->SetColor(Color);
-	pGraphics->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
-	const IGraphics::CQuadItem Quad(0.0f, 0.0f, pLayer->m_Width * 32.0f, pLayer->m_Height * 32.0f);
-	pGraphics->QuadsDrawTL(&Quad, 1);
-	pGraphics->QuadsEnd();
+	pGraphics->WrapClamp();
+	for(int y = StartY; y < EndY; y += Side)
+		for(int x = StartX; x < EndX; x += Side)
+		{
+			const SChunk &Chunk = Lod.m_Chunks.at({x, y});
+			if(Chunk.m_Empty)
+				continue;
+			pGraphics->TextureSet(Chunk.m_Texture);
+			pGraphics->QuadsBegin();
+			pGraphics->SetColor(Color);
+			pGraphics->QuadsSetSubset(0.0f, 0.0f, 1.0f, 1.0f);
+			const IGraphics::CQuadItem Quad(x * 32.0f, y * 32.0f, std::min(Side, Lod.m_Width - x) * 32.0f, std::min(Side, Lod.m_Height - y) * 32.0f);
+			pGraphics->QuadsDrawTL(&Quad, 1);
+			pGraphics->QuadsEnd();
+		}
+	pGraphics->WrapNormal();
 	return true;
 }

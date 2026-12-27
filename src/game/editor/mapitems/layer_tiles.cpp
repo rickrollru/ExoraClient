@@ -195,7 +195,7 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 	pRenderMap->m_EnvelopeEvaluator.EnvelopeEval(m_ColorEnvOffset, m_ColorEnv, ColorEnv, 4);
 	const ColorRGBA Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f).Multiply(ColorEnv);
 
-	// XClient: zoomed far out a big layer is one picture instead of a quad per tile (and no overlay numbers)
+	// XClient: use cached visible chunks at overview zoom without overlay numbers
 	if(XcEditorLod::Render(Editor(), this, pRenderMap, Color))
 		return;
 
@@ -1438,11 +1438,14 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropSta
 
 void CLayerTiles::FlagModified(int x, int y, int w, int h)
 {
+	const float Previous = Map()->m_LastModifiedTime; // XClient
 	Map()->OnModify();
 	if(m_Seed != 0 && m_AutomapperConfig != -1 && m_AutoAutomapper && m_Image >= 0)
 	{
 		Map()->m_vpImages[m_Image]->m_Automapper.ProceedLocalized(this, Map()->m_pGameLayer.get(), m_AutomapperReference, m_AutomapperConfig, m_Seed, x, y, w, h);
 	}
+	else if(w > 0 && h > 0) // XClient: automapping can extend beyond the brush.
+		XcEditorLod::TilesChanged(Map(), Previous, x, y, w, h);
 }
 
 bool CLayerTiles::IsEnvelopeUsed(int EnvelopeIndex) const
