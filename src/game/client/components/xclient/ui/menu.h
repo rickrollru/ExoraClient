@@ -385,6 +385,7 @@ private:
 	bool GameHome() const;
 	bool GameHomeEscape(); // Esc closes the card or the popup first
 	void RenderGameHome(float Dt);
+	void OpenMapEditor();
 	void LeaveHome(int Page);
 	void RenderTeesBackground(struct ImDrawList *pDraw, float Alpha);
 	void RenderWavesBackground(struct ImDrawList *pDraw, float Alpha);

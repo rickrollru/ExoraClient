@@ -180,7 +180,7 @@ void CXcMenu::RenderGameHome(float Dt)
 		if(W > MaxNameW)
 			NameSize *= MaxNameW / W;
 	}
-	const float EyebrowH = pSmall->FontSize, StatsH = pSmall->FontSize, ResumeH = S(50.0f), IconSize = S(46.0f);
+	const float EyebrowH = pSmall->FontSize, StatsH = pSmall->FontSize, ResumeH = S(50.0f), IconSize = std::clamp((Avail.x - S(50.0f)) / 6.0f, S(24.0f), S(46.0f));
 	const float BlockH = EyebrowH + S(14.0f) + NameSize + S(14.0f) + StatsH + S(26.0f) + ResumeH + S(18.0f) + IconSize;
 	float y = Origin.y + std::max((Avail.y - BlockH) * 0.44f, 0.0f);
 	const float Cx = Origin.x + Avail.x * 0.5f;
@@ -303,6 +303,7 @@ void CXcMenu::RenderGameHome(float Dt)
 			ACT_VISUALS,
 			ACT_SETTINGS,
 			ACT_DEMOS,
+			ACT_EDITOR,
 			ACT_VOTE,
 		};
 		struct SIcon
@@ -316,6 +317,7 @@ void CXcMenu::RenderGameHome(float Dt)
 			{XC_ICON_WAND, Tr("Visuals"), ACT_VISUALS},
 			{XC_ICON_GEAR, Tr("Settings"), ACT_SETTINGS},
 			{XC_ICON_FILM, Tr("Demos"), ACT_DEMOS},
+			{XC_ICON_MAP, Tr("Map editor"), ACT_EDITOR},
 			{XC_ICON_CHECK, Tr("Vote"), ACT_VOTE},
 		};
 		const int Num = (int)std::size(aIcons);
@@ -365,6 +367,11 @@ void CXcMenu::RenderGameHome(float Dt)
 			case ACT_VISUALS: LeaveHome(PAGE_VISUALS); break;
 			case ACT_SETTINGS: LeaveHome(PAGE_SETTINGS); break;
 			case ACT_DEMOS: LeaveHome(PAGE_DEMOS); break;
+			case ACT_EDITOR:
+				m_GamePopup = GAME_POPUP_NONE;
+				m_GameMapCard = false;
+				OpenMapEditor();
+				break;
 			default:
 				// a running vote opens under the icons, otherwise the page to start one
 				if(Voting.IsVoting())

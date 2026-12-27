@@ -52,7 +52,12 @@ void CXcMenu::LeaveHome(int Page)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// the clock
+void CXcMenu::OpenMapEditor()
+{
+	PlayUiSound(SOUND_CLICK);
+	g_Config.m_ClEditor = 1;
+	Input()->MouseModeRelative();
+}
 
 void CXcMenu::RenderStartScreen(float Dt)
 {
@@ -338,9 +343,7 @@ void CXcMenu::RenderMinimalHome(float Dt)
 			case ACT_DEMOS: LeaveHome(PAGE_DEMOS); break;
 			case ACT_SETTINGS: LeaveHome(PAGE_SETTINGS); break;
 			case ACT_EDITOR:
-				PlayUiSound(SOUND_CLICK);
-				g_Config.m_ClEditor = 1;
-				Input()->MouseModeRelative();
+				OpenMapEditor();
 				break;
 			default:
 				Client()->Quit();
