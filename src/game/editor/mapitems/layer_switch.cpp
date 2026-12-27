@@ -33,11 +33,8 @@ void CLayerSwitch::Resize(int NewW, int NewH)
 {
 	// resize switch data
 	CSwitchTile *pNewSwitchData = new CSwitchTile[NewW * NewH];
-	mem_zero(pNewSwitchData, (size_t)NewW * NewH * sizeof(CSwitchTile));
-
-	// copy old data
-	for(int y = 0; y < std::min(NewH, m_Height); y++)
-		mem_copy(&pNewSwitchData[y * NewW], &m_pSwitchTile[y * m_Width], std::min(m_Width, NewW) * sizeof(CSwitchTile));
+	// XClient
+	xc_resize(m_pSwitchTile, m_Width, m_Height, pNewSwitchData, NewW, NewH, sizeof(*pNewSwitchData));
 
 	// replace old
 	delete[] m_pSwitchTile;
@@ -186,13 +183,13 @@ void CLayerSwitch::RecordStateChange(int x, int y, SSwitchTileStateChange::SData
 void CLayerSwitch::BrushFlipX()
 {
 	CLayerTiles::BrushFlipX();
-	BrushFlipXImpl(m_pSwitchTile);
+	TransformImpl(m_pSwitchTile, 0);
 }
 
 void CLayerSwitch::BrushFlipY()
 {
 	CLayerTiles::BrushFlipY();
-	BrushFlipYImpl(m_pSwitchTile);
+	TransformImpl(m_pSwitchTile, 1);
 }
 
 void CLayerSwitch::BrushRotate(float Amount)
@@ -203,29 +200,10 @@ void CLayerSwitch::BrushRotate(float Amount)
 
 	if(Rotation == 1 || Rotation == 3)
 	{
-		// 90° rotation
-		CSwitchTile *pTempData1 = new CSwitchTile[m_Width * m_Height];
-		CTile *pTempData2 = new CTile[m_Width * m_Height];
-		mem_copy(pTempData1, m_pSwitchTile, (size_t)m_Width * m_Height * sizeof(CSwitchTile));
-		mem_copy(pTempData2, m_pTiles, (size_t)m_Width * m_Height * sizeof(CTile));
-		CSwitchTile *pDst1 = m_pSwitchTile;
-		CTile *pDst2 = m_pTiles;
-		for(int x = 0; x < m_Width; ++x)
-			for(int y = m_Height - 1; y >= 0; --y, ++pDst1, ++pDst2)
-			{
-				*pDst1 = pTempData1[y * m_Width + x];
-				*pDst2 = pTempData2[y * m_Width + x];
-				if(IsRotatableTile(pDst2->m_Index))
-				{
-					if(pDst2->m_Flags & TILEFLAG_ROTATE)
-						pDst2->m_Flags ^= (TILEFLAG_YFLIP | TILEFLAG_XFLIP);
-					pDst2->m_Flags ^= TILEFLAG_ROTATE;
-				}
-			}
-
+		// XClient: rotate both grids before swapping dimensions.
+		TransformImpl(m_pSwitchTile, 2);
+		TransformImpl(m_pTiles, 2, RotationPolicy(true));
 		std::swap(m_Width, m_Height);
-		delete[] pTempData1;
-		delete[] pTempData2;
 	}
 
 	if(Rotation == 2 || Rotation == 3)

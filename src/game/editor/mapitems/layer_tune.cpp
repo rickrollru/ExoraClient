@@ -34,11 +34,8 @@ void CLayerTune::Resize(int NewW, int NewH)
 {
 	// resize Tune data
 	CTuneTile *pNewTuneData = new CTuneTile[NewW * NewH];
-	mem_zero(pNewTuneData, (size_t)NewW * NewH * sizeof(CTuneTile));
-
-	// copy old data
-	for(int y = 0; y < std::min(NewH, m_Height); y++)
-		mem_copy(&pNewTuneData[y * NewW], &m_pTuneTile[y * m_Width], std::min(m_Width, NewW) * sizeof(CTuneTile));
+	// XClient
+	xc_resize(m_pTuneTile, m_Width, m_Height, pNewTuneData, NewW, NewH, sizeof(*pNewTuneData));
 
 	// replace old
 	delete[] m_pTuneTile;
@@ -175,13 +172,13 @@ void CLayerTune::RecordStateChange(int x, int y, STuneTileStateChange::SData Pre
 void CLayerTune::BrushFlipX()
 {
 	CLayerTiles::BrushFlipX();
-	BrushFlipXImpl(m_pTuneTile);
+	TransformImpl(m_pTuneTile, 0);
 }
 
 void CLayerTune::BrushFlipY()
 {
 	CLayerTiles::BrushFlipY();
-	BrushFlipYImpl(m_pTuneTile);
+	TransformImpl(m_pTuneTile, 1);
 }
 
 void CLayerTune::BrushRotate(float Amount)
@@ -192,23 +189,10 @@ void CLayerTune::BrushRotate(float Amount)
 
 	if(Rotation == 1 || Rotation == 3)
 	{
-		// 90° rotation
-		CTuneTile *pTempData1 = new CTuneTile[m_Width * m_Height];
-		CTile *pTempData2 = new CTile[m_Width * m_Height];
-		mem_copy(pTempData1, m_pTuneTile, (size_t)m_Width * m_Height * sizeof(CTuneTile));
-		mem_copy(pTempData2, m_pTiles, (size_t)m_Width * m_Height * sizeof(CTile));
-		CTuneTile *pDst1 = m_pTuneTile;
-		CTile *pDst2 = m_pTiles;
-		for(int x = 0; x < m_Width; ++x)
-			for(int y = m_Height - 1; y >= 0; --y, ++pDst1, ++pDst2)
-			{
-				*pDst1 = pTempData1[y * m_Width + x];
-				*pDst2 = pTempData2[y * m_Width + x];
-			}
-
+		// XClient: rotate both grids before swapping dimensions.
+		TransformImpl(m_pTuneTile, 2);
+		TransformImpl(m_pTiles, 2);
 		std::swap(m_Width, m_Height);
-		delete[] pTempData1;
-		delete[] pTempData2;
 	}
 
 	if(Rotation == 2 || Rotation == 3)

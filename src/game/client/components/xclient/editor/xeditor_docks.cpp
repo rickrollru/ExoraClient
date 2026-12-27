@@ -365,8 +365,8 @@ void CXcEditorUi::RenderHistoryDock()
 		pHistory->Clear();
 	ImGui::Dummy(ImVec2(0.0f, S(4.0f)));
 
-	const int RedoSize = (int)pHistory->m_vpRedoActions.size();
-	const int UndoSize = (int)pHistory->m_vpUndoActions.size();
+	const int RedoSize = (int)pHistory->Count(true);
+	const int UndoSize = (int)pHistory->Count(false);
 	const int Current = RedoSize;
 	int Clicked = -1;
 
@@ -384,9 +384,9 @@ void CXcEditorUi::RenderHistoryDock()
 		{
 			const char *pText;
 			if(i < RedoSize)
-				pText = pHistory->m_vpRedoActions[i]->DisplayText();
+				pText = pHistory->Action(true, i)->DisplayText();
 			else if(i < RedoSize + UndoSize)
-				pText = pHistory->m_vpUndoActions[UndoSize - (i - RedoSize) - 1]->DisplayText();
+				pText = pHistory->Action(false, UndoSize - (i - RedoSize) - 1)->DisplayText();
 			else
 				pText = Tr("Loaded map");
 			ImGui::PushID(i);

@@ -31,11 +31,8 @@ void CLayerSpeedup::Resize(int NewW, int NewH)
 {
 	// resize speedup data
 	CSpeedupTile *pNewSpeedupData = new CSpeedupTile[NewW * NewH];
-	mem_zero(pNewSpeedupData, (size_t)NewW * NewH * sizeof(CSpeedupTile));
-
-	// copy old data
-	for(int y = 0; y < std::min(NewH, m_Height); y++)
-		mem_copy(&pNewSpeedupData[y * NewW], &m_pSpeedupTile[y * m_Width], std::min(m_Width, NewW) * sizeof(CSpeedupTile));
+	// XClient
+	xc_resize(m_pSpeedupTile, m_Width, m_Height, pNewSpeedupData, NewW, NewH, sizeof(*pNewSpeedupData));
 
 	// replace old
 	delete[] m_pSpeedupTile;
@@ -184,29 +181,13 @@ void CLayerSpeedup::RecordStateChange(int x, int y, SSpeedupTileStateChange::SDa
 void CLayerSpeedup::BrushFlipX()
 {
 	CLayerTiles::BrushFlipX();
-	BrushFlipXImpl(m_pSpeedupTile);
-
-	auto &&AngleFlipX = [](auto &Number) {
-		Number = (180 - Number % 360 + 360) % 360;
-	};
-
-	for(int y = 0; y < m_Height; y++)
-		for(int x = 0; x < m_Width; x++)
-			AngleFlipX(m_pSpeedupTile[y * m_Width + x].m_Angle);
+	TransformImpl(m_pSpeedupTile, 0);
 }
 
 void CLayerSpeedup::BrushFlipY()
 {
 	CLayerTiles::BrushFlipY();
-	BrushFlipYImpl(m_pSpeedupTile);
-
-	auto &&AngleFlipY = [](auto &Number) {
-		Number = (360 - Number % 360 + 360) % 360;
-	};
-
-	for(int y = 0; y < m_Height; y++)
-		for(int x = 0; x < m_Width; x++)
-			AngleFlipY(m_pSpeedupTile[y * m_Width + x].m_Angle);
+	TransformImpl(m_pSpeedupTile, 1);
 }
 
 void CLayerSpeedup::BrushRotate(float Amount)
@@ -215,32 +196,12 @@ void CLayerSpeedup::BrushRotate(float Amount)
 	if(Rotation < 0)
 		Rotation += 4;
 
-	// 1 and 3 are both adjusted by 90, because for 3 the brush is also flipped
-	int Adjust = (Rotation == 0) ? 0 : ((Rotation == 2) ? 180 : 90);
-	auto &&AdjustAngle = [Adjust](auto &Number) {
-		Number = (Number + Adjust % 360 + 360) % 360;
-	};
-
 	if(Rotation == 1 || Rotation == 3)
 	{
-		// 90° rotation
-		CSpeedupTile *pTempData1 = new CSpeedupTile[m_Width * m_Height];
-		CTile *pTempData2 = new CTile[m_Width * m_Height];
-		mem_copy(pTempData1, m_pSpeedupTile, (size_t)m_Width * m_Height * sizeof(CSpeedupTile));
-		mem_copy(pTempData2, m_pTiles, (size_t)m_Width * m_Height * sizeof(CTile));
-		CSpeedupTile *pDst1 = m_pSpeedupTile;
-		CTile *pDst2 = m_pTiles;
-		for(int x = 0; x < m_Width; ++x)
-			for(int y = m_Height - 1; y >= 0; --y, ++pDst1, ++pDst2)
-			{
-				AdjustAngle(pTempData1[y * m_Width + x].m_Angle);
-				*pDst1 = pTempData1[y * m_Width + x];
-				*pDst2 = pTempData2[y * m_Width + x];
-			}
-
+		// XClient: rotate both grids before swapping dimensions.
+		TransformImpl(m_pSpeedupTile, 2);
+		TransformImpl(m_pTiles, 2);
 		std::swap(m_Width, m_Height);
-		delete[] pTempData1;
-		delete[] pTempData2;
 	}
 
 	if(Rotation == 2 || Rotation == 3)

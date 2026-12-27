@@ -1,6 +1,7 @@
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "layer_tiles.h"
+#include <array>
 
 #include "image.h"
 
@@ -533,182 +534,89 @@ void CLayerTiles::FillSelection(bool Empty, CLayer *pBrush, CUIRect Rect)
 	int w = ConvertX(Rect.w);
 	int h = ConvertY(Rect.h);
 
-	CLayerTiles *pLt = static_cast<CLayerTiles *>(pBrush);
-
-	bool Destructive = Editor()->m_BrushDrawDestructive || Empty || pLt->IsEmpty();
-	const bool Gores = m_HasGame && Editor()->XcNewUi() && Editor()->m_XcGoresBrush;
-	std::vector<ivec2> vAdded, vErased, vCarved;
-
-	for(int y = 0; y < h; y++)
-	{
-		for(int x = 0; x < w; x++)
-		{
-			int fx = x + sx;
-			int fy = y + sy;
-
-			if(fx < 0 || fx >= m_Width || fy < 0 || fy >= m_Height)
-				continue;
-
-			bool HasTile = GetTile(fx, fy).m_Index;
-			if(!Empty && pLt->GetTile(x % pLt->m_Width, y % pLt->m_Height).m_Index == TILE_THROUGH_CUT)
-			{
-				if(m_HasGame && Map()->m_pFrontLayer)
-				{
-					HasTile = HasTile || Map()->m_pFrontLayer->GetTile(fx, fy).m_Index;
-				}
-				else if(m_HasFront)
-				{
-					HasTile = HasTile || Map()->m_pGameLayer->GetTile(fx, fy).m_Index;
-				}
-			}
-
-			if(!Destructive && HasTile && !(Gores && IsGoresFreeze(fx, fy)))
-				continue;
-
-			const int Previous = Gores ? GetTile(fx, fy).m_Index : 0;
-			SetTile(fx, fy, Empty ? CTile{TILE_AIR} : pLt->m_pTiles[(y * pLt->m_Width + x % pLt->m_Width) % (pLt->m_Width * pLt->m_Height)]);
-			if(Gores)
-			{
-				const int Current = GetTile(fx, fy).m_Index;
-				if(Current == TILE_SOLID && Previous != TILE_SOLID)
-					vAdded.emplace_back(fx, fy);
-				if(Previous == TILE_SOLID && Current != TILE_SOLID)
-					vErased.emplace_back(fx, fy);
-				if(Current == TILE_AIR && Previous != TILE_AIR)
-					vCarved.emplace_back(fx, fy);
-			}
-		}
-	}
-	ApplyGoresBrush(vAdded, vErased, vCarved);
-	FlagModified(sx, sy, w, h);
+	PaintBrush(Empty ? nullptr : static_cast<CLayerTiles *>(pBrush), sx, sy, w, h, Empty, true);
 }
 
 void CLayerTiles::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 {
 	if(m_Readonly)
 		return;
-
-	CLayerTiles *pTileLayer = static_cast<CLayerTiles *>(pBrush);
-	int sx = ConvertX(WorldPos.x);
-	int sy = ConvertY(WorldPos.y);
-
-	bool Destructive = Editor()->m_BrushDrawDestructive || pTileLayer->IsEmpty();
-	const bool Gores = m_HasGame && Editor()->XcNewUi() && Editor()->m_XcGoresBrush;
-	std::vector<ivec2> vAdded, vErased, vCarved;
-
-	for(int y = 0; y < pTileLayer->m_Height; y++)
-		for(int x = 0; x < pTileLayer->m_Width; x++)
-		{
-			int fx = x + sx;
-			int fy = y + sy;
-
-			if(fx < 0 || fx >= m_Width || fy < 0 || fy >= m_Height)
-				continue;
-
-			bool HasTile = GetTile(fx, fy).m_Index;
-			if(pTileLayer->CLayerTiles::GetTile(x, y).m_Index == TILE_THROUGH_CUT)
-			{
-				if(m_HasGame && Map()->m_pFrontLayer)
-				{
-					HasTile = HasTile || Map()->m_pFrontLayer->GetTile(fx, fy).m_Index;
-				}
-				else if(m_HasFront)
-				{
-					HasTile = HasTile || Map()->m_pGameLayer->GetTile(fx, fy).m_Index;
-				}
-			}
-
-			if(!Destructive && HasTile && !(Gores && IsGoresFreeze(fx, fy)))
-				continue;
-
-			const int Previous = Gores ? GetTile(fx, fy).m_Index : 0;
-			SetTile(fx, fy, pTileLayer->CLayerTiles::GetTile(x, y));
-			if(Gores)
-			{
-				const int Current = GetTile(fx, fy).m_Index;
-				if(Current == TILE_SOLID && Previous != TILE_SOLID)
-					vAdded.emplace_back(fx, fy);
-				if(Previous == TILE_SOLID && Current != TILE_SOLID)
-					vErased.emplace_back(fx, fy);
-				if(Current == TILE_AIR && Previous != TILE_AIR)
-					vCarved.emplace_back(fx, fy);
-			}
-		}
-
-	ApplyGoresBrush(vAdded, vErased, vCarved);
-	FlagModified(sx, sy, pTileLayer->m_Width, pTileLayer->m_Height);
+	auto *pTiles = static_cast<CLayerTiles *>(pBrush);
+	PaintBrush(pTiles, ConvertX(WorldPos.x), ConvertY(WorldPos.y), pTiles->m_Width, pTiles->m_Height, false, false);
 }
 
-void CLayerTiles::ApplyGoresBrush(const std::vector<ivec2> &vAdded, const std::vector<ivec2> &vErased, const std::vector<ivec2> &vCarved)
+// XClient: keep virtual tile access and history hooks on the engine side.
+void CLayerTiles::PaintBrush(CLayerTiles *pBrush, int X, int Y, int Width, int Height, bool Empty, bool Fill)
 {
-	const auto ForNeighbors = [&](ivec2 Pos, const auto &Visit) {
-		for(int y = std::max(0, Pos.y - 1); y <= std::min(m_Height - 1, Pos.y + 1); ++y)
-			for(int x = std::max(0, Pos.x - 1); x <= std::min(m_Width - 1, Pos.x + 1); ++x)
-				if(x != Pos.x || y != Pos.y)
-					Visit(x, y);
-	};
-	for(const ivec2 Pos : vAdded)
+	struct SStroke
 	{
-		ForNeighbors(Pos, [&](int x, int y) {
-			if(GetTile(x, y).m_Index != TILE_AIR)
-				return;
-			SetTile(x, y, CTile{TILE_FREEZE});
-			m_GoresFreeze.emplace(x, y);
-			m_TilesHistory[y][x].m_CurrentGores = true;
+		CLayerTiles *m_pLayer;
+		CLayerTiles *m_pBrush;
+		bool m_Fill;
+	} Stroke{this, pBrush, Fill};
+	const bool Destructive = Editor()->m_BrushDrawDestructive || Empty || pBrush->IsEmpty();
+	const bool Gores = m_HasGame && Editor()->XcNewUi() && Editor()->m_XcGoresBrush;
+	xc_paint(&Stroke, m_Width, m_Height, X, Y, Width, Height, Empty ? 1 : pBrush->m_Width, Empty ? 1 : pBrush->m_Height, Empty, Destructive, Gores,
+		[](void *pData, int x, int y, int Field) -> uint8_t {
+			auto &S = *static_cast<SStroke *>(pData);
+			auto *p = S.m_pLayer;
+			if(Field == 1)
+				return p->IsGoresFreeze(x, y);
+			if(Field == 2)
+			{
+				CLayerTiles *pOther = p->m_HasGame ? static_cast<CLayerTiles *>(p->Map()->m_pFrontLayer.get()) :
+					p->m_HasFront ? static_cast<CLayerTiles *>(p->Map()->m_pGameLayer.get()) : nullptr;
+				return pOther && x < pOther->m_Width && y < pOther->m_Height ? pOther->GetTile(x, y).m_Index : 0;
+			}
+			if(Field == 3)
+				return S.m_Fill ? S.m_pBrush->GetTile(x, y).m_Index : S.m_pBrush->CLayerTiles::GetTile(x, y).m_Index;
+			return p->GetTile(x, y).m_Index;
+		},
+		[](void *pData, int x, int y, int sx, int sy, int Kind) {
+			auto &S = *static_cast<SStroke *>(pData);
+			auto *p = S.m_pLayer;
+			p->SetTile(x, y, Kind == 0 ? S.m_pBrush->m_pTiles[sy * S.m_pBrush->m_Width + sx] :
+				Kind == 1 ? CTile{TILE_AIR} : CTile{TILE_FREEZE});
+			if(Kind == 3)
+			{
+				p->m_GoresFreeze.emplace(x, y);
+				p->m_TilesHistory[y][x].m_CurrentGores = true;
+			}
 		});
-	}
-	for(const ivec2 Pos : vCarved)
-	{
-		ForNeighbors(Pos, [&](int x, int y) {
-			if(GetTile(x, y).m_Index == TILE_SOLID)
-				SetTile(x, y, CTile{TILE_FREEZE});
-		});
-	}
-	for(const ivec2 Pos : vErased)
-	{
-		ForNeighbors(Pos, [&](int x, int y) {
-			if(GetTile(x, y).m_Index != TILE_FREEZE || !IsGoresFreeze(x, y))
-				return;
-			bool HasSolid = false;
-			ForNeighbors(ivec2(x, y), [&](int nx, int ny) { HasSolid |= GetTile(nx, ny).m_Index == TILE_SOLID; });
-			if(!HasSolid)
-				SetTile(x, y, CTile{TILE_AIR});
-		});
-	}
+	FlagModified(X, Y, Width, Height);
+}
+
+// XClient: the game defines which tile IDs can turn. Rust applies the flag changes.
+const uint8_t *CLayerTiles::RotationPolicy(bool Preserve) const
+{
+	static const auto s_Policies = [] {
+		std::array<std::array<uint8_t, 256>, 3> aResult{};
+		for(int i = 0; i < 256; ++i)
+		{
+			aResult[0][i] = IsRotatableTile(i) ? 1 : 0;
+			aResult[1][i] = IsRotatableTile(i) ? 1 : 2;
+			aResult[2][i] = 1;
+		}
+		return aResult;
+	}();
+	if(Preserve)
+		return s_Policies[1].data();
+	if(m_HasTele || m_HasSpeedup || m_HasTune)
+		return nullptr;
+	const bool All = !(m_HasGame || m_HasFront || m_HasSwitch) || Editor()->IsAllowPlaceUnusedTiles();
+	return s_Policies[All ? 2 : 0].data();
 }
 
 void CLayerTiles::BrushFlipX()
 {
 	m_GoresFreeze.clear();
-	BrushFlipXImpl(m_pTiles);
-
-	if(m_HasTele || m_HasSpeedup || m_HasTune)
-		return;
-
-	bool Rotate = !(m_HasGame || m_HasFront || m_HasSwitch) || Editor()->IsAllowPlaceUnusedTiles();
-	for(int y = 0; y < m_Height; y++)
-		for(int x = 0; x < m_Width; x++)
-			if(!Rotate && !IsRotatableTile(m_pTiles[y * m_Width + x].m_Index))
-				m_pTiles[y * m_Width + x].m_Flags = 0;
-			else
-				m_pTiles[y * m_Width + x].m_Flags ^= (m_pTiles[y * m_Width + x].m_Flags & TILEFLAG_ROTATE) ? TILEFLAG_YFLIP : TILEFLAG_XFLIP;
+	TransformImpl(m_pTiles, 0, RotationPolicy());
 }
 
 void CLayerTiles::BrushFlipY()
 {
 	m_GoresFreeze.clear();
-	BrushFlipYImpl(m_pTiles);
-
-	if(m_HasTele || m_HasSpeedup || m_HasTune)
-		return;
-
-	bool Rotate = !(m_HasGame || m_HasFront || m_HasSwitch) || Editor()->IsAllowPlaceUnusedTiles();
-	for(int y = 0; y < m_Height; y++)
-		for(int x = 0; x < m_Width; x++)
-			if(!Rotate && !IsRotatableTile(m_pTiles[y * m_Width + x].m_Index))
-				m_pTiles[y * m_Width + x].m_Flags = 0;
-			else
-				m_pTiles[y * m_Width + x].m_Flags ^= (m_pTiles[y * m_Width + x].m_Flags & TILEFLAG_ROTATE) ? TILEFLAG_XFLIP : TILEFLAG_YFLIP;
+	TransformImpl(m_pTiles, 1, RotationPolicy());
 }
 
 void CLayerTiles::BrushRotate(float Amount)
@@ -720,27 +628,9 @@ void CLayerTiles::BrushRotate(float Amount)
 
 	if(Rotation == 1 || Rotation == 3)
 	{
-		// 90° rotation
-		CTile *pTempData = new CTile[m_Width * m_Height];
-		mem_copy(pTempData, m_pTiles, (size_t)m_Width * m_Height * sizeof(CTile));
-		CTile *pDst = m_pTiles;
-		bool Rotate = !(m_HasGame || m_HasFront) || Editor()->IsAllowPlaceUnusedTiles();
-		for(int x = 0; x < m_Width; ++x)
-			for(int y = m_Height - 1; y >= 0; --y, ++pDst)
-			{
-				*pDst = pTempData[y * m_Width + x];
-				if(!Rotate && !IsRotatableTile(pDst->m_Index))
-					pDst->m_Flags = 0;
-				else
-				{
-					if(pDst->m_Flags & TILEFLAG_ROTATE)
-						pDst->m_Flags ^= (TILEFLAG_YFLIP | TILEFLAG_XFLIP);
-					pDst->m_Flags ^= TILEFLAG_ROTATE;
-				}
-			}
-
+		// XClient: rotate both grids before swapping dimensions.
+		TransformImpl(m_pTiles, 2, RotationPolicy());
 		std::swap(m_Width, m_Height);
-		delete[] pTempData;
 	}
 
 	if(Rotation == 2 || Rotation == 3)
@@ -764,11 +654,8 @@ void CLayerTiles::Resize(int NewW, int NewH)
 {
 	m_GoresFreeze.clear();
 	CTile *pNewData = new CTile[NewW * NewH];
-	mem_zero(pNewData, (size_t)NewW * NewH * sizeof(CTile));
-
-	// copy old data
-	for(int y = 0; y < std::min(NewH, m_Height); y++)
-		mem_copy(&pNewData[y * NewW], &m_pTiles[y * m_Width], std::min(m_Width, NewW) * sizeof(CTile));
+	// XClient
+	xc_resize(m_pTiles, m_Width, m_Height, pNewData, NewW, NewH, sizeof(*pNewData));
 
 	// replace old
 	delete[] m_pTiles;

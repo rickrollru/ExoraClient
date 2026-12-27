@@ -71,6 +71,8 @@ class CAutomapper : public CMapObject
 		int m_EndY;
 	};
 
+	void ProceedImpl(class CLayerTiles *pLayer, class CLayerTiles *pGameLayer, int ReferenceId, int ConfigId, int Seed, int SeedOffsetX, int SeedOffsetY, bool History);
+
 public:
 	explicit CAutomapper(CEditorMap *pMap);
 

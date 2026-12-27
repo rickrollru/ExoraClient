@@ -6,11 +6,13 @@
 #include <base/dbg.h>
 #include <base/mem.h>
 
+#include <game/editor/editor_rust.h> // XClient
 #include <game/editor/editor_trackers.h>
 #include <game/editor/enums.h>
 
 #include <map>
 #include <set>
+#include <type_traits>
 
 struct STileStateChange
 {
@@ -46,69 +48,22 @@ public:
 class CLayerTiles : public CLayer
 {
 protected:
+	// XClient: all tile grids, including the metadata of special layers,
+	// share the same transformations and have identical dimensions.
 	template<typename T>
 	void ShiftImpl(T *pTiles, EShiftDirection Direction, int ShiftBy)
 	{
-		switch(Direction)
-		{
-		case EShiftDirection::LEFT:
-			ShiftBy = std::min(ShiftBy, m_Width);
-			for(int y = 0; y < m_Height; ++y)
-			{
-				if(ShiftBy < m_Width)
-					mem_move(&pTiles[y * m_Width], &pTiles[y * m_Width + ShiftBy], (m_Width - ShiftBy) * sizeof(T));
-				mem_zero(&pTiles[y * m_Width + (m_Width - ShiftBy)], ShiftBy * sizeof(T));
-			}
-			break;
-		case EShiftDirection::RIGHT:
-			ShiftBy = std::min(ShiftBy, m_Width);
-			for(int y = 0; y < m_Height; ++y)
-			{
-				if(ShiftBy < m_Width)
-					mem_move(&pTiles[y * m_Width + ShiftBy], &pTiles[y * m_Width], (m_Width - ShiftBy) * sizeof(T));
-				mem_zero(&pTiles[y * m_Width], ShiftBy * sizeof(T));
-			}
-			break;
-		case EShiftDirection::UP:
-			ShiftBy = std::min(ShiftBy, m_Height);
-			for(int y = ShiftBy; y < m_Height; ++y)
-			{
-				mem_copy(&pTiles[(y - ShiftBy) * m_Width], &pTiles[y * m_Width], m_Width * sizeof(T));
-			}
-			for(int y = m_Height - ShiftBy; y < m_Height; ++y)
-			{
-				mem_zero(&pTiles[y * m_Width], m_Width * sizeof(T));
-			}
-			break;
-		case EShiftDirection::DOWN:
-			ShiftBy = std::min(ShiftBy, m_Height);
-			for(int y = m_Height - ShiftBy - 1; y >= 0; --y)
-			{
-				mem_copy(&pTiles[(y + ShiftBy) * m_Width], &pTiles[y * m_Width], m_Width * sizeof(T));
-			}
-			for(int y = 0; y < ShiftBy; ++y)
-			{
-				mem_zero(&pTiles[y * m_Width], m_Width * sizeof(T));
-			}
-			break;
-		default:
-			dbg_assert_failed("Direction invalid: %d", (int)Direction);
-		}
+		if(ShiftBy > 0)
+			xc_shift(pTiles, m_Width, m_Height, sizeof(T), (int)Direction, ShiftBy);
 	}
 	template<typename T>
-	void BrushFlipXImpl(T *pTiles)
+	void TransformImpl(T *pTiles, uint8_t Op, const uint8_t *pRotation = nullptr)
 	{
-		for(int y = 0; y < m_Height; y++)
-			for(int x = 0; x < m_Width / 2; x++)
-				std::swap(pTiles[y * m_Width + x], pTiles[(y + 1) * m_Width - 1 - x]);
+		static_assert(sizeof(T) == 2 || sizeof(T) == 4 || sizeof(T) == 6);
+		static_assert(sizeof(CSpeedupTile) == 6 && offsetof(CSpeedupTile, m_Angle) == 4);
+		xc_transform_grid(pTiles, m_Width, m_Height, sizeof(T), Op, pRotation, std::is_same_v<T, CSpeedupTile>);
 	}
-	template<typename T>
-	void BrushFlipYImpl(T *pTiles)
-	{
-		for(int y = 0; y < m_Height / 2; y++)
-			for(int x = 0; x < m_Width; x++)
-				std::swap(pTiles[y * m_Width + x], pTiles[(m_Height - 1 - y) * m_Width + x]);
-	}
+	const uint8_t *RotationPolicy(bool Preserve = false) const;
 
 public:
 	CLayerTiles(CEditorMap *pMap, int w, int h);
@@ -119,7 +74,7 @@ public:
 	virtual void SetTile(int x, int y, CTile Tile);
 	void SetTileIgnoreHistory(int x, int y, CTile Tile, bool GoresFreeze = false) const;
 	bool IsGoresFreeze(int x, int y) const { return m_GoresFreeze.count({x, y}) != 0; }
-	void ApplyGoresBrush(const std::vector<ivec2> &vAdded, const std::vector<ivec2> &vErased, const std::vector<ivec2> &vCarved);
+	void PaintBrush(CLayerTiles *pBrush, int X, int Y, int Width, int Height, bool Empty, bool Fill);
 	mutable std::set<std::pair<int, int>> m_GoresFreeze;
 
 	virtual void Resize(int NewW, int NewH);

@@ -1,5 +1,7 @@
 #include "auto_map.h"
-#include "auto_map_hash.h" // XClient
+#include "editor_rust.h" // XClient
+
+#include <memory>
 
 #include <base/io.h>
 #include <base/log.h>
@@ -385,8 +387,11 @@ void CAutomapper::ProceedLocalized(CLayerTiles *pLayer, CLayerTiles *pGameLayer,
 	int UpdateToX = std::clamp(X + Width + 3 * pConf->m_EndX, 0, pLayer->m_Width);
 	int UpdateToY = std::clamp(Y + Height + 3 * pConf->m_EndY, 0, pLayer->m_Height);
 
-	CLayerTiles *pUpdateLayer = new CLayerTiles(pLayer->Map(), UpdateToX - UpdateFromX, UpdateToY - UpdateFromY);
-	CLayerTiles *pUpdateGame = new CLayerTiles(pLayer->Map(), UpdateToX - UpdateFromX, UpdateToY - UpdateFromY);
+	// XClient: the reference layer is read-only. Only copy it when requested.
+	if(UpdateToX <= UpdateFromX || UpdateToY <= UpdateFromY || (ReferenceId >= 0 && !pGameLayer))
+		return;
+	auto pUpdateLayer = std::make_unique<CLayerTiles>(pLayer->Map(), UpdateToX - UpdateFromX, UpdateToY - UpdateFromY);
+	auto pUpdateGame = ReferenceId >= 0 ? std::make_unique<CLayerTiles>(pLayer->Map(), UpdateToX - UpdateFromX, UpdateToY - UpdateFromY) : nullptr;
 
 	for(int y = UpdateFromY; y < UpdateToY; y++)
 	{
@@ -397,6 +402,8 @@ void CAutomapper::ProceedLocalized(CLayerTiles *pLayer, CLayerTiles *pGameLayer,
 			pOutLayer->m_Index = pInLayer->m_Index;
 			pOutLayer->m_Flags = pInLayer->m_Flags;
 
+			if(!pUpdateGame || x >= pGameLayer->m_Width || y >= pGameLayer->m_Height)
+				continue;
 			const CTile *pInGame = &pGameLayer->m_pTiles[y * pGameLayer->m_Width + x];
 			CTile *pOutGame = &pUpdateGame->m_pTiles[(y - UpdateFromY) * pUpdateGame->m_Width + x - UpdateFromX];
 			pOutGame->m_Index = pInGame->m_Index;
@@ -404,7 +411,7 @@ void CAutomapper::ProceedLocalized(CLayerTiles *pLayer, CLayerTiles *pGameLayer,
 		}
 	}
 
-	Proceed(pUpdateLayer, pUpdateGame, ReferenceId, ConfigId, Seed, UpdateFromX, UpdateFromY);
+	ProceedImpl(pUpdateLayer.get(), pUpdateGame.get(), ReferenceId, ConfigId, Seed, UpdateFromX, UpdateFromY, false);
 
 	for(int y = CommitFromY; y < CommitToY; y++)
 	{
@@ -416,21 +423,16 @@ void CAutomapper::ProceedLocalized(CLayerTiles *pLayer, CLayerTiles *pGameLayer,
 			pOutLayer->m_Index = pInLayer->m_Index;
 			pOutLayer->m_Flags = pInLayer->m_Flags;
 			pLayer->RecordStateChange(x, y, PreviousLayer, *pOutLayer);
-
-			const CTile *pInGame = &pUpdateGame->m_pTiles[(y - UpdateFromY) * pUpdateGame->m_Width + x - UpdateFromX];
-			CTile *pOutGame = &pGameLayer->m_pTiles[y * pGameLayer->m_Width + x];
-			CTile PreviousGame = *pOutGame;
-			pOutGame->m_Index = pInGame->m_Index;
-			pOutGame->m_Flags = pInGame->m_Flags;
-			pGameLayer->RecordStateChange(x, y, PreviousGame, *pOutGame);
 		}
 	}
-
-	delete pUpdateLayer;
-	delete pUpdateGame;
 }
 
 void CAutomapper::Proceed(CLayerTiles *pLayer, CLayerTiles *pGameLayer, int ReferenceId, int ConfigId, int Seed, int SeedOffsetX, int SeedOffsetY)
+{
+	ProceedImpl(pLayer, pGameLayer, ReferenceId, ConfigId, Seed, SeedOffsetX, SeedOffsetY, true);
+}
+
+void CAutomapper::ProceedImpl(CLayerTiles *pLayer, CLayerTiles *pGameLayer, int ReferenceId, int ConfigId, int Seed, int SeedOffsetX, int SeedOffsetY, bool History)
 {
 	if(!m_FileLoaded || pLayer->m_Readonly || ConfigId < 0 || ConfigId >= (int)m_vConfigs.size())
 		return;
@@ -439,7 +441,8 @@ void CAutomapper::Proceed(CLayerTiles *pLayer, CLayerTiles *pGameLayer, int Refe
 		Seed = rand();
 
 	CConfiguration *pConf = &m_vConfigs[ConfigId];
-	pLayer->ClearHistory();
+	if(History)
+		pLayer->ClearHistory();
 
 	const int LayerWidth = pLayer->m_Width;
 	const int LayerHeight = pLayer->m_Height;
@@ -448,137 +451,43 @@ void CAutomapper::Proceed(CLayerTiles *pLayer, CLayerTiles *pGameLayer, int Refe
 
 	static_assert(std::size(AUTOMAP_REFERENCE_NAMES) == std::size(s_aTileIndex) + 1, "AUTOMAP_REFERENCE_NAMES and s_aTileIndex must include the same items");
 
-	// for every run: copy tiles, automap, overwrite tiles
+	// XClient: marshal rules once per run and record a single undo entry per cell.
+	if(ReferenceId > (int)std::size(s_aTileIndex) || (ReferenceId >= 0 && !pGameLayer) || pConf->m_vRuns.empty())
+		return;
+	const size_t Cells = (size_t)LayerWidth * LayerHeight;
+	std::vector<CTile> vBefore;
+	if(History)
+		vBefore.assign(pLayer->m_pTiles, pLayer->m_pTiles + Cells);
+	std::vector<uint8_t> vTouched(Cells);
 	for(size_t h = 0; h < pConf->m_vRuns.size(); ++h)
 	{
-		CRun *pRun = &pConf->m_vRuns[h];
-		bool IsFilterable = h == 0 && ReferenceId >= 0;
-
-		// don't make copy if it's requested
-		CLayerTiles *pReadLayer;
-		CLayerTiles *pBuffer = IsFilterable ? pGameLayer : pLayer;
-		if(pRun->m_AutomapCopy)
+		const auto &Run = pConf->m_vRuns[h];
+		std::vector<SXcRule> vRules;
+		std::vector<SXcCondition> vConditions;
+		std::vector<SXcMatch> vMatches;
+		std::vector<SXcModulo> vMods;
+		for(const auto &Rule : Run.m_vIndexRules)
 		{
-			pReadLayer = new CLayerTiles(pLayer->Map(), LayerWidth, LayerHeight);
-
-			int LoopWidth = IsFilterable ? std::min(pGameLayer->m_Width, LayerWidth) : LayerWidth;
-			int LoopHeight = IsFilterable ? std::min(pGameLayer->m_Height, LayerHeight) : LayerHeight;
-
-			for(int y = 0; y < LoopHeight; y++)
+			vRules.push_back({Rule.m_Id, Rule.m_Flag, Rule.m_SkipEmpty, Rule.m_SkipFull, Rule.m_RandomProbability,
+				vConditions.size(), Rule.m_vRules.size(), vMods.size(), Rule.m_vModuloRules.size()});
+			for(const auto &Pos : Rule.m_vRules)
 			{
-				for(int x = 0; x < LoopWidth; x++)
-				{
-					const CTile *pIn = &pBuffer->m_pTiles[y * pBuffer->m_Width + x];
-					CTile *pOut = &pReadLayer->m_pTiles[y * LayerWidth + x];
-					if(h == 0 && ReferenceId >= 1 && pIn->m_Index != s_aTileIndex[ReferenceId - 1])
-						pOut->m_Index = 0;
-					else
-						pOut->m_Index = pIn->m_Index;
-					pOut->m_Flags = pIn->m_Flags;
-				}
+				vConditions.push_back({Pos.m_X, Pos.m_Y, Pos.m_Value, vMatches.size(), Pos.m_vIndexList.size()});
+				for(const auto &Match : Pos.m_vIndexList)
+					vMatches.push_back({Match.m_Id, Match.m_Flag, Match.m_TestFlag});
 			}
+			for(const auto &Mod : Rule.m_vModuloRules)
+				vMods.push_back({Mod.m_ModX, Mod.m_ModY, Mod.m_OffsetX, Mod.m_OffsetY});
 		}
-		else
-		{
-			pReadLayer = pBuffer;
-		}
-
-		// auto map
-		for(int y = 0; y < LayerHeight; y++)
-		{
-			for(int x = 0; x < LayerWidth; x++)
-			{
-				CTile *pTile = &(pLayer->m_pTiles[y * LayerWidth + x]);
-				const CTile *pReadTile = &(pReadLayer->m_pTiles[y * LayerWidth + x]);
-				pLayer->Map()->OnModify();
-
-				for(size_t i = 0; i < pRun->m_vIndexRules.size(); ++i)
-				{
-					CIndexRule *pIndexRule = &pRun->m_vIndexRules[i];
-					if(pReadTile->m_Index == 0)
-					{
-						if(pTile->m_Index != 0 && IsFilterable) // TODO: This is a lazy workaround
-						{
-							CTile Previous = *pTile;
-							pTile->m_Index = 0;
-							pTile->m_Flags = pIndexRule->m_Flag;
-							pLayer->RecordStateChange(x, y, Previous, *pTile);
-							continue;
-						}
-
-						if(pIndexRule->m_SkipEmpty) // skip empty tiles
-							continue;
-					}
-					if(pIndexRule->m_SkipFull && pReadTile->m_Index != 0) // skip full tiles
-						continue;
-
-					bool RespectRules = true;
-					for(size_t j = 0; j < pIndexRule->m_vRules.size() && RespectRules; ++j)
-					{
-						CPosRule *pRule = &pIndexRule->m_vRules[j];
-
-						int CheckIndex, CheckFlags;
-						int CheckX = x + pRule->m_X;
-						int CheckY = y + pRule->m_Y;
-						if(CheckX >= 0 && CheckX < LayerWidth && CheckY >= 0 && CheckY < LayerHeight)
-						{
-							int CheckTile = CheckY * LayerWidth + CheckX;
-							CheckIndex = pReadLayer->m_pTiles[CheckTile].m_Index;
-							CheckFlags = pReadLayer->m_pTiles[CheckTile].m_Flags & (TILEFLAG_ROTATE | TILEFLAG_XFLIP | TILEFLAG_YFLIP);
-						}
-						else
-						{
-							CheckIndex = -1;
-							CheckFlags = 0;
-						}
-
-						if(pRule->m_Value == CPosRule::INDEX)
-						{
-							RespectRules = false;
-							for(const auto &Index : pRule->m_vIndexList)
-							{
-								if(CheckIndex == Index.m_Id && (!Index.m_TestFlag || CheckFlags == Index.m_Flag))
-								{
-									RespectRules = true;
-									break;
-								}
-							}
-						}
-						else if(pRule->m_Value == CPosRule::NOTINDEX)
-						{
-							for(const auto &Index : pRule->m_vIndexList)
-							{
-								if(CheckIndex == Index.m_Id && (!Index.m_TestFlag || CheckFlags == Index.m_Flag))
-								{
-									RespectRules = false;
-									break;
-								}
-							}
-						}
-					}
-
-					bool PassesModuloCheck;
-					if(pIndexRule->m_vModuloRules.empty())
-						PassesModuloCheck = true;
-					else
-						PassesModuloCheck = std::any_of(pIndexRule->m_vModuloRules.cbegin(), pIndexRule->m_vModuloRules.cend(), [&](const CModuloRule &ModuloRule) {
-							return (x + SeedOffsetX + ModuloRule.m_OffsetX) % ModuloRule.m_ModX == 0 && (y + SeedOffsetY + ModuloRule.m_OffsetY) % ModuloRule.m_ModY == 0;
-						});
-
-					if(RespectRules && PassesModuloCheck &&
-						(pIndexRule->m_RandomProbability >= 1.0f || AutomapHash::HashLocation(Seed, h, i, x + SeedOffsetX, y + SeedOffsetY) < AutomapHash::HASH_MAX * pIndexRule->m_RandomProbability))
-					{
-						CTile Previous = *pTile;
-						pTile->m_Index = pIndexRule->m_Id;
-						pTile->m_Flags = pIndexRule->m_Flag;
-						pLayer->RecordStateChange(x, y, Previous, *pTile);
-					}
-				}
-			}
-		}
-
-		// clean-up
-		if(pRun->m_AutomapCopy && pReadLayer != pLayer)
-			delete pReadLayer;
+		const int Filter = h || ReferenceId < 0 ? -1 : ReferenceId == 0 ? 0 : s_aTileIndex[ReferenceId - 1];
+		const auto *pRef = Filter >= 0 && pGameLayer != pLayer ? pGameLayer : nullptr;
+		const CTile *pRead = pRef ? pRef->m_pTiles : History && h == 0 && Run.m_AutomapCopy ? vBefore.data() : nullptr;
+		xc_automap(pLayer->m_pTiles, LayerWidth, LayerHeight, pRead, pRef ? pRef->m_Width : LayerWidth, pRef ? pRef->m_Height : LayerHeight,
+			Filter, Run.m_AutomapCopy, Seed, (unsigned)h, SeedOffsetX, SeedOffsetY,
+			vRules.data(), vRules.size(), vConditions.data(), vConditions.size(), vMatches.data(), vMatches.size(), vMods.data(), vMods.size(), vTouched.data());
 	}
+	for(size_t i = 0; History && i < Cells; ++i)
+		if(vTouched[i])
+			pLayer->RecordStateChange((int)(i % LayerWidth), (int)(i / LayerWidth), vBefore[i], pLayer->m_pTiles[i]);
+	pLayer->Map()->OnModify();
 }

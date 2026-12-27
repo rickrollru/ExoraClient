@@ -3,6 +3,7 @@
 // are only applied to the map with the same number, so a late block never lands on a layer that moved.
 #include "xeditor_coop.h"
 #include "xeditor_tiles.h"
+#include <game/editor/editor_rust.h>
 
 #include <base/io.h>
 #include <base/log.h>
@@ -1601,63 +1602,10 @@ bool CXcCoop::DiffTiles(SShared &Shared, std::vector<uint8_t> &vOut)
 		uint8_t *pExtra = Extra ? XcEditorTiles::ExtraData(pLayer) : nullptr;
 		if(Extra && !pExtra)
 			continue;
-		const size_t RowTiles = (size_t)Snap.m_Width * sizeof(CTile);
-		const size_t RowExtra = (size_t)Snap.m_Width * Extra;
-		size_t HeaderPos = 0;
-		uint32_t Runs = 0;
-		for(int y = 0; y < Snap.m_Height; y++)
-		{
-			const bool SameTiles = std::memcmp(pTiles + y * RowTiles, Snap.m_vTiles.data() + y * RowTiles, RowTiles) == 0;
-			const bool SameExtra = !Extra || std::memcmp(pExtra + y * RowExtra, Snap.m_vExtra.data() + y * RowExtra, RowExtra) == 0;
-			if(SameTiles && SameExtra)
-				continue;
-			int x = 0;
-			while(x < Snap.m_Width)
-			{
-				auto Changed = [&](int cx) {
-					const size_t i = (size_t)y * Snap.m_Width + cx;
-					return std::memcmp(pTiles + i * sizeof(CTile), Snap.m_vTiles.data() + i * sizeof(CTile), sizeof(CTile)) != 0 ||
-					       (Extra && std::memcmp(pExtra + i * Extra, Snap.m_vExtra.data() + i * Extra, Extra) != 0);
-				};
-				if(!Changed(x))
-				{
-					x++;
-					continue;
-				}
-				int End = x + 1;
-				while(End < Snap.m_Width && Changed(End))
-					End++;
-				if(Runs == 0)
-				{
-					Out.U16(Snap.m_Group);
-					Out.U16(Snap.m_Layer);
-					Out.U16(Snap.m_CellSize);
-					HeaderPos = Out.m_vData.size();
-					Out.U32(0);
-				}
-				Runs++;
-				Snap.m_HashValid = false;
-				const size_t Start = (size_t)y * Snap.m_Width + x;
-				Out.U32((uint32_t)Start);
-				Out.U32((uint32_t)(End - x));
-				for(size_t i = Start; i < Start + (End - x); i++)
-				{
-					Out.Raw(pTiles + i * sizeof(CTile), sizeof(CTile));
-					std::memcpy(Snap.m_vTiles.data() + i * sizeof(CTile), pTiles + i * sizeof(CTile), sizeof(CTile));
-					if(Extra)
-					{
-						Out.Raw(pExtra + i * Extra, Extra);
-						std::memcpy(Snap.m_vExtra.data() + i * Extra, pExtra + i * Extra, Extra);
-					}
-				}
-				x = End;
-			}
-		}
-		if(Runs)
-		{
-			for(int i = 0; i < 4; i++)
-				Out.m_vData[HeaderPos + i] = (Runs >> (i * 8)) & 0xff;
-		}
+		const SXcGrid Grid{pTiles, pExtra, Snap.m_vTiles.data(), Snap.m_vExtra.data(), (size_t)Snap.m_Width * Snap.m_Height, (size_t)Extra};
+		if(xc_diff(&Grid, Snap.m_Width, Snap.m_Group, Snap.m_Layer, &Out,
+			   [](void *p, const uint8_t *pBytes, size_t Length) { static_cast<CCoopPacker *>(p)->Raw(pBytes, Length); }))
+			Snap.m_HashValid = false;
 	}
 	vOut = std::move(Out.m_vData);
 	return !vOut.empty();
@@ -1691,27 +1639,23 @@ void CXcCoop::ApplyTiles(SShared &Shared, const uint8_t *pData, size_t Size, boo
 		{
 			const uint32_t Start = In.U32();
 			const uint32_t Count = In.U32();
-			const uint8_t *pCells = In.Raw((size_t)Count * CellSize);
-			if(!pCells || !Fits || (size_t)Start + Count > Cells)
-				continue;
-			uint8_t *pTiles = (uint8_t *)pLayer->m_pTiles;
-			uint8_t *pExtra = Extra ? XcEditorTiles::ExtraData(pLayer) : nullptr;
-			for(uint32_t i = 0; i < Count; i++)
+			if(In.m_Error || CellSize < (int)sizeof(CTile) || Count > In.Left() / CellSize)
 			{
-				const size_t Cell = Start + i;
-				const uint8_t *pCell = pCells + (size_t)i * CellSize;
-				std::memcpy(pTiles + Cell * sizeof(CTile), pCell, sizeof(CTile));
-				if(Extra)
-					std::memcpy(pExtra + Cell * Extra, pCell + sizeof(CTile), Extra);
-				if(pSnap)
-				{
-					pSnap->m_HashValid = false;
-					std::memcpy(pSnap->m_vTiles.data() + Cell * sizeof(CTile), pCell, sizeof(CTile));
-					if(Extra)
-						std::memcpy(pSnap->m_vExtra.data() + Cell * Extra, pCell + sizeof(CTile), Extra);
-				}
+				In.m_Error = true;
+				break;
 			}
-			Applied = true;
+			const size_t Length = (size_t)Count * CellSize;
+			const uint8_t *pCells = In.Raw(Length);
+			if(!pCells || !Fits)
+				continue;
+			const SXcGrid Grid{(uint8_t *)pLayer->m_pTiles, Extra ? XcEditorTiles::ExtraData(pLayer) : nullptr,
+				pSnap ? pSnap->m_vTiles.data() : nullptr, pSnap ? pSnap->m_vExtra.data() : nullptr, Cells, (size_t)Extra};
+			if(xc_apply_run(&Grid, Start, Count, pCells, Length))
+			{
+				if(pSnap)
+					pSnap->m_HashValid = false;
+				Applied = true;
+			}
 		}
 	}
 	if(Applied)

@@ -1082,6 +1082,13 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
   Cargo.toml
   build.rs
   config.rs
+  editor/automap.rs
+  editor/brush.rs
+  editor/coop.rs
+  editor/history.rs
+  editor/layers.rs
+  editor/mod.rs
+  editor/quads.rs
   editor_image.rs
   lib.rs
   rust_version.rs
@@ -3257,6 +3264,7 @@ if(CLIENT)
     editor_object.cpp
     editor_object.h
     editor_props.cpp
+    editor_rust.h
     editor_server_settings.cpp
     editor_server_settings.h
     editor_trackers.cpp

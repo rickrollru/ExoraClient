@@ -2,9 +2,34 @@
 
 #include "editor.h"
 #include "editor_actions.h"
+#include "editor_rust.h" // XClient
 
 #include <engine/font_icons.h>
 #include <engine/shared/config.h>
+
+// XClient: one stable shared handle per entry, also used as list item ID.
+using TActionHandle = std::shared_ptr<IEditorAction>;
+
+CEditorHistory::CEditorHistory(CEditorMap *pMap) :
+	CMapObject(pMap),
+	m_pHistory(xc_history_new([](void *p) { delete static_cast<TActionHandle *>(p); }))
+{
+}
+
+CEditorHistory::~CEditorHistory()
+{
+	xc_history_free(m_pHistory);
+}
+
+size_t CEditorHistory::Count(bool Redo) const
+{
+	return xc_history_count(m_pHistory, Redo);
+}
+
+const TActionHandle &CEditorHistory::Action(bool Redo, size_t Index) const
+{
+	return *static_cast<TActionHandle *>(xc_history_at(m_pHistory, Redo, Index));
+}
 
 void CEditorHistory::RecordAction(const std::shared_ptr<IEditorAction> &pAction)
 {
@@ -25,51 +50,35 @@ void CEditorHistory::RecordAction(const std::shared_ptr<IEditorAction> &pAction,
 		return;
 	}
 
-	m_vpRedoActions.clear();
-
-	if((int)m_vpUndoActions.size() >= g_Config.m_ClEditorMaxHistory)
-	{
-		m_vpUndoActions.pop_front();
-	}
-
-	if(pDisplay == nullptr)
-		m_vpUndoActions.emplace_back(pAction);
-	else
-		m_vpUndoActions.emplace_back(std::make_shared<CEditorActionBulk>(Map(), std::vector<std::shared_ptr<IEditorAction>>{pAction}, pDisplay));
+	TActionHandle Entry = pAction;
+	if(pDisplay)
+		Entry = std::make_shared<CEditorActionBulk>(Map(), std::vector<TActionHandle>{pAction}, pDisplay);
+	xc_history_push(m_pHistory, new TActionHandle(std::move(Entry)), g_Config.m_ClEditorMaxHistory);
 }
 
 bool CEditorHistory::Undo()
 {
-	if(m_vpUndoActions.empty())
+	auto *pEntry = static_cast<TActionHandle *>(xc_history_step(m_pHistory, false));
+	if(!pEntry)
 		return false;
-
-	auto pLastAction = m_vpUndoActions.back();
-	m_vpUndoActions.pop_back();
-
-	pLastAction->Undo();
-
-	m_vpRedoActions.emplace_back(pLastAction);
+	const auto pAction = *pEntry;
+	pAction->Undo();
 	return true;
 }
 
 bool CEditorHistory::Redo()
 {
-	if(m_vpRedoActions.empty())
+	auto *pEntry = static_cast<TActionHandle *>(xc_history_step(m_pHistory, true));
+	if(!pEntry)
 		return false;
-
-	auto pLastAction = m_vpRedoActions.back();
-	m_vpRedoActions.pop_back();
-
-	pLastAction->Redo();
-
-	m_vpUndoActions.emplace_back(pLastAction);
+	const auto pAction = *pEntry;
+	pAction->Redo();
 	return true;
 }
 
 void CEditorHistory::Clear()
 {
-	m_vpUndoActions.clear();
-	m_vpRedoActions.clear();
+	xc_history_clear(m_pHistory);
 }
 
 void CEditorHistory::BeginBulk()
@@ -168,7 +177,7 @@ void CEditor::RenderEditorHistory(CUIRect View)
 	// delete button
 	ToolBar.VSplitRight(25.0f, &ToolBar, &Button);
 	ToolBar.VSplitRight(5.0f, &ToolBar, nullptr);
-	if(DoButton_FontIcon(&State.m_DeleteButtonId, FontIcon::TRASH, (!pCurrentHistory->m_vpUndoActions.empty() || !pCurrentHistory->m_vpRedoActions.empty()) ? 0 : -1, &Button, BUTTONFLAG_LEFT, "Clear the history.", IGraphics::CORNER_ALL, 9.0f) ||
+	if(DoButton_FontIcon(&State.m_DeleteButtonId, FontIcon::TRASH, (pCurrentHistory->CanUndo() || pCurrentHistory->CanRedo()) ? 0 : -1, &Button, BUTTONFLAG_LEFT, "Clear the history.", IGraphics::CORNER_ALL, 9.0f) ||
 		(GotSelection && CLineInput::GetActiveInput() == nullptr && m_Dialog == DIALOG_NONE && Ui()->ConsumeHotkey(CUi::HOTKEY_DELETE)))
 	{
 		pCurrentHistory->Clear();
@@ -176,14 +185,14 @@ void CEditor::RenderEditorHistory(CUIRect View)
 	}
 
 	// actions list
-	int RedoSize = (int)pCurrentHistory->m_vpRedoActions.size();
-	int UndoSize = (int)pCurrentHistory->m_vpUndoActions.size();
+	int RedoSize = (int)pCurrentHistory->Count(true);
+	int UndoSize = (int)pCurrentHistory->Count(false);
 	SelectedActionIndex = RedoSize;
 	ListBox.DoStart(15.0f, RedoSize + UndoSize, 1, 3, SelectedActionIndex, &List);
 
 	for(int i = 0; i < RedoSize; i++)
 	{
-		const CListboxItem Item = ListBox.DoNextItem(&pCurrentHistory->m_vpRedoActions[i], SelectedActionIndex >= 0 && SelectedActionIndex == i);
+		const CListboxItem Item = ListBox.DoNextItem(&pCurrentHistory->Action(true, i), SelectedActionIndex >= 0 && SelectedActionIndex == i);
 		if(!Item.m_Visible)
 			continue;
 
@@ -194,13 +203,13 @@ void CEditor::RenderEditorHistory(CUIRect View)
 		Props.m_EllipsisAtEnd = true;
 		TextRender()->TextColor({.5f, .5f, .5f});
 		TextRender()->TextOutlineColor(TextRender()->DefaultTextOutlineColor());
-		Ui()->DoLabel(&Label, pCurrentHistory->m_vpRedoActions[i]->DisplayText(), 10.0f, TEXTALIGN_ML, Props);
+		Ui()->DoLabel(&Label, pCurrentHistory->Action(true, i)->DisplayText(), 10.0f, TEXTALIGN_ML, Props);
 		TextRender()->TextColor(TextRender()->DefaultTextColor());
 	}
 
 	for(int i = 0; i < UndoSize; i++)
 	{
-		const CListboxItem Item = ListBox.DoNextItem(&pCurrentHistory->m_vpUndoActions[UndoSize - i - 1], SelectedActionIndex >= RedoSize && SelectedActionIndex == (i + RedoSize));
+		const CListboxItem Item = ListBox.DoNextItem(&pCurrentHistory->Action(false, UndoSize - i - 1), SelectedActionIndex >= RedoSize && SelectedActionIndex == (i + RedoSize));
 		if(!Item.m_Visible)
 			continue;
 
@@ -209,7 +218,7 @@ void CEditor::RenderEditorHistory(CUIRect View)
 		SLabelProperties Props;
 		Props.m_MaxWidth = Label.w;
 		Props.m_EllipsisAtEnd = true;
-		Ui()->DoLabel(&Label, pCurrentHistory->m_vpUndoActions[UndoSize - i - 1]->DisplayText(), 10.0f, TEXTALIGN_ML, Props);
+		Ui()->DoLabel(&Label, pCurrentHistory->Action(false, UndoSize - i - 1)->DisplayText(), 10.0f, TEXTALIGN_ML, Props);
 	}
 
 	{ // Base action "Loaded map" that cannot be undone

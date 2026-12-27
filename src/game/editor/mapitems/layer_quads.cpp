@@ -1,3 +1,4 @@
+#include <game/editor/editor_rust.h> // XClient
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "layer_quads.h"
@@ -143,79 +144,19 @@ void CLayerQuads::BrushPlace(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerQuads::BrushFlipX()
 {
-	// calculate bounding box
-	int LeftBound = std::numeric_limits<int>::max();
-	int RightBound = std::numeric_limits<int>::min();
-	for(auto &Quad : m_vQuads)
-	{
-		for(int PointId = 0; PointId < 4; ++PointId)
-		{
-			LeftBound = std::min(Quad.m_aPoints[PointId].x, LeftBound);
-			RightBound = std::max(Quad.m_aPoints[PointId].x, RightBound);
-		}
-	}
-
-	// flip box
-	for(auto &Quad : m_vQuads)
-	{
-		for(auto &Point : Quad.m_aPoints)
-		{
-			Point.x = RightBound - (Point.x - LeftBound);
-		}
-	}
+	xc_transform_quads(m_vQuads.data(), m_vQuads.size(), 0, 0, 0);
 	Map()->OnModify();
 }
 
 void CLayerQuads::BrushFlipY()
 {
-	// calculate bounding box
-	int TopBound = std::numeric_limits<int>::max();
-	int BottomBound = std::numeric_limits<int>::min();
-	for(auto &Quad : m_vQuads)
-	{
-		for(int PointId = 0; PointId < 4; ++PointId)
-		{
-			TopBound = std::min(Quad.m_aPoints[PointId].y, TopBound);
-			BottomBound = std::max(Quad.m_aPoints[PointId].y, BottomBound);
-		}
-	}
-
-	// flip box
-	for(auto &Quad : m_vQuads)
-	{
-		for(auto &Point : Quad.m_aPoints)
-		{
-			Point.y = BottomBound - (Point.y - TopBound);
-		}
-	}
+	xc_transform_quads(m_vQuads.data(), m_vQuads.size(), 1, 0, 0);
 	Map()->OnModify();
-}
-
-static void Rotate(vec2 *pCenter, vec2 *pPoint, float Rotation)
-{
-	float x = pPoint->x - pCenter->x;
-	float y = pPoint->y - pCenter->y;
-	pPoint->x = x * std::cos(Rotation) - y * std::sin(Rotation) + pCenter->x;
-	pPoint->y = x * std::sin(Rotation) + y * std::cos(Rotation) + pCenter->y;
 }
 
 void CLayerQuads::BrushRotate(float Amount)
 {
-	vec2 Center;
-	GetSize(&Center.x, &Center.y);
-	Center.x /= 2;
-	Center.y /= 2;
-
-	for(auto &Quad : m_vQuads)
-	{
-		for(auto &Point : Quad.m_aPoints)
-		{
-			vec2 Pos(fx2f(Point.x), fx2f(Point.y));
-			Rotate(&Center, &Pos, Amount);
-			Point.x = f2fx(Pos.x);
-			Point.y = f2fx(Pos.y);
-		}
-	}
+	xc_transform_quads(m_vQuads.data(), m_vQuads.size(), 2, std::sin(Amount), std::cos(Amount));
 }
 
 void CLayerQuads::GetSize(float *pWidth, float *pHeight)
