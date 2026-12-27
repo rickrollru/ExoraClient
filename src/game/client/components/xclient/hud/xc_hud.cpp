@@ -257,7 +257,7 @@ float CXcHud::SpeedBps() const
 
 float CXcHud::PlateRadius(float Height, float Unit)
 {
-	return std::min(Height * 0.5f, 26.0f * Unit);
+	return std::min(Height * 0.5f, 26.0f * Unit) * (g_Config.m_XcHudRounding / 100.0f);
 }
 
 void CXcHud::RenderPlate(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float Unit, float Alpha, bool Accent)
@@ -587,7 +587,7 @@ void CXcHud::RenderWeapon(ImDrawList *pDraw, float Alpha)
 		m_aWeaponLit[i] = i == Weapon ? std::min(m_aWeaponLit[i] + Dt * 10.0f, 1.0f) : std::max(m_aWeaponLit[i] - Dt * 10.0f, 0.0f);
 		const float Lit = m_aWeaponLit[i];
 		if(Lit > 0.0f)
-			pDraw->AddRectFilled(ImVec2(x, y), ImVec2(x + TileW, y + TileH), Col(ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.2f * Lit), Alpha), TileH * 0.5f);
+			pDraw->AddRectFilled(ImVec2(x, y), ImVec2(x + TileW, y + TileH), Col(ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.2f * Lit), Alpha), PlateRadius(TileH, U));
 		const CDataSprite *pSprite2 = g_pData->m_Weapons.m_aId[i].m_pSpriteBody;
 		const float SpriteAspect = pSprite2 && pSprite2->m_H > 0 ? (float)pSprite2->m_W / pSprite2->m_H : 2.0f;
 		const float IconW = std::min(TileW - 8.0f * U, (TileH - 14.0f * U) * SpriteAspect);
@@ -664,7 +664,7 @@ void CXcHud::RenderKeys(ImDrawList *pDraw, float Alpha)
 		const float Sink = Press * 2.0f * U;
 		const ImVec2 KeyMin(aMin[i].x, aMin[i].y + Sink);
 		const ImVec2 KeyMax(aMin[i].x + aSize[i].x, aMin[i].y + aSize[i].y + Sink * 0.5f);
-		pDraw->AddRectFilled(KeyMin, KeyMax, Col(Mix(t.m_Track, t.m_Accent, Press), Alpha), (KeyMax.y - KeyMin.y) * 0.5f);
+		pDraw->AddRectFilled(KeyMin, KeyMax, Col(Mix(t.m_Track, t.m_Accent, Press), Alpha), PlateRadius(KeyMax.y - KeyMin.y, U));
 		const float TextSize = (i < 3 ? 15.0f : 12.5f) * U;
 		const ImVec2 TextDim = pLabel->CalcTextSizeA(TextSize, FLT_MAX, 0.0f, apLabels[i]);
 		pDraw->AddText(pLabel, TextSize, ImVec2((KeyMin.x + KeyMax.x - TextDim.x) * 0.5f, (KeyMin.y + KeyMax.y - TextDim.y) * 0.5f), Col(Mix(t.m_TextSecondary, t.m_OnAccent, Press), Alpha), apLabels[i]);

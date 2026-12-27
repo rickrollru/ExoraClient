@@ -163,6 +163,7 @@ MACRO_CONFIG_INT(XcMenuBgGifSpeed, xc_menu_bg_gif_speed, 100, 25, 300, CFGFLAG_C
 
 // New HUD (positions are the element centers in 1/1000 of the screen, scale in percent)
 MACRO_CONFIG_INT(XcHud, xc_hud, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Show the Exora Client HUD")
+MACRO_CONFIG_INT(XcHudRounding, xc_hud_rounding, 100, 0, 100, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Exora HUD corner rounding in percent")
 MACRO_CONFIG_INT(XcHudWatermark, xc_hud_watermark, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: watermark with name, FPS, ping and time")
 MACRO_CONFIG_INT(XcHudWatermarkX, xc_hud_watermark_x, 110, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: watermark position x")
 MACRO_CONFIG_INT(XcHudWatermarkY, xc_hud_watermark_y, 32, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: watermark position y")

@@ -574,7 +574,7 @@ void CXcHud::RenderMiniTop(ImDrawList *pDraw, float Alpha)
 	const auto Row = [&](int Place, int Id) {
 		const bool Own = Id == Local;
 		if(Own)
-			pDraw->AddRectFilled(ImVec2(Min.x + 6.0f * U, y), ImVec2(Max.x - 6.0f * U, y + RowHeight - 2.0f * U), Col(t.m_Accent, 0.16f * Alpha), (RowHeight - 2.0f * U) * 0.5f);
+			pDraw->AddRectFilled(ImVec2(Min.x + 6.0f * U, y), ImVec2(Max.x - 6.0f * U, y + RowHeight - 2.0f * U), Col(t.m_Accent, 0.16f * Alpha), PlateRadius(RowHeight - 2.0f * U, U));
 		char aPlace[16];
 		str_format(aPlace, sizeof(aPlace), "%d", Place + 1);
 		const ImVec2 PlaceCenter(Min.x + Pad + 7.0f * U, y + RowHeight * 0.5f - 1.0f * U);

@@ -1485,6 +1485,7 @@ namespace XcUi
 			{"Use the groups for the player indicator", "Группы для индикатора игроков"},
 			{"Indicator in the colors of the groups", "Индикатор в цветах групп"},
 			{"Indicator: all groups", "Индикатор: все группы"},
+			{"HUD rounding", "Скругление HUD"},
 			{"Standard DDNet HUD", "Стандартный HUD DDNet"},
 			{"Turn off the whole standard HUD or only some of its parts", "Выключи весь стандартный HUD или только его части"},
 			{"Health and ammo", "Здоровье и патроны"},

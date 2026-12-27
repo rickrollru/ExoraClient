@@ -1205,6 +1205,7 @@ void CXcMenu::RenderSettingsHud()
 		if(Button(Tr("Open the HUD editor"), true, -1.0f))
 			GameClient()->m_XcHud.SetEditing(true);
 		Description(Tr("Drag the elements in the game, the mouse wheel changes their size"));
+		ConfigSlider(Tr("HUD rounding"), "xc_hud_rounding", &g_Config.m_XcHudRounding, 0, 100, "%d%%");
 		ToggleRow(Tr("Watermark"), "xc_hud_watermark", &g_Config.m_XcHudWatermark);
 		ToggleRow(Tr("Timer"), "xc_hud_timer", &g_Config.m_XcHudTimer);
 		ToggleRow(Tr("Speed"), "xc_hud_speed", &g_Config.m_XcHudSpeed);
