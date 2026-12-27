@@ -37,10 +37,12 @@ void CLayerQuads::Render(const CEditorMap *pRenderMap)
 		Graphics()->TextureClear();
 	}
 
-	Graphics()->BlendNone();
-	Editor()->RenderMap()->ForceRenderQuads(m_vQuads.data(), m_vQuads.size(), LAYERRENDERFLAG_OPAQUE, &pRenderMap->m_EnvelopeEvaluator);
+	// XClient: the quad renderer only draws in the transparent pass.
+	if(m_vQuads.empty())
+		return;
+	const CScreenRect View = Graphics()->GetScreen();
 	Graphics()->BlendNormal();
-	Editor()->RenderMap()->ForceRenderQuads(m_vQuads.data(), m_vQuads.size(), LAYERRENDERFLAG_TRANSPARENT, &pRenderMap->m_EnvelopeEvaluator);
+	Editor()->RenderMap()->ForceRenderQuads(m_vQuads.data(), m_vQuads.size(), LAYERRENDERFLAG_TRANSPARENT, &pRenderMap->m_EnvelopeEvaluator, 1.0f, &View);
 }
 
 CQuad *CLayerQuads::NewQuad(int x, int y, int Width, int Height)

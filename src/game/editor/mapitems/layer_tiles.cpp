@@ -200,10 +200,10 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 	if(XcEditorLod::Render(Editor(), this, pRenderMap, Color))
 		return;
 
-	Graphics()->BlendNone();
-	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE);
+	// XClient: cells of one grid never overlap. Normal blending also handles
+	// fully opaque texels, so visit the visible rectangle only once.
 	Graphics()->BlendNormal();
-	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_TRANSPARENT);
+	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE | LAYERRENDERFLAG_TRANSPARENT);
 
 	// Render DDRace Layers
 	if(m_RenderOverlays)

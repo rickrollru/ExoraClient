@@ -369,46 +369,44 @@ static void Rotate(const CPoint *pCenter, CPoint *pPoint, float Rotation)
 	pPoint->y = (int)(x * std::sin(Rotation) + y * std::cos(Rotation) + pCenter->y);
 }
 
-void CRenderMap::ForceRenderQuads(CQuad *pQuads, int NumQuads, int RenderFlags, const IEnvelopeEval *pEnvEval, float Alpha)
+void CRenderMap::ForceRenderQuads(CQuad *pQuads, int NumQuads, int RenderFlags, const IEnvelopeEval *pEnvEval, float Alpha, const CScreenRect *pEditorView)
 {
+	// XClient: quads are drawn only in the transparent pass.
+	if(!(RenderFlags & LAYERRENDERFLAG_TRANSPARENT) || NumQuads <= 0)
+		return;
+
+	// Reuse consecutive position envelopes within this editor draw only.
+	int LastEnv = -1, LastTime = 0;
+	ColorRGBA LastPosition(0, 0, 0, 0);
 	Graphics()->TrianglesBegin();
 	float Conv = 1 / 255.0f;
 	for(int i = 0; i < NumQuads; i++)
 	{
 		CQuad *pQuad = &pQuads[i];
 
-		ColorRGBA Color = ColorRGBA(1.0f, 1.0f, 1.0f, 1.0f);
-		pEnvEval->EnvelopeEval(pQuad->m_ColorEnvOffset, pQuad->m_ColorEnv, Color, 4);
+		ColorRGBA Color(1, 1, 1, 1);
+		if(!pEditorView)
+		{
+			pEnvEval->EnvelopeEval(pQuad->m_ColorEnvOffset, pQuad->m_ColorEnv, Color, 4);
+			if(Color.a <= 0.0f)
+				continue;
+		}
 
-		if(Color.a <= 0.0f)
-			continue;
-
-		bool Opaque = false;
-		/* TODO: Analyze quadtexture
-		if(a < 0.01f || (q->m_aColors[0].a < 0.01f && q->m_aColors[1].a < 0.01f && q->m_aColors[2].a < 0.01f && q->m_aColors[3].a < 0.01f))
-			Opaque = true;
-		*/
-		if(Opaque && !(RenderFlags & LAYERRENDERFLAG_OPAQUE))
-			continue;
-		if(!Opaque && !(RenderFlags & LAYERRENDERFLAG_TRANSPARENT))
-			continue;
-
-		Graphics()->QuadsSetSubsetFree(
-			fx2f(pQuad->m_aTexcoords[0].x), fx2f(pQuad->m_aTexcoords[0].y),
-			fx2f(pQuad->m_aTexcoords[1].x), fx2f(pQuad->m_aTexcoords[1].y),
-			fx2f(pQuad->m_aTexcoords[2].x), fx2f(pQuad->m_aTexcoords[2].y),
-			fx2f(pQuad->m_aTexcoords[3].x), fx2f(pQuad->m_aTexcoords[3].y));
-
-		ColorRGBA Position = ColorRGBA(0.0f, 0.0f, 0.0f, 0.0f);
-		pEnvEval->EnvelopeEval(pQuad->m_PosEnvOffset, pQuad->m_PosEnv, Position, 3);
-		const vec2 Offset = vec2(Position.r, Position.g);
+		ColorRGBA Position(0, 0, 0, 0);
+		if(pQuad->m_PosEnv >= 0)
+		{
+			if(pEditorView && pQuad->m_PosEnv == LastEnv && pQuad->m_PosEnvOffset == LastTime)
+				Position = LastPosition;
+			else
+			{
+				pEnvEval->EnvelopeEval(pQuad->m_PosEnvOffset, pQuad->m_PosEnv, Position, 3);
+				LastEnv = pQuad->m_PosEnv;
+				LastTime = pQuad->m_PosEnvOffset;
+				LastPosition = Position;
+			}
+		}
+		const vec2 Offset(Position.r, Position.g);
 		const float Rotation = Position.b / 180.0f * pi;
-
-		Graphics()->SetColor4(
-			ColorRGBA(pQuad->m_aColors[0].r, pQuad->m_aColors[0].g, pQuad->m_aColors[0].b, pQuad->m_aColors[0].a * Alpha).Multiply(Color).Multiply(Conv),
-			ColorRGBA(pQuad->m_aColors[1].r, pQuad->m_aColors[1].g, pQuad->m_aColors[1].b, pQuad->m_aColors[1].a * Alpha).Multiply(Color).Multiply(Conv),
-			ColorRGBA(pQuad->m_aColors[3].r, pQuad->m_aColors[3].g, pQuad->m_aColors[3].b, pQuad->m_aColors[3].a * Alpha).Multiply(Color).Multiply(Conv),
-			ColorRGBA(pQuad->m_aColors[2].r, pQuad->m_aColors[2].g, pQuad->m_aColors[2].b, pQuad->m_aColors[2].a * Alpha).Multiply(Color).Multiply(Conv));
 
 		CPoint *pPoints = pQuad->m_aPoints;
 
@@ -422,6 +420,40 @@ void CRenderMap::ForceRenderQuads(CQuad *pQuads, int NumQuads, int RenderFlags, 
 			}
 			pPoints = aRotated;
 		}
+
+		// XClient: test all transformed corners in this group's world coordinates.
+		if(pEditorView)
+		{
+			int Outside = 15;
+			for(int j = 0; j < 4 && Outside; ++j)
+			{
+				const float X = fx2f(pPoints[j].x) + Offset.x;
+				const float Y = fx2f(pPoints[j].y) + Offset.y;
+				Outside &= (X < pEditorView->m_TopLeft.x ? 1 : 0) | (X > pEditorView->m_BottomRight.x ? 2 : 0) |
+					   (Y < pEditorView->m_TopLeft.y ? 4 : 0) | (Y > pEditorView->m_BottomRight.y ? 8 : 0);
+			}
+			if(Outside)
+				continue;
+		}
+
+		if(pEditorView && pQuad->m_ColorEnv >= 0)
+		{
+			pEnvEval->EnvelopeEval(pQuad->m_ColorEnvOffset, pQuad->m_ColorEnv, Color, 4);
+			if(Color.a <= 0.0f)
+				continue;
+		}
+
+		Graphics()->QuadsSetSubsetFree(
+			fx2f(pQuad->m_aTexcoords[0].x), fx2f(pQuad->m_aTexcoords[0].y),
+			fx2f(pQuad->m_aTexcoords[1].x), fx2f(pQuad->m_aTexcoords[1].y),
+			fx2f(pQuad->m_aTexcoords[2].x), fx2f(pQuad->m_aTexcoords[2].y),
+			fx2f(pQuad->m_aTexcoords[3].x), fx2f(pQuad->m_aTexcoords[3].y));
+
+		Graphics()->SetColor4(
+			ColorRGBA(pQuad->m_aColors[0].r, pQuad->m_aColors[0].g, pQuad->m_aColors[0].b, pQuad->m_aColors[0].a * Alpha).Multiply(Color).Multiply(Conv),
+			ColorRGBA(pQuad->m_aColors[1].r, pQuad->m_aColors[1].g, pQuad->m_aColors[1].b, pQuad->m_aColors[1].a * Alpha).Multiply(Color).Multiply(Conv),
+			ColorRGBA(pQuad->m_aColors[3].r, pQuad->m_aColors[3].g, pQuad->m_aColors[3].b, pQuad->m_aColors[3].a * Alpha).Multiply(Color).Multiply(Conv),
+			ColorRGBA(pQuad->m_aColors[2].r, pQuad->m_aColors[2].g, pQuad->m_aColors[2].b, pQuad->m_aColors[2].a * Alpha).Multiply(Color).Multiply(Conv));
 
 		IGraphics::CFreeformItem Freeform(
 			fx2f(pPoints[0].x) + Offset.x, fx2f(pPoints[0].y) + Offset.y,
