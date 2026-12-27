@@ -20,6 +20,7 @@ struct SMapInfo
 	std::string m_Name;
 	std::string m_Mapper;
 	std::string m_Type; // server type: Novice, Moderate, ...
+	bool m_Stale = false; // KoG returned the last successful snapshot
 	int m_Points = 0;
 	int m_Stars = 0; // difficulty 0..5
 	long long m_Release = 0; // unix time, 0 = unknown

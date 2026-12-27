@@ -27,14 +27,13 @@
 
 using namespace XcUi;
 
-// The local reader is optional. Only its fixed loopback requests allow plain HTTP.
+// Shared HTTPS reader. The bundled catalog remains available offline.
 static std::shared_ptr<IHttpRequest> KogGet(const char *pPath)
 {
 	char aUrl[640];
-	str_format(aUrl, sizeof(aUrl), "http://127.0.0.1:8765/v1/%s", pPath);
+	str_format(aUrl, sizeof(aUrl), "https://pnvkeyftg.lol/exora/kog/v1/%s", pPath);
 	auto pTask = HttpGet(aUrl);
-	pTask->AllowInsecure(true);
-	pTask->Timeout(CTimeout{1500, 45000, 0, 0});
+	pTask->Timeout(CTimeout{6000, 45000, 0, 0});
 	pTask->FailOnErrorStatus(false);
 	pTask->MaxResponseSize(4 * 1024 * 1024);
 	return pTask;
@@ -176,7 +175,7 @@ void CXcMenu::UpdateMapInfo()
 		if(pJson && ParseKogMap(*pJson, pMap, m_MapInfo))
 		{
 			m_MapInfoState = STATS_LOADED;
-			m_KogRetryAt = time_get() + 300 * time_freq();
+			m_KogRetryAt = time_get() + (m_MapInfo.m_Stale ? 60 : 300) * time_freq();
 			m_KogCatalog[pMap] = {m_MapInfo.m_Type, m_MapInfo.m_Stars};
 		}
 	}
@@ -269,7 +268,7 @@ void CXcMenu::RenderMapInfoCard()
 			Description(Tr("Loading KoG records..."));
 		else
 		{
-			Description(m_MapInfoState == STATS_UNKNOWN ? Tr("Map not found on KoG.tw") : Tr("KoG records unavailable. Check the local KoG API."));
+			Description(m_MapInfoState == STATS_UNKNOWN ? Tr("Map not found on KoG.tw") : Tr("KoG records are temporarily unavailable."));
 			if(Button(Tr("Refresh"), false, -1.0f))
 				m_KogRetryAt = 0;
 		}
@@ -358,6 +357,8 @@ void CXcMenu::RenderMapInfoCard()
 	};
 	if(Loaded)
 	{
+		if(m_MapInfoKog && m_MapInfo.m_Stale)
+			Description(Tr("Showing saved records. KoG.tw is temporarily unavailable."));
 		RenderRanks(m_MapInfo.m_vRanks, Tr("Top players"));
 		RenderRanks(m_MapInfo.m_vTeamRanks, Tr("Top teams"));
 	}

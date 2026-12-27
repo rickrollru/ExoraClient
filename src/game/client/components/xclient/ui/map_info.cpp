@@ -111,6 +111,7 @@ bool ParseKogMap(const json_value &Json, const char *pExpected, SMapInfo &Info)
 		return false;
 	SMapInfo Next;
 	Next.m_Name = StringOr(Json["map"]);
+	Next.m_Stale = Json["stale"].type == json_boolean && Json["stale"].u.boolean;
 	Next.m_Type = Difficulty.m_Type;
 	Next.m_Stars = Difficulty.m_Stars;
 	for(unsigned i = 0; i < Top.u.array.length && Next.m_vRanks.size() < 10; ++i)

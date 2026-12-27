@@ -1,4 +1,32 @@
-# Local KoG map API
+# KoG map API
+
+ExoraClient uses the shared [HTTPS catalog](https://pnvkeyftg.lol/exora/kog/v1/maps)
+and [map records](https://pnvkeyftg.lol/exora/kog/v1/map?name=001&limit=10).
+Players do not need a local server. The game sends the map name when opening
+the KoG map card. It does not send the player name or server address in the query.
+
+The bundled catalog contains 1,104 maps as of 2026-12-27 UTC. Open F1 and use
+`xc_kog_maps`, `xc_kog_maps 001` or `xc_kog_maps Hard 2` to search it.
+On a KoG server, open Esc and click the map name for the top ten.
+
+## Shared service
+
+`shared.py` imports the public page reader from `server.py`. Use a dedicated
+unprivileged account, a Python virtual environment with Playwright, Chromium
+and Xvfb. See `exora-kog.service` for the working directory and environment.
+Place a rate-limiting HTTPS reverse proxy in front of the loopback listener.
+The public prefix `/exora/kog/v1/` maps to `http://127.0.0.1:8765/v1/`.
+
+The service refreshes the catalog hourly and requested leaderboards after
+five minutes. A single worker handles the bounded queue and merges concurrent
+requests for the same map. SQLite preserves completed responses across restarts.
+If refresh fails, the last available map result has `stale: true`, with its
+original UTC `fetched_at`. An uncached failure returns HTTP 503. Cloudflare
+or changes to the site can interrupt updates.
+
+Run `python -m unittest test_shared` here to test the cache and API offline.
+
+## Local development only
 
 Run from this directory with Python 3.12 and a desktop session.
 
@@ -23,15 +51,3 @@ The server listens on loopback only. Call it from a local application or backend
 Requests are serialized with a two-second pause between website loads.
 HTTP 400 means invalid input, 404 unknown map, 502 unavailable or unreadable data
 (including missing ranking tables). A website verification prompt may interrupt loading.
-
-## ExoraClient
-
-The server browser and the in-game map card use the local reader above.
-The client ships with a difficulty-only snapshot of the public KoG.tw catalog
-in `data/kog_maps.json` (2026-12-27 UTC, 1,104 maps). A successful response
-from `/v1/maps` refreshes the in-memory catalog. Live records require the
-reader to be running on the same machine.
-
-Open F1 and use `xc_kog_maps`, `xc_kog_maps 001` or `xc_kog_maps Hard 2`
-to search the catalog, including maps not currently hosted on a server.
-On a KoG server, open Esc and click the map name for the top ten.

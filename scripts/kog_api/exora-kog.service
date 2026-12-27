@@ -1,0 +1,31 @@
+[Unit]
+Description=Exora shared KoG map reader
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=exora-kog
+Group=exora-kog
+WorkingDirectory=/opt/exora-kog
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/exora-kog/browser
+Environment=LD_LIBRARY_PATH=/opt/exora-kog/libs/usr/lib/x86_64-linux-gnu
+Environment=KOG_CACHE=/var/lib/exora-kog/maps.sqlite3
+Environment=PYTHONDONTWRITEBYTECODE=1
+StateDirectory=exora-kog
+ExecStart=/usr/bin/xvfb-run -a /opt/exora-kog/venv/bin/python -u /opt/exora-kog/shared.py
+Restart=on-failure
+RestartSec=10
+MemoryMax=400M
+MemorySwapMax=128M
+CPUQuota=70%
+TasksMax=192
+Nice=10
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
