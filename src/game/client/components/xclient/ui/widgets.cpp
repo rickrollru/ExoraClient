@@ -207,6 +207,40 @@ namespace XcUi
 		return SmoothStep01(Progress);
 	}
 
+	// Critically damped motion: a quick response and a soft landing without overshoot.
+	// Integrate the exact curve so the timing is independent of the frame rate.
+	static float RevealAmount(ImGuiID Id, bool Open, float Seconds)
+	{
+		ImGuiStorage *pState = ImGui::GetStateStorage();
+		const float Target = Open ? 1.0f : 0.0f;
+		const float Previous = pState->GetFloat(Id, -1.0f);
+		if(Previous == Target)
+			return Target;
+		const ImGuiID VelocityId = ImHashStr("velocity", 0, Id);
+		float Value = Target, Velocity = 0.0f;
+		if(Previous >= 0.0f && AnimationSpeed() > 0.0f)
+		{
+			const float Dt = ImGui::GetIO().DeltaTime * AnimationSpeed();
+			const float Rate = (Open ? 8.5f : 10.5f) / Seconds;
+			const float Offset = Previous - Target;
+			Velocity = pState->GetFloat(VelocityId);
+			if(Velocity * Offset > 0.0f)
+				Velocity = 0.0f; // reverse immediately on another click
+			const float Travel = (Velocity + Rate * Offset) * Dt;
+			const float Decay = std::exp(-Rate * Dt);
+			Value = Target + (Offset + Travel) * Decay;
+			Velocity = (Velocity - Rate * Travel) * Decay;
+			if(std::abs(Value - Target) < 0.002f)
+			{
+				Value = Target;
+				Velocity = 0.0f;
+			}
+		}
+		pState->SetFloat(VelocityId, Velocity);
+		pState->SetFloat(Id, Value);
+		return Value;
+	}
+
 	struct SReveal
 	{
 		ImGuiID m_HeightId;
@@ -219,7 +253,7 @@ namespace XcUi
 	bool BeginReveal(const char *pId, bool Open, float Seconds)
 	{
 		const ImGuiID Id = ImGui::GetID(pId);
-		const float Fraction = PanelTransition(Id, Open, Seconds);
+		const float Fraction = RevealAmount(Id, Open, Seconds);
 		if(Fraction <= 0.0f)
 			return false;
 		const ImGuiID HeightId = ImHashStr("height", 0, Id);
@@ -230,6 +264,9 @@ namespace XcUi
 			const float Height = ImGui::GetStateStorage()->GetFloat(HeightId);
 			ImGui::PushClipRect(ImVec2(-FLT_MAX, Start.y), ImVec2(FLT_MAX, Start.y + Height * Fraction), true);
 			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
+			const float Lift = (1.0f - Fraction) * (1.0f - Fraction);
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * (1.0f - Lift));
+			ImGui::SetCursorScreenPos(ImVec2(Start.x, Start.y + std::round(S(10.0f) * Lift)));
 		}
 		ImGui::BeginGroup();
 		return true;
@@ -244,6 +281,7 @@ namespace XcUi
 		ImGui::GetStateStorage()->SetFloat(State.m_HeightId, Size.y);
 		if(State.m_Fraction < 1.0f)
 		{
+			ImGui::PopStyleVar();
 			ImGui::PopItemFlag();
 			ImGui::PopClipRect();
 			// Reserve only the visible height. The full group is measured even on its first frame.
@@ -1001,11 +1039,19 @@ namespace XcUi
 	{
 		SCardGrid &Grid = s_vGrids.back();
 		const STheme &t = Theme();
-		// the shorter column gets the next card
-		int Column = 0;
-		for(int i = 1; i < Grid.m_Columns; i++)
-			if(Grid.m_aColumnY[i] < Grid.m_aColumnY[Column] - 1.0f)
-				Column = i;
+		// Balance once per layout. Resizing a card must never move its neighbours sideways.
+		ImGuiStorage *pLayout = ImGui::GetStateStorage();
+		const ImGuiID ColumnId = ImHashStr("column", 0, ImGui::GetID(pId) ^ (ImGuiID)Grid.m_Columns);
+		int Column = s_PanelColumns && Grid.m_Columns > 1 ? pLayout->GetInt(ColumnId, -1) : -1;
+		if(Column < 0 || Column >= Grid.m_Columns)
+		{
+			Column = 0;
+			for(int i = 1; i < Grid.m_Columns; i++)
+				if(Grid.m_aColumnY[i] < Grid.m_aColumnY[Column] - 1.0f)
+					Column = i;
+			if(s_PanelColumns && Grid.m_Columns > 1)
+				pLayout->SetInt(ColumnId, Column);
+		}
 		Grid.m_Column = Column;
 		Grid.m_CardWidth = (Grid.m_Width - Gap() * (Grid.m_Columns - 1)) / Grid.m_Columns;
 		Grid.m_CardPos = ImVec2(Grid.m_Start.x + Column * (Grid.m_CardWidth + Gap()), Grid.m_aColumnY[Column]);
@@ -1075,7 +1121,10 @@ namespace XcUi
 			char aTitle[256];
 			XcFitText(pFont, pFont->FontSize, pTitle, LabelWidth, aTitle, sizeof(aTitle));
 			pDraw->AddText(pFont, pFont->FontSize, ImVec2(HeaderPos.x, std::round(Center - TextMiddle(pFont, pFont->FontSize))), Col(t.m_Text), aTitle);
-			if(Grid.m_HeaderHovered && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && (str_comp(aTitle, pTitle) || (pDescription && *pDescription)))
+			const ImGuiID SuppressTip = ImGui::GetID("##suppress_tip");
+			if(TitleHit || (!Grid.m_HeaderHovered && pState->GetBool(SuppressTip)))
+				pState->SetBool(SuppressTip, TitleHit);
+			if(Grid.m_HeaderHovered && !pState->GetBool(SuppressTip) && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && (str_comp(aTitle, pTitle) || (pDescription && *pDescription)))
 			{
 				ImGui::BeginTooltip();
 				ImGui::PushTextWrapPos(S(320.0f));
@@ -1103,7 +1152,7 @@ namespace XcUi
 			if(Folded)
 				s_FoldedCards++;
 			ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, HeaderPos.y + Height));
-			if(!BeginReveal("##card_body", !Folded, 0.20f))
+			if(!BeginReveal("##card_body", !Folded, 0.24f))
 			{
 				// EndGroup includes the last hit rectangle. Keep the extra clickable
 				// header padding out of the collapsed layout.
@@ -1112,7 +1161,7 @@ namespace XcUi
 				FinishCard();
 				return false;
 			}
-			ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, HeaderPos.y + Height + S(11.0f)));
+			ImGui::SetCursorScreenPos(ImVec2(HeaderPos.x, ImGui::GetCursorScreenPos().y + S(11.0f)));
 		}
 		else
 		{
