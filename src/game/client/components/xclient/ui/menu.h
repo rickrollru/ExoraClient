@@ -583,7 +583,7 @@ private:
 	std::string CurrentConfigText() const;
 	bool WriteConfig(const char *pName, const std::string &Text);
 	bool ReadConfig(const char *pName, std::string &Text) const;
-	static std::string EncodeConfig(const std::string &Text);
+	static std::string EncodeConfig(const std::string &Text, bool VisualsOnly);
 	static bool DecodeConfig(const char *pCode, std::string &Text);
 	static std::string FilterConfig(const std::string &Text, bool VisualsOnly = false);
 	void RenderPlaceholder(const char *pIcon, const char *pTitle, const char *pText, bool ClassicButton);

@@ -2,6 +2,7 @@
 #include "icons.h"
 #include "lang.h"
 #include "menu.h"
+#include "share_xc2.h"
 #include "theme.h"
 #include "widgets.h"
 
@@ -20,6 +21,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <algorithm>
 #include <string_view>
 #include <unordered_set>
 
@@ -27,7 +29,7 @@ using namespace XcUi;
 
 static const char *const CONFIG_FOLDER = "xclient/configs";
 static const char *const VISUAL_FOLDER = "xclient/visuals";
-static const char *const CODE_PREFIX = "XC1:";
+static const char *const CODE_PREFIX = "XC2:";
 
 // --------------------------------------------------------------------------------------------
 // files and codes
@@ -130,11 +132,108 @@ std::string CXcMenu::FilterConfig(const std::string &Text, bool VisualsOnly)
 	return Result;
 }
 
-std::string CXcMenu::EncodeConfig(const std::string &Text)
+// XC2 is a lossless delta against a fixed dictionary, independent of the receiver's
+// current profile. A missing setting must stay missing, not reset to its default.
+static std::vector<std::string_view> ShareRows(bool VisualsOnly)
 {
-	std::vector<unsigned char> vCompressed(compressBound((uLong)Text.size()));
+	std::vector<std::string_view> vRows;
+	std::string_view Dictionary(XC2_DICTIONARY);
+	while(!Dictionary.empty())
+	{
+		const size_t End = Dictionary.find('\n');
+		if(!VisualsOnly || Dictionary.front() == '+')
+			vRows.push_back(Dictionary.substr(1, End - 1));
+		Dictionary.remove_prefix(End + 1);
+	}
+	return vRows;
+}
+
+static std::string PackSettings(std::string_view Text, bool VisualsOnly)
+{
+	const auto vRows = ShareRows(VisualsOnly);
+	std::string Packed(1, VisualsOnly ? 'V' : 'F');
+	size_t Index = 0;
+	while(!Text.empty())
+	{
+		const size_t End = Text.find('\n');
+		const auto Line = Text.substr(0, End);
+		Text.remove_prefix(std::min(End, Text.size() - 1) + 1);
+		const size_t Space = Line.find(' ');
+		const auto Name = Line.substr(0, Space);
+		size_t Match = Index;
+		while(Match < vRows.size() && vRows[Match].substr(0, vRows[Match].find(' ')) != Name)
+			++Match;
+		if(Match == vRows.size() || Space == std::string_view::npos)
+		{
+			Packed += '!';
+			Packed += Line;
+			Packed += '\n';
+			continue;
+		}
+		Packed.append(Match - Index, '-');
+		Index = Match + 1;
+		if(Line == vRows[Match])
+			Packed += '.';
+		else
+		{
+			Packed += ':';
+			Packed += Line.substr(Space + 1);
+			Packed += '\n';
+		}
+	}
+	return Packed;
+}
+
+static bool UnpackSettings(std::string_view Packed, std::string &Text)
+{
+	if(Packed.empty() || (Packed.front() != 'V' && Packed.front() != 'F'))
+		return false;
+	const auto vRows = ShareRows(Packed.front() == 'V');
+	Packed.remove_prefix(1);
+	std::string Result;
+	size_t Index = 0;
+	while(!Packed.empty())
+	{
+		const char Op = Packed.front();
+		Packed.remove_prefix(1);
+		if(Op != '!' && Index >= vRows.size())
+			return false;
+		if(Op == '-')
+		{
+			++Index;
+			continue;
+		}
+		if(Op == '.')
+			Result += vRows[Index++];
+		else if(Op == ':' || Op == '!')
+		{
+			const size_t End = Packed.find('\n');
+			if(End == std::string_view::npos)
+				return false;
+			if(Op == ':')
+			{
+				const auto Row = vRows[Index++];
+				Result += Row.substr(0, Row.find(' ') + 1);
+			}
+			Result += Packed.substr(0, End);
+			Packed.remove_prefix(End + 1);
+		}
+		else
+			return false;
+		Result += '\n';
+		if(Result.size() > 64 * 1024)
+			return false;
+	}
+	Text.swap(Result);
+	return true;
+}
+
+std::string CXcMenu::EncodeConfig(const std::string &Text, bool VisualsOnly)
+{
+	const std::string Packed = PackSettings(Text, VisualsOnly);
+	std::vector<unsigned char> vCompressed(compressBound((uLong)Packed.size()));
 	uLongf CompressedSize = (uLongf)vCompressed.size();
-	if(compress2(vCompressed.data(), &CompressedSize, (const Bytef *)Text.data(), (uLong)Text.size(), Z_BEST_COMPRESSION) != Z_OK)
+	if(compress2(vCompressed.data(), &CompressedSize, (const Bytef *)Packed.data(), (uLong)Packed.size(), Z_BEST_COMPRESSION) != Z_OK)
 		return "";
 	std::string Code(CODE_PREFIX);
 	std::vector<char> vBase64(CompressedSize * 4 / 3 + 8);
@@ -150,7 +249,8 @@ bool CXcMenu::DecodeConfig(const char *pCode, std::string &Text)
 	for(const char *p = pCode; *p; p++)
 		if(!str_isspace(*p))
 			Clean += *p;
-	if(Clean.compare(0, str_length(CODE_PREFIX), CODE_PREFIX) != 0)
+	const bool Legacy = Clean.compare(0, 4, "XC1:") == 0;
+	if(!Legacy && Clean.compare(0, str_length(CODE_PREFIX), CODE_PREFIX) != 0)
 		return false;
 	std::vector<unsigned char> vCompressed(Clean.size());
 	const int CompressedSize = str_base64_decode(vCompressed.data(), (int)vCompressed.size(), Clean.c_str() + str_length(CODE_PREFIX));
@@ -160,6 +260,8 @@ bool CXcMenu::DecodeConfig(const char *pCode, std::string &Text)
 	uLongf TextSize = (uLongf)vText.size();
 	if(uncompress(vText.data(), &TextSize, vCompressed.data(), CompressedSize) != Z_OK)
 		return false;
+	if(!Legacy)
+		return UnpackSettings(std::string_view((const char *)vText.data(), TextSize), Text);
 	Text.assign((const char *)vText.data(), TextSize);
 	return true;
 }
@@ -298,7 +400,7 @@ void CXcMenu::RenderConfigs(bool VisualsOnly)
 	}
 	if(BeginCard("##import", Tr("Import"), Tr("Paste a config code from a friend")))
 	{
-		InputText("##import_code", m_aImportCode, sizeof(m_aImportCode), "XC1:...");
+		InputText("##import_code", m_aImportCode, sizeof(m_aImportCode), "XC2:...");
 		if(Button(Tr("Import"), false, -1.0f))
 		{
 			std::string Text;
@@ -482,7 +584,7 @@ void CXcMenu::RenderConfigs(bool VisualsOnly)
 		{
 			std::string Text;
 			if(ReadConfig(m_SelectedConfig.c_str(), Text))
-				m_SelectedCode = EncodeConfig(FilterConfig(Text, VisualsOnly));
+				m_SelectedCode = EncodeConfig(FilterConfig(Text, VisualsOnly), VisualsOnly);
 		}
 		ImGui::PushFont(Fonts().m_pSmall);
 		ImGui::PushTextWrapPos(0.0f);
