@@ -284,7 +284,7 @@ void CXcMenu::RenderTopBar(float Width)
 			ImGui::OpenPopup("##topbar_more_popup");
 		ImGui::SetNextWindowPos(ImVec2(Pos.x + ButtonSize, Pos.y + ButtonSize + S(6.0f)), ImGuiCond_Appearing, ImVec2(1.0f, 0.0f));
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(10.0f), S(10.0f)));
-		if(ImGui::BeginPopup("##topbar_more_popup"))
+		if(BeginMenuPopup("##topbar_more_popup"))
 		{
 			const float RowWidth = S(220.0f);
 			const auto Row = [&](const char *pIcon, const char *pText, bool Selected) {
@@ -323,7 +323,7 @@ void CXcMenu::RenderTopBar(float Width)
 				m_ScrollToHighlight = true;
 				ImGui::CloseCurrentPopup();
 			}
-			ImGui::EndPopup();
+			EndMenuPopup();
 		}
 		ImGui::PopStyleVar();
 	}

@@ -75,18 +75,12 @@ void CXcMenu::ParticleTuning(int Group)
 	}
 	const bool Hovered = ImGui::IsItemHovered();
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	pDraw->AddRectFilled(Pos, ImVec2(Pos.x + Width, Pos.y + Height), Col(t.m_Track, Hovered ? 1.0f : 0.6f), S(6.0f));
-	// a small arrow: right when folded, down when open
-	const ImVec2 Arrow(Pos.x + S(12.0f), Pos.y + Height * 0.5f);
-	const float a = S(4.0f);
-	if(Open)
-		pDraw->AddTriangleFilled(ImVec2(Arrow.x - a, Arrow.y - a * 0.5f), ImVec2(Arrow.x + a, Arrow.y - a * 0.5f), ImVec2(Arrow.x, Arrow.y + a * 0.7f), Col(t.m_TextSecondary));
-	else
-		pDraw->AddTriangleFilled(ImVec2(Arrow.x - a * 0.5f, Arrow.y - a), ImVec2(Arrow.x - a * 0.5f, Arrow.y + a), ImVec2(Arrow.x + a * 0.7f, Arrow.y), Col(t.m_TextSecondary));
+	const float Hover = Animate(ImGui::GetID("##hover"), Hovered ? 1.0f : 0.0f, 18.0f);
+	pDraw->AddRectFilled(Pos, ImVec2(Pos.x + Width, Pos.y + Height), Col(t.m_Text, 0.035f + 0.025f * Hover), S(6.0f));
 	char aTitle[96];
 	str_format(aTitle, sizeof(aTitle), "%s%s", Tr(s_apTitles[Group]), Changed ? Tr(" (changed)") : "");
-	pDraw->AddText(pFont, pFont->FontSize, ImVec2(Pos.x + S(24.0f), Pos.y + (Height - pFont->FontSize) * 0.5f), Col(Changed ? t.m_Accent : t.m_TextSecondary), aTitle);
-	if(Open)
+	pDraw->AddText(pFont, pFont->FontSize, ImVec2(Pos.x + S(9.0f), Pos.y + (Height - pFont->FontSize) * 0.5f), Col(Changed ? t.m_Accent : t.m_TextSecondary), aTitle);
+	if(BeginReveal("##particles_body", Open))
 	{
 		const char *pName = FxTune::g_apNames[Group];
 		char aConfig[64];
@@ -126,14 +120,16 @@ void CXcMenu::ParticleTuning(int Group)
 				}
 			}
 		}
-		if(Mode == 3)
+		if(BeginReveal("##manual_sliders", Mode == 3))
 		{
 			for(int i = 0; i < 4; i++)
 			{
 				str_format(aConfig, sizeof(aConfig), "xc_fxtune_%s_%s", pName, s_apSuffix[i]);
 				ConfigSlider(Tr(s_apLabels[i]), aConfig, FxTune::Setting(Group, i), s_aMin[i], s_aMax[i], "%d%%");
 			}
+			EndReveal();
 		}
+		EndReveal();
 	}
 	ImGui::PopID();
 	ImGui::PopID();

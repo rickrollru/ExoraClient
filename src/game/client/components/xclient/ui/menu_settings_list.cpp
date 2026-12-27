@@ -14,6 +14,8 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 using namespace XcUi;
@@ -41,14 +43,21 @@ namespace
 		return false;
 	}
 
-	const SLabel *FindLabel(const SList &List, const char *pName)
+	// Both lists and their labels are static. Resolve the labels once instead of scanning
+	// the entire translation table for every open row on each frame.
+	const SLabel *FindLabel(const SList &List, const SSetting &Setting)
 	{
-		for(int i = 0; i < List.m_NumLabels; i++)
+		static std::unordered_map<const SLabel *, std::unordered_map<std::string_view, const SLabel *>> s_Labels;
+		auto [It, Inserted] = s_Labels.try_emplace(List.m_pLabels);
+		auto &Labels = It->second;
+		if(Inserted)
 		{
-			if(str_comp(List.m_pLabels[i].m_pName, pName) == 0)
-				return &List.m_pLabels[i];
+			Labels.reserve(List.m_NumLabels);
+			for(int i = 0; i < List.m_NumLabels; ++i)
+				Labels.emplace(List.m_pLabels[i].m_pName, &List.m_pLabels[i]);
 		}
-		return nullptr;
+		const auto Label = Labels.find(Setting.m_pName);
+		return Label == Labels.end() ? nullptr : Label->second;
 	}
 
 	bool IsChanged(const SSetting &Setting)
@@ -96,7 +105,7 @@ void CXcMenu::ConfigColorRow(const char *pLabel, unsigned *pValue, bool Alpha)
 	const STheme &t = Theme();
 	pDraw->AddRectFilled(Pos, ImVec2(Pos.x + Size.x, Pos.y + Size.y), Col(ImVec4(aColor[0], aColor[1], aColor[2], 1.0f)), S(6.0f));
 	pDraw->AddRect(Pos, ImVec2(Pos.x + Size.x, Pos.y + Size.y), Col(Hovered ? t.m_Accent : t.m_Border), S(6.0f), 0, Hovered ? 2.0f : 1.0f);
-	if(ImGui::BeginPopup("##picker"))
+	if(BeginMenuPopup("##picker"))
 	{
 		ImGuiColorEditFlags Flags = ImGuiColorEditFlags_NoSidePreview | ImGuiColorEditFlags_PickerHueWheel | ImGuiColorEditFlags_DisplayHex;
 		if(!Alpha)
@@ -107,7 +116,7 @@ void CXcMenu::ConfigColorRow(const char *pLabel, unsigned *pValue, bool Alpha)
 			const ColorHSLA Hsl = color_cast<ColorHSLA>(ColorRGBA(aColor[0], aColor[1], aColor[2], Alpha ? aColor[3] : 1.0f));
 			*pValue = Hsl.Pack(Alpha);
 		}
-		ImGui::EndPopup();
+		EndMenuPopup();
 	}
 	ImGui::PopID();
 }
@@ -137,7 +146,7 @@ void CXcMenu::RenderSettingsList(const SList &List, char *pSearch, int SearchSiz
 			continue;
 		if(pSearch[0])
 		{
-			const SLabel *pLabel = FindLabel(List, Setting.m_pName);
+			const SLabel *pLabel = FindLabel(List, Setting);
 			if(!str_find_nocase(Setting.m_pName, pSearch) && !str_find_nocase(Setting.m_pDesc, pSearch) &&
 				!(pLabel && str_utf8_find_nocase(pLabel->m_pRu, pSearch)) && !str_utf8_find_nocase(Tr(List.m_pGroups[GroupOf(List, Setting.m_pName)].m_pTitle), pSearch))
 				continue;
@@ -160,7 +169,7 @@ void CXcMenu::RenderSettingsList(const SList &List, char *pSearch, int SearchSiz
 		for(int Index : avGroups[Group])
 		{
 			const SSetting &Setting = List.m_pSettings[Index];
-			const SLabel *pLabel = FindLabel(List, Setting.m_pName);
+			const SLabel *pLabel = FindLabel(List, Setting);
 			const char *pText = Russian && pLabel ? pLabel->m_pRu : Setting.m_pDesc;
 			if(!pText[0])
 				pText = Setting.m_pName;

@@ -905,12 +905,12 @@ float CXcMenu::RenderServerRow(const CServerInfo *pInfo, float Width, bool Draw)
 		{
 			ImGui::SetCursorScreenPos(ImVec2(MapMax.x + S(16.0f), InnerY));
 			ImGui::BeginChild("##players", ImVec2(Width - S(220.0f) - Pad * 3.0f, H), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
-			ImGui::GetStyle().Alpha *= Opened;
+			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Opened);
 			if(pInfo->m_vClients.empty())
 				Description(Tr("Nobody plays here now"));
 			else
 				RenderServerPlayers(pInfo, pExora);
-			ImGui::GetStyle().Alpha /= std::max(Opened, 0.01f);
+			ImGui::PopStyleVar();
 			ImGui::EndChild();
 		}
 	}
@@ -941,7 +941,6 @@ void CXcMenu::RenderServers()
 {
 	UpdateBrowser();
 	const STheme &t = Theme();
-	const float Dt = std::min(Client()->RenderFrameTime(), 0.1f);
 	const ImVec2 Area = ImGui::GetContentRegionAvail();
 	const ImVec2 Origin = ImGui::GetCursorScreenPos();
 	// the content keeps a readable width in the middle
@@ -1162,15 +1161,14 @@ void CXcMenu::RenderServers()
 	RenderBrowserStatus(NumShown, NumPlayers, Width);
 
 	// the drawer on the right: filters (with the communities and the map types) or friends
-	m_BrowserDrawer = std::clamp(m_BrowserDrawer + (m_BrowserDrawerOpen ? Dt : -Dt) / 0.35f, 0.0f, 1.0f);
-	if(m_BrowserDrawer > 0.0f)
+	const float k = PanelTransition(ImGui::GetID("##browser_drawer_open"), m_BrowserDrawerOpen, 0.2f);
+	if(k > 0.0f)
 	{
-		const float k = 1.0f - std::pow(1.0f - m_BrowserDrawer, 3.0f);
 		const float DrawerW = std::min(S(380.0f), Area.x * 0.9f);
 		const ImVec2 DMin(Origin.x + Area.x - DrawerW + (1.0f - k) * S(30.0f), Origin.y + BarH + S(14.0f));
 		const ImVec2 DMax(DMin.x + DrawerW, Origin.y + Area.y);
-		const float OldAlpha = ImGui::GetStyle().Alpha;
-		ImGui::GetStyle().Alpha *= k;
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * k);
+		ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !m_BrowserDrawerOpen);
 		ImGui::SetCursorScreenPos(DMin);
 		ImGui::BeginChild("##browser_drawer", ImVec2(DrawerW, DMax.y - DMin.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 		ImDrawList *pDraw = ImGui::GetWindowDrawList();
@@ -1195,7 +1193,8 @@ void CXcMenu::RenderServers()
 		}
 		EndInnerScroll();
 		ImGui::EndChild();
-		ImGui::GetStyle().Alpha = OldAlpha;
+		ImGui::PopItemFlag();
+		ImGui::PopStyleVar();
 		// a click outside closes it
 		if(m_BrowserDrawerOpen && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(DMin, DMax, false) && ImGui::GetIO().MousePos.y > Origin.y + BarH)
 			m_BrowserDrawerOpen = false;

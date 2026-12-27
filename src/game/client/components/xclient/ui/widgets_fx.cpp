@@ -85,12 +85,8 @@ namespace XcUi
 			*pMode = Mode;
 			Changed = true;
 		}
-		const float Open = Animate(ImGui::GetID("##open"), Mode == 1 ? 1.0f : 0.0f, 14.0f);
-		if(Open > 0.01f)
+		if(BeginReveal("##custom_color", Mode == 1))
 		{
-			// the custom part slides open under the modes
-			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Open);
-
 			ColorHSLA Hsl(*pColor);
 			// swatches: a few ready hues plus white
 			static const float s_aHues[] = {0.61f, 0.53f, 0.44f, 0.33f, 0.22f, 0.13f, 0.07f, 0.0f, 0.93f, 0.8f, 0.72f};
@@ -124,7 +120,7 @@ namespace XcUi
 				*pColor = Hsl.Pack(false);
 				Changed = true;
 			}
-			ImGui::PopStyleVar();
+			EndReveal();
 		}
 		ImGui::PopID();
 		return Changed;
@@ -190,24 +186,54 @@ namespace XcUi
 			Summary = Tr("None");
 		else if(*pSelf && *pDummy && *pOthers)
 			Summary = Tr("All");
-		const std::string Caption = std::string(Tr("Show for")) + "   " + Summary + "###targets";
 		const float Width = AvailWidth();
-		if(Button(Caption.c_str(), false, Width))
+		const ImVec2 Pos = ImGui::GetCursorScreenPos();
+		const STheme &t = Theme();
+		if(ImGui::InvisibleButton("##targets", ImVec2(Width, S(30.0f))))
+		{
 			ImGui::OpenPopup("##choose_targets");
+			PlayUiSound(SOUND_CLICK);
+		}
+		if(ImGui::IsItemVisible())
+		{
+			const bool Active = ImGui::IsItemHovered() || ImGui::IsPopupOpen("##choose_targets");
+			const float Hover = Animate(ImGui::GetID("##target_hover"), Active ? 1.0f : 0.0f, 18.0f);
+			ImDrawList *pDraw = ImGui::GetWindowDrawList();
+			pDraw->AddRectFilled(Pos, ImGui::GetItemRectMax(), Col(t.m_Text, 0.045f + Hover * 0.03f), S(7.0f));
+			ImFont *pFont = Fonts().m_pLabel ? Fonts().m_pLabel : ImGui::GetFont();
+			ImGui::PushFont(pFont);
+			const float Size = pFont->FontSize;
+			const float Y = std::round(Pos.y + S(15.0f) - TextMiddle(pFont, Size));
+			const char *pTitle = Tr("Show for");
+			const float TitleWidth = pFont->CalcTextSizeA(Size, FLT_MAX, 0.0f, pTitle).x;
+			const float ValueWidth = pFont->CalcTextSizeA(Size, FLT_MAX, 0.0f, Summary.c_str()).x;
+			const float Left = Pos.x + S(10.0f), Right = Pos.x + Width - S(10.0f);
+			const float Split = std::min(Left + TitleWidth + S(10.0f), Pos.x + Width * 0.55f);
+			ImGui::RenderTextEllipsis(pDraw, ImVec2(Left, Y), ImVec2(Split - S(6.0f), Pos.y + S(30.0f)), Split - S(6.0f), Split - S(6.0f), pTitle, nullptr, nullptr);
+			const float X = std::max(Split, Right - ValueWidth);
+			ImGui::PushStyleColor(ImGuiCol_Text, t.m_Accent);
+			ImGui::RenderTextEllipsis(pDraw, ImVec2(X, Y), ImVec2(Right, Pos.y + S(30.0f)), Right, Right, Summary.c_str(), nullptr, nullptr);
+			ImGui::PopStyleColor();
+			ImGui::PopFont();
+			if(X + ValueWidth > Right + 0.5f && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+				ImGui::SetTooltip("%s", Summary.c_str());
+		}
 		bool Changed = false;
 		ImGui::SetNextWindowSizeConstraints(ImVec2(Width, 0), ImVec2(Width, FLT_MAX));
-		if(ImGui::BeginPopup("##choose_targets"))
+		if(BeginMenuPopup("##choose_targets"))
 		{
+			ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.04f, 0.5f));
 			for(int i = 0; i < 3; ++i)
 			{
-				if(ImGui::Selectable(apLabels[i], *apValues[i] != 0, ImGuiSelectableFlags_NoAutoClosePopups))
+				if(ImGui::Selectable(apLabels[i], *apValues[i] != 0, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(0.0f, S(26.0f))))
 				{
 					*apValues[i] ^= 1;
 					Changed = true;
 					PlayUiSound(SOUND_CLICK);
 				}
 			}
-			ImGui::EndPopup();
+			ImGui::PopStyleVar();
+			EndMenuPopup();
 		}
 		ImGui::PopID();
 		return Changed;

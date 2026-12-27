@@ -266,10 +266,12 @@ void CXcMenu::CancelThemePreview()
 
 void CXcMenu::RenderThemePreview()
 {
-	if(!m_ThemePreview)
+	const float Reveal = PanelTransition(ImGui::GetID("##theme_preview_open"), m_ThemePreview);
+	if(Reveal <= 0.0f)
 		return;
-	ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y - S(10.0f)), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-	ImGui::Begin("##theme_preview", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
+	ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, ImGui::GetIO().DisplaySize.y - S(10.0f + 8.0f * (1.0f - Reveal))), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Reveal);
+	ImGui::Begin("##theme_preview", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | (m_ThemePreview ? 0 : ImGuiWindowFlags_NoInputs));
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted(Tr("Theme preview"));
 	ImGui::SameLine();
@@ -279,6 +281,7 @@ void CXcMenu::RenderThemePreview()
 	if(Button(Tr("Cancel")))
 		CancelThemePreview();
 	ImGui::End();
+	ImGui::PopStyleVar();
 }
 
 void CXcMenu::RenderThemePresets()

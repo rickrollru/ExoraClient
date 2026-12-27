@@ -18,6 +18,11 @@ namespace XcUi
 
 	// Smoothly moves a stored value towards Target. Returns the current value.
 	float Animate(ImGuiID Id, float Target, float Speed = 14.0f);
+	float PanelTransition(ImGuiID Id, bool Open, float Seconds = 0.16f);
+	bool BeginReveal(const char *pId, bool Open);
+	void EndReveal();
+	bool BeginMenuPopup(const char *pId);
+	void EndMenuPopup();
 	// call when a page or section opens: its cards appear one after another
 	void PageEntered();
 

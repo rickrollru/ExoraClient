@@ -191,9 +191,17 @@ namespace
 		return Total;
 	}
 
-	auto FindEntries(const char *pQuery, bool Online)
+	const auto &FindEntries(const char *pQuery, bool Online)
 	{
-		std::vector<std::pair<int, const SSearchEntry *>> vResults;
+		static std::vector<std::pair<int, const SSearchEntry *>> vResults;
+		static std::string s_Query;
+		static int s_Context = -1;
+		const int Context = (Online ? 1 : 0) | (IsRussian() ? 2 : 0) | (g_Config.m_XcChatNew ? 4 : 0) | (g_Config.m_XcMenuMapInfo ? 8 : 0);
+		if(s_Context == Context && s_Query == pQuery)
+			return vResults;
+		s_Context = Context;
+		s_Query = pQuery;
+		vResults.clear();
 		for(const SSearchEntry &Entry : gs_aSearchEntries)
 		{
 			if(Entry.m_Page == CXcMenu::PAGE_HOME && Entry.m_pCard && (!Online || !g_Config.m_XcMenuMapInfo))
@@ -264,7 +272,7 @@ void CXcMenu::OpenSearch()
 
 void CXcMenu::RenderSearch()
 {
-	const float Open = Animate(ImGui::GetID("##search_open"), m_SearchOpen ? 1.0f : 0.0f, 18.0f);
+	const float Open = PanelTransition(ImGui::GetID("##search_open"), m_SearchOpen);
 	if(Open <= 0.001f)
 		return;
 	const STheme &t = Theme();
@@ -281,17 +289,11 @@ void CXcMenu::RenderSearch()
 	ImGui::SetNextWindowBgAlpha(0.0f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Open);
-	ImGui::Begin("##search_overlay", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
+	ImGui::Begin("##search_overlay", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | (m_SearchOpen ? 0 : ImGuiWindowFlags_NoInputs));
 	ImGui::PopStyleVar(2);
+	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Open);
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	pDraw->AddRectFilled(ImVec2(0, 0), Io.DisplaySize, Col(ImVec4(0, 0, 0, 1), 0.45f * Open));
-	if(!m_SearchOpen)
-	{
-		ImGui::PopStyleVar();
-		ImGui::End();
-		return;
-	}
+	pDraw->AddRectFilled(ImVec2(0, 0), Io.DisplaySize, Col(ImVec4(0, 0, 0, 1), 0.45f));
 
 	const float Width = std::min(S(640.0f), Io.DisplaySize.x - S(40.0f));
 	const ImVec2 Min((Io.DisplaySize.x - Width) * 0.5f, S(110.0f) - (1.0f - Open) * S(12.0f));
@@ -303,7 +305,9 @@ void CXcMenu::RenderSearch()
 	ImFont *pIcons = Fonts().m_pLabel;
 	DrawIcon(pDraw, pIcons, pIcons->FontSize, ImVec2(Min.x + S(27.0f), Min.y + InputHeight * 0.5f), Col(t.m_TextMuted), XC_ICON_SEARCH);
 	ImGui::SetCursorScreenPos(ImVec2(Min.x + S(44.0f), Min.y + (InputHeight - S(34.0f)) * 0.5f));
-	if(m_SearchFocus)
+	if(!m_SearchOpen && ImGui::GetActiveID() == ImGui::GetID("##search"))
+		ImGui::ClearActiveID();
+	if(m_SearchOpen && m_SearchFocus)
 	{
 		ImGui::SetKeyboardFocusHere();
 		m_SearchFocus = false;
@@ -316,7 +320,7 @@ void CXcMenu::RenderSearch()
 		m_SearchSelected = m_SearchFirst = 0;
 	ImGui::PopFont();
 	ImGui::PopStyleColor(2);
-	const auto vResults = FindEntries(m_aSearch, IsOnline());
+	const auto &vResults = FindEntries(m_aSearch, IsOnline());
 	const int Count = (int)vResults.size();
 	const int NumShown = std::min(Count, MaxShown);
 	const float Height = InputHeight + S(20.0f) + std::max(NumShown, 1) * RowHeight;
@@ -328,11 +332,11 @@ void CXcMenu::RenderSearch()
 	if(ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(Min, Max))
 		m_SearchOpen = false;
 
-	if(ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+	if(m_SearchOpen && ImGui::IsKeyPressed(ImGuiKey_DownArrow))
 		++m_SearchSelected;
-	if(ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+	if(m_SearchOpen && ImGui::IsKeyPressed(ImGuiKey_UpArrow))
 		--m_SearchSelected;
-	if(Io.MouseWheel != 0.0f && ImGui::IsMouseHoveringRect(Min, Max))
+	if(m_SearchOpen && Io.MouseWheel != 0.0f && ImGui::IsMouseHoveringRect(Min, Max))
 	{
 		m_SearchFirst = std::clamp(m_SearchFirst + (Io.MouseWheel > 0.0f ? -1 : 1), 0, Count - NumShown);
 		m_SearchSelected = std::clamp(m_SearchSelected, m_SearchFirst, m_SearchFirst + std::max(0, NumShown - 1));
@@ -363,7 +367,7 @@ void CXcMenu::RenderSearch()
 		const SSearchEntry &Entry = *vResults[i].second;
 		const ImVec2 RowMin(Min.x + S(8.0f), y);
 		const ImVec2 RowMax(Max.x - S(8.0f), y + RowHeight);
-		const bool Hovered = ImGui::IsMouseHoveringRect(RowMin, RowMax);
+		const bool Hovered = m_SearchOpen && ImGui::IsMouseHoveringRect(RowMin, RowMax);
 		if(Hovered && (Io.MouseDelta.x != 0.0f || Io.MouseDelta.y != 0.0f))
 			m_SearchSelected = i;
 		if(Hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -392,7 +396,7 @@ void CXcMenu::RenderSearch()
 		y += RowHeight;
 	}
 
-	if(Chosen >= 0)
+	if(m_SearchOpen && Chosen >= 0)
 		SelectSearchEntry((int)(vResults[Chosen].second - gs_aSearchEntries));
 
 	ImGui::PopStyleVar();

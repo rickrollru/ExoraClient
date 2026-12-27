@@ -27,7 +27,7 @@ static constexpr size_t FRAMES_UPLOADED_PER_TICK = 6;
 class CXcBackgrounds::CDecodeJob : public IJob
 {
 public:
-	std::vector<unsigned char> m_vData;
+	IOHANDLE m_File;
 	int m_MaxSize;
 	bool m_FirstFrameOnly;
 
@@ -37,14 +37,16 @@ public:
 	int m_SourceHeight = 0;
 	bool m_Success = false;
 
-	CDecodeJob(std::vector<unsigned char> &&vData, int MaxSize, bool FirstFrameOnly) :
-		m_vData(std::move(vData)), m_MaxSize(MaxSize), m_FirstFrameOnly(FirstFrameOnly)
+	CDecodeJob(IOHANDLE File, int MaxSize, bool FirstFrameOnly) :
+		m_File(File), m_MaxSize(MaxSize), m_FirstFrameOnly(FirstFrameOnly)
 	{
 		Abortable(true);
 	}
 
 	~CDecodeJob() override
 	{
+		if(m_File)
+			io_close(m_File);
 		for(CImageInfo &Frame : m_vFrames)
 			Frame.Free();
 	}
@@ -52,16 +54,25 @@ public:
 protected:
 	void Run() override
 	{
-		const int Size = (int)m_vData.size();
-		const bool IsGif = Size >= 6 && mem_comp(m_vData.data(), "GIF8", 4) == 0;
+		// Read on the decoding worker, without copying the entire file on the UI thread.
+		void *pRaw = nullptr;
+		unsigned Bytes = 0;
+		const bool Read = io_read_all(m_File, &pRaw, &Bytes);
+		io_close(m_File);
+		m_File = nullptr;
+		std::unique_ptr<unsigned char, decltype(&free)> pData(static_cast<unsigned char *>(pRaw), &free);
+		if(!Read || !Bytes || State() == IJob::STATE_ABORTED)
+			return;
+		const int Size = (int)Bytes;
+		const bool IsGif = Size >= 6 && mem_comp(pData.get(), "GIF8", 4) == 0;
 		if(IsGif && !m_FirstFrameOnly)
 		{
-			XcStbiGifFrames(m_vData.data(), Size, FrameCallback, this);
+			XcStbiGifFrames(pData.get(), Size, FrameCallback, this);
 		}
 		else
 		{
 			int Width, Height, Comp;
-			stbi_uc *pPixels = stbi_load_from_memory(m_vData.data(), Size, &Width, &Height, &Comp, 4);
+			stbi_uc *pPixels = stbi_load_from_memory(pData.get(), Size, &Width, &Height, &Comp, 4);
 			if(pPixels)
 			{
 				AddFrame(pPixels, Width, Height, 0);
@@ -69,8 +80,6 @@ protected:
 			}
 		}
 		m_Success = !m_vFrames.empty();
-		m_vData.clear();
-		m_vData.shrink_to_fit();
 	}
 
 private:
@@ -194,13 +203,10 @@ std::shared_ptr<CXcBackgrounds::CDecodeJob> CXcBackgrounds::StartJob(const char 
 {
 	char aPath[IO_MAX_PATH_LENGTH];
 	str_format(aPath, sizeof(aPath), "%s/%s", m_pFolder, pName);
-	void *pData;
-	unsigned Size;
-	if(!m_pStorage->ReadFile(aPath, IStorage::TYPE_ALL, &pData, &Size))
+	IOHANDLE File = m_pStorage->OpenFile(aPath, IOFLAG_READ, IStorage::TYPE_ALL);
+	if(!File)
 		return nullptr;
-	std::vector<unsigned char> vData((unsigned char *)pData, (unsigned char *)pData + Size);
-	free(pData);
-	auto pJob = std::make_shared<CDecodeJob>(std::move(vData), MaxSize, FirstFrameOnly);
+	auto pJob = std::make_shared<CDecodeJob>(File, MaxSize, FirstFrameOnly);
 	m_pEngine->AddJob(pJob);
 	return pJob;
 }

@@ -563,6 +563,7 @@ void CXcMenu::RenderSettingsControls()
 			ParamLabel(Tr("Where the server has the tees"));
 			const char *apGhost[] = {Tr("Off"), Tr("Others"), Tr("Everyone")};
 			ConfigSegmented("##pred_ghost", "xc_pred_ghost", &g_Config.m_XcPredGhost, apGhost, 3);
+			EndReveal();
 		}
 		if(Key() != KeyBefore)
 			g_Config.m_XcPredPreset = CXcPrediction::PRESET_CUSTOM;
@@ -1164,6 +1165,7 @@ void CXcMenu::RenderSettingsGraphics()
 			ToggleRow(Tr("FPS log in the console"), "xc_perf_log", &g_Config.m_XcPerfLog);
 			if(g_Config.m_XcPerfLog)
 				ToggleRow(Tr("What each part costs (CPU and GPU)"), "xc_perf_detail", &g_Config.m_XcPerfDetail);
+			EndReveal();
 		}
 		EndCard();
 	}

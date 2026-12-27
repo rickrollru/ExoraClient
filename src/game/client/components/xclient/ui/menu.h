@@ -147,7 +147,6 @@ private:
 	bool m_ServerExpanded = false; // the selected row is opened in place
 	bool m_BrowserDrawerOpen = false; // the drawer of filters / friends
 	int m_BrowserDrawerTab = 0;
-	float m_BrowserDrawer = 0.0f;
 	bool m_SearchFocusNext = false;
 	bool m_BrowserExoraOnly = false; // the "Exora" pill: only servers with players of this client
 	enum
