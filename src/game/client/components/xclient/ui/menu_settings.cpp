@@ -12,6 +12,7 @@
 #include <engine/graphics.h>
 #include <engine/keys.h>
 #include <engine/shared/config.h>
+#include <engine/sound.h>
 
 #include <game/client/components/xclient/hud/xc_hud.h>
 #include <game/client/gameclient.h>
@@ -668,18 +669,32 @@ void CXcMenu::OnBindInput(const IInput::CEvent &Event)
 void CXcMenu::RenderSettingsSound()
 {
 	BeginCardGrid("##sound", 2);
-	if(BeginCard("##volume", Tr("Sound"), Tr("Sound and volume"), &g_Config.m_SndEnable))
+	const int PreviousSound = g_Config.m_SndEnable;
+	const bool ShowVolume = BeginCard("##volume", Tr("Sound"), Tr("Sound and volume"), &g_Config.m_SndEnable);
+	if(PreviousSound != g_Config.m_SndEnable)
+		GameClient()->m_Menus.UpdateMusicState();
+	if(ShowVolume)
 	{
+		if(g_Config.m_SndEnable && !Sound()->IsSoundEnabled())
+		{
+			Description(Tr("Restart the client to enable sound"));
+			if(Button(Tr("Restart now"), true, -1.0f))
+				Client()->Restart();
+		}
 		ConfigSlider(Tr("Master volume"), "snd_volume", &g_Config.m_SndVolume, 0, 100, "%d%%");
 		ConfigSlider(Tr("Game"), "snd_game_volume", &g_Config.m_SndGameVolume, 0, 100, "%d%%");
 		ConfigSlider(Tr("Chat"), "snd_chat_volume", &g_Config.m_SndChatVolume, 0, 100, "%d%%");
 		ConfigSlider(Tr("Ambient"), "snd_ambient_volume", &g_Config.m_SndMapVolume, 0, 100, "%d%%");
-		ConfigSlider(Tr("Music"), "snd_background_music_volume", &g_Config.m_SndBackgroundMusicVolume, 0, 100, "%d%%");
 		ToggleRow(Tr("Mute when not active"), "snd_nonactive_mute", &g_Config.m_SndNonactiveMute);
-		Description(Tr("Interface sounds and event sounds have their own volume in their cards"));
+		ToggleRow(Tr("Menu music"), "snd_enable_music", &g_Config.m_SndMusic);
+		if(BeginReveal("##music_volume", g_Config.m_SndMusic != 0))
+		{
+			ConfigSlider(Tr("Music volume"), "snd_background_music_volume", &g_Config.m_SndBackgroundMusicVolume, 0, 100, "%d%%");
+			EndReveal();
+		}
 		EndCard();
 	}
-	if(BeginCard("##chat_sounds", Tr("Sounds of the game and chat"), Tr("Turn single sounds on and off")))
+	if(BeginCard("##chat_sounds", Tr("Game and chat"), Tr("Choose which sounds to play")))
 	{
 		ToggleRow(Tr("Game sounds"), "snd_game", &g_Config.m_SndGame);
 		ToggleRow(Tr("Gun sound"), "snd_gun", &g_Config.m_SndGun);
@@ -687,7 +702,6 @@ void CXcMenu::RenderSettingsSound()
 		ToggleRow(Tr("Team chat messages"), "snd_team_chat", &g_Config.m_SndTeamChat);
 		ToggleRow(Tr("Server messages"), "snd_servermessage", &g_Config.m_SndServerMessage);
 		ToggleRow(Tr("When your name is mentioned"), "snd_highlight", &g_Config.m_SndHighlight);
-		ToggleRow(Tr("Background music of the menu"), "snd_enable_music", &g_Config.m_SndMusic);
 		EndCard();
 	}
 	if(BeginCard("##ui_sounds", Tr("Interface sounds"), Tr("Clicks, switches and notifications"), &g_Config.m_XcUiSounds))

@@ -158,7 +158,6 @@ private:
 	char m_aFriendName[16] = {};
 	char m_aFriendClan[12] = {};
 	CXcMapPreviews m_MapPreviews;
-	void RenderBrowserCommunities();
 	// the map scheme in a rect: covers it, cut to its shape (ImDrawFlags corners)
 	bool DrawMapPreview(struct ImDrawList *pDraw, const CServerInfo *pInfo, ImVec2 Min, ImVec2 Max, float Rounding, int Corners, float Alpha);
 
@@ -419,11 +418,12 @@ private:
 	void OpenSearch();
 	void RenderSearch();
 	void RenderServers();
+	void RenderServerList(float Left, float Width, float Top, float FooterY);
 	void UpdateBrowser();
 	void RenderBrowserTypes();
 	void RenderServerPlayers(const CServerInfo *pInfo, const std::vector<std::string> *pExora);
 	void RenderBrowserFilters();
-	void RenderBrowserFriends();
+	void RenderBrowserFriends(bool Docked);
 	void RenderBrowserStatus(int NumShown, int NumPlayers, float Width);
 	void DrawFlag(struct ImDrawList *pDraw, int Country, ImVec2 Min, float Height, float Alpha = 1.0f);
 	void DrawCommunityIcon(struct ImDrawList *pDraw, const char *pCommunityId, ImVec2 Min, float Height, bool Active = true);

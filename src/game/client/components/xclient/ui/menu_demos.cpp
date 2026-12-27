@@ -367,11 +367,12 @@ void CXcMenu::RenderDemos()
 {
 	if(m_DemosDirty)
 		RefreshDemos();
-	UpdateDemoView();
 
 	// top row: search, sort, refresh, and the way up from a sub folder
 	const float Avail = ImGui::GetContentRegionAvail().x;
-	const float SearchWidth = S(300.0f);
+	const float Controls = Avail - (m_DemoFolder != DEMO_ROOT ? S(44.0f) : 0.0f) - S(58.0f);
+	const float SearchWidth = std::clamp(Controls * 0.45f, S(110.0f), S(300.0f));
+	const float SortWidth = std::clamp(Controls - SearchWidth, S(160.0f), S(360.0f));
 	ImGui::BeginGroup();
 	if(m_DemoFolder != DEMO_ROOT)
 	{
@@ -384,34 +385,34 @@ void CXcMenu::RenderDemos()
 		ImGui::SameLine(0.0f, S(10.0f));
 	}
 	ImGui::BeginChild("##demo_search_box", ImVec2(SearchWidth, S(36.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
-	if(InputText("##demo_search", m_aDemoSearch, sizeof(m_aDemoSearch), Tr("Search by name or map")))
+	if(SearchField("##demo_search", m_aDemoSearch, sizeof(m_aDemoSearch), Tr("Search by name or map")))
 		m_DemosViewDirty = true;
 	ImGui::EndChild();
 	ImGui::SameLine(0.0f, S(12.0f));
 	const char *apSorts[] = {Tr("Newest"), Tr("By name"), Tr("By length")};
-	ImGui::BeginChild("##demo_sort", ImVec2(S(360.0f), S(36.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+	ImGui::BeginChild("##demo_sort", ImVec2(SortWidth, S(36.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 	if(Segmented("##demo_sort_mode", &m_DemoSort, apSorts, 3))
 		m_DemosViewDirty = true;
 	ImGui::EndChild();
 	ImGui::SameLine(0.0f, S(12.0f));
 	if(IconButton(XC_ICON_ROTATE, Tr("Refresh")))
 		m_DemosDirty = true;
-	ImGui::SameLine(0.0f, S(12.0f));
-	ImGui::AlignTextToFramePadding();
+	if(Controls - SearchWidth - SortWidth > ImGui::CalcTextSize(m_DemoFolder.c_str()).x + S(12.0f))
+		ImGui::SameLine(0.0f, S(12.0f));
 	ImGui::PushFont(Fonts().m_pSmall);
 	ImGui::TextColored(Theme().m_TextMuted, "%s", m_DemoFolder.c_str());
 	ImGui::PopFont();
 	ImGui::EndGroup();
 	ImGui::Dummy(ImVec2(0.0f, S(4.0f)));
-	(void)Avail;
+	UpdateDemoView();
 
 	SDemoEntry *pSelected = nullptr;
-	for(SDemoEntry &Entry : m_vDemos)
-		if(!Entry.m_IsDir && Entry.m_File == m_SelectedDemo)
-			pSelected = &Entry;
+	for(int Index : m_vDemoView)
+		if(!m_vDemos[Index].m_IsDir && m_vDemos[Index].m_File == m_SelectedDemo)
+			pSelected = &m_vDemos[Index];
 
-	const float DetailsWidth = S(340.0f);
 	const ImVec2 Area = ImGui::GetContentRegionAvail();
+	const float DetailsWidth = std::min(S(340.0f), Area.x * 0.48f);
 	const float ListWidth = Area.x - DetailsWidth - S(16.0f);
 	const ImVec2 ListPos = ImGui::GetCursorScreenPos();
 	ImGui::BeginChild("##demo_list", ImVec2(ListWidth, Area.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);

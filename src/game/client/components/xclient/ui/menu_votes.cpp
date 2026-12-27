@@ -114,7 +114,7 @@ void CXcMenu::RenderVotes()
 
 	if(BeginCard("##vote_reason", Tr("Reason"), Tr("Optional, other players see it next to your vote")))
 	{
-		InputText("##reason", m_aVoteReason, sizeof(m_aVoteReason), Tr("Why you start the vote"));
+		InputText("##reason", m_aVoteReason, sizeof(m_aVoteReason), Tr("Reason for the vote (optional)"));
 		if(Admin)
 			Description(Tr("You are an admin: hold Ctrl when you start a vote to force it"));
 		EndCard();
@@ -122,13 +122,14 @@ void CXcMenu::RenderVotes()
 
 	if(BeginCard("##vote_options", Tr("Server votes"), Tr("Click a vote and start it, a double click starts it at once")))
 	{
-		InputText("##vote_filter", m_aVoteFilter, sizeof(m_aVoteFilter), Tr("Search votes"));
+		SearchField("##vote_filter", m_aVoteFilter, sizeof(m_aVoteFilter), Tr("Search votes"));
 		const int NumOptions = Voting.NumOptions();
 		const float ListHeight = std::clamp(NumOptions * S(38.0f), S(38.0f), S(380.0f));
 		BeginInnerScroll("##options", ImVec2(AvailWidth(), ListHeight));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, S(4.0f)));
 		int Index = 0;
 		int Shown = 0;
+		bool SelectedVisible = false;
 		bool Start = false;
 		for(const CVoteOptionClient *pOption = Voting.FirstOption(); pOption; pOption = pOption->m_pNext, Index++)
 		{
@@ -142,17 +143,21 @@ void CXcMenu::RenderVotes()
 				m_VoteOption = Index;
 				PlayUiSound(SOUND_CLICK);
 			}
+			if(Double)
+				m_VoteOption = Index;
+			SelectedVisible |= m_VoteOption == Index;
 			Start |= Double;
 			ImGui::PopID();
 		}
 		ImGui::PopStyleVar();
 		EndInnerScroll();
 		if(Voting.IsReceivingOptions())
-			Description(Tr("Loading the votes of the server..."));
+			Description(Tr("Loading votes..."));
 		else if(Shown == 0)
 			Description(NumOptions == 0 ? Tr("This server has no votes") : Tr("No votes found"));
-		ImGui::BeginDisabled(m_VoteOption < 0 || m_VoteOption >= NumOptions || Voting.IsVoting());
-		if(Button(Tr("Start the vote"), true, AvailWidth()) || (Start && !Voting.IsVoting()))
+		const bool CanStart = SelectedVisible && !Voting.IsVoting() && !Voting.IsReceivingOptions();
+		ImGui::BeginDisabled(!CanStart);
+		if((Button(Tr("Start the vote"), true, AvailWidth()) || Start) && CanStart)
 		{
 			Voting.CallvoteOption(m_VoteOption, m_aVoteReason, Admin && Input()->ModifierIsPressed());
 			m_aVoteReason[0] = '\0';

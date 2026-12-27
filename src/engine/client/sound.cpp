@@ -302,6 +302,18 @@ void CSound::UpdateDevice()
 	if(!m_SoundEnabled)
 		return;
 
+	// XClient: release the output stream on explicit mute, not on focus changes.
+	// AdvancePlayback keeps time while the device is closed.
+	if(!g_Config.m_SndEnable)
+	{
+		if(m_Device != 0)
+		{
+			CloseDevice();
+			m_DeviceChanged.store(true, std::memory_order_relaxed);
+		}
+		return;
+	}
+
 	if(m_Device != 0)
 	{
 		if(SDL_GetAudioDeviceStatus(m_Device) != SDL_AUDIO_STOPPED)

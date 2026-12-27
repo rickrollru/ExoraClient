@@ -195,81 +195,14 @@ void CXcMenu::UpdateBrowser()
 	Menus.UpdateCommunityCache(false);
 }
 
-void CXcMenu::RenderBrowserCommunities()
-{
-	// the communities shown in the internet and favorites lists (DDNet, KoG, ...), like the classic filter:
-	// a click shows or hides one, a right click gives it a tab at the top
-	if((g_Config.m_UiPage != CMenus::PAGE_INTERNET && g_Config.m_UiPage != CMenus::PAGE_FAVORITES) || ServerBrowser()->Communities().empty())
-		return;
-	std::vector<const char *> vpNames;
-	for(const CCommunity &Community : ServerBrowser()->Communities())
-		vpNames.push_back(Community.Id());
-	IFilterList &Filter = ServerBrowser()->CommunitiesFilter();
-	bool AnyHidden = false;
-	for(const char *pName : vpNames)
-		AnyHidden |= Filter.Filtered(pName);
-
-	const float Avail = ImGui::GetContentRegionAvail().x;
-	const float Gap = S(6.0f);
-	const float IconHeight = S(13.0f);
-	ImFont *pFont = Fonts().m_pSmall;
-	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	float x = 0.0f;
-	bool Changed = false;
-	ImGui::PushID("##communities");
-	FlowNext(x, pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, Tr("All communities")).x + S(20.0f), Avail, Gap);
-	if(FilterChip("##all", Tr("All communities"), !AnyHidden))
-	{
-		ShowAllFilterItems(Filter, vpNames);
-		Changed = true;
-	}
-	for(int i = 0; i < (int)vpNames.size(); i++)
-	{
-		const CCommunity &Community = ServerBrowser()->Communities()[i];
-		const bool Favorite = ServerBrowser()->FavoriteCommunitiesFilter().Filtered(Community.Id());
-		char aLabel[128];
-		str_format(aLabel, sizeof(aLabel), "%s  %d%s%s", Community.Name(), Community.NumPlayers(), Favorite ? "  " : "", Favorite ? XC_ICON_STAR : "");
-		const float PictureWidth = IconHeight * 2.0f;
-		FlowNext(x, PictureWidth + S(6.0f) + pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, aLabel).x + S(20.0f), Avail, Gap);
-		ImGui::PushID(i);
-		ImVec2 PictureMin;
-		const bool On = !Filter.Filtered(Community.Id());
-		if(FilterChip("##community", aLabel, AnyHidden && On, PictureWidth, &PictureMin))
-		{
-			ToggleFilterItem(Filter, vpNames, i, nullptr);
-			Changed = true;
-		}
-		if(ImGui::IsItemHovered())
-		{
-			ImGui::SetTooltip("%s", Favorite ? Tr("Right click: remove the tab at the top") : Tr("Right click: add a tab at the top"));
-			if(ImGui::IsMouseClicked(ImGuiMouseButton_Right))
-			{
-				if(Favorite)
-					ServerBrowser()->FavoriteCommunitiesFilter().Remove(Community.Id());
-				else if(ServerBrowser()->FavoriteCommunities().size() < 5)
-					ServerBrowser()->FavoriteCommunitiesFilter().Add(Community.Id());
-				else
-					Toast(Tr("Five community tabs at most"));
-				PlayUiSound(SOUND_CLICK);
-			}
-		}
-		ImGui::PopID();
-		DrawCommunityIcon(pDraw, Community.Id(), ImVec2(PictureMin.x, PictureMin.y + (S(26.0f) - IconHeight) * 0.5f), IconHeight, !AnyHidden || On);
-	}
-	ImGui::PopID();
-	if(Changed)
-	{
-		GameClient()->m_Menus.UpdateCommunityCache(true);
-		Client()->ServerBrowserUpdate();
-	}
-}
-
 void CXcMenu::RenderBrowserTypes()
 {
 	// the map types of the shown communities (Novice, Moderate, ... Solo, Race), taken from ddnet.org
 	const ICommunityCache &Cache = ServerBrowser()->CommunityCache();
 	if(!Cache.CountriesTypesFilterAvailable() || Cache.SelectableTypes().empty())
 		return;
+	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
+	Title(Tr("Map types"));
 	std::vector<const char *> vpNames;
 	for(const CCommunityType *pType : Cache.SelectableTypes())
 		vpNames.push_back(pType->Name());
@@ -398,13 +331,40 @@ void CXcMenu::RenderServerPlayers(const CServerInfo *pInfo, const std::vector<st
 	}
 }
 
-void CXcMenu::RenderBrowserFriends()
+void CXcMenu::RenderBrowserFriends(bool Docked)
 {
 	const STheme &t = Theme();
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	ImFont *pLabel = Fonts().m_pLabel;
 	ImFont *pSmall = Fonts().m_pSmall;
 	IFriends *pFriends = GameClient()->Friends();
+
+	// add a friend by name, or a whole clan with an empty name
+	Title(Tr("Add a friend"));
+	Description(Tr("Leave the name empty to add the whole clan"));
+	InputText("##friend_name", m_aFriendName, sizeof(m_aFriendName), Tr("Name"));
+	ImGui::Dummy(ImVec2(0.0f, S(2.0f)));
+	InputText("##friend_clan", m_aFriendClan, sizeof(m_aFriendClan), Tr("Clan"));
+	ImGui::Dummy(ImVec2(0.0f, S(2.0f)));
+	const bool CanAdd = m_aFriendName[0] || m_aFriendClan[0];
+	ImGui::BeginDisabled(!CanAdd);
+	const bool Add = Button(Tr("Add friend"), true, -1.0f);
+	ImGui::EndDisabled();
+	if(Add && CanAdd)
+	{
+		const int Count = pFriends->NumFriends();
+		pFriends->AddFriend(m_aFriendName, m_aFriendClan);
+		if(pFriends->NumFriends() == Count)
+		{
+			Toast(Tr("Already added or friend list full"), TOAST_ERROR);
+		}
+		else
+		{
+			m_aFriendName[0] = m_aFriendClan[0] = 0;
+			Client()->ServerBrowserUpdate();
+		}
+	}
+	ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
 
 	// who is online: the friends found in the server list
 	struct SOnline
@@ -475,17 +435,25 @@ void CXcMenu::RenderBrowserFriends()
 			const bool OverCross = ImGui::IsMouseHoveringRect(CrossMin, ImVec2(CrossMin.x + S(20.0f), CrossMin.y + S(20.0f)));
 			DrawIcon(pDraw, pSmall, pSmall->FontSize, ImVec2(CrossMin.x + S(10.0f), CrossMin.y + S(10.0f)), Col(OverCross ? ImVec4(1.0f, 0.36f, 0.36f, 1.0f) : t.m_TextMuted), XC_ICON_USER_XMARK);
 			if(OverCross)
-				ImGui::SetTooltip("%s", Tr("Remove from friends"));
-			if(Clicked && OverCross)
 			{
-				pRemoveName = pName;
-				pRemoveClan = pClan;
+				ImGui::SetTooltip("%s", Tr("Remove from friends"));
+				if(Clicked)
+				{
+					pRemoveName = pName;
+					pRemoveClan = pClan;
+				}
 				return;
 			}
 		}
+		if(pServer && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+			ImGui::SetTooltip("%s\n%s", pServer->m_aName, pServer->m_aMap);
 		if(Clicked && pServer)
 		{
 			m_SelectedServer = pServer->m_aAddress;
+			m_ScrollToSelected = true;
+			str_copy(g_Config.m_UiServerAddress, pServer->m_aAddress);
+			if(!Docked)
+				m_BrowserDrawerOpen = false;
 		}
 		if(DoubleClicked && pServer)
 			Client()->Connect(pServer->m_aAddress);
@@ -525,22 +493,6 @@ void CXcMenu::RenderBrowserFriends()
 		pFriends->RemoveFriend(aName, aClan);
 		Client()->ServerBrowserUpdate();
 	}
-
-	// add a friend by name, or a whole clan with an empty name
-	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
-	Title(Tr("Add a friend"));
-	Description(Tr("Leave the name empty to add the whole clan"));
-	InputText("##friend_name", m_aFriendName, sizeof(m_aFriendName), Tr("Name"));
-	ImGui::Dummy(ImVec2(0.0f, S(2.0f)));
-	InputText("##friend_clan", m_aFriendClan, sizeof(m_aFriendClan), Tr("Clan"));
-	ImGui::Dummy(ImVec2(0.0f, S(2.0f)));
-	if(Button(Tr("Add friend"), true, -1.0f) && (m_aFriendName[0] || m_aFriendClan[0]))
-	{
-		pFriends->AddFriend(m_aFriendName, m_aFriendClan);
-		m_aFriendName[0] = '\0';
-		m_aFriendClan[0] = '\0';
-		Client()->ServerBrowserUpdate();
-	}
 }
 
 void CXcMenu::RenderBrowserFilters()
@@ -548,6 +500,12 @@ void CXcMenu::RenderBrowserFilters()
 	const STheme &t = Theme();
 	CMenus &Menus = GameClient()->m_Menus;
 	bool Changed = false;
+
+	if(Button(Tr("Reset filters"), false, -1.0f))
+	{
+		Menus.ResetServerbrowserFilters();
+		Changed = true;
+	}
 
 	// sorting
 	Title(Tr("Sort"));
@@ -576,13 +534,13 @@ void CXcMenu::RenderBrowserFilters()
 	}
 
 	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
-	Title(Tr("Show"));
-	Changed |= ToggleLine(Tr("Has people playing"), &g_Config.m_BrFilterEmpty);
-	Changed |= ToggleLine(Tr("Server not full"), &g_Config.m_BrFilterFull);
+	Title(Tr("Server filters"));
+	Changed |= ToggleLine(Tr("Hide empty servers"), &g_Config.m_BrFilterEmpty);
+	Changed |= ToggleLine(Tr("Hide full servers"), &g_Config.m_BrFilterFull);
 	Changed |= ToggleLine(Tr("Friends only"), &g_Config.m_BrFilterFriends);
 	Changed |= ToggleLine(Tr("No password"), &g_Config.m_BrFilterPw);
 	Changed |= ToggleLine(Tr("No login required"), &g_Config.m_BrFilterLogin);
-	Changed |= ToggleLine(Tr("Count players only (no spectators)"), &g_Config.m_BrFilterSpectators);
+	Changed |= ToggleLine(Tr("Exclude spectators from counts"), &g_Config.m_BrFilterSpectators);
 	Changed |= ToggleLine(Tr("Hide connecting players"), &g_Config.m_BrFilterConnectingPlayers);
 	if(ServerBrowser()->CommunityCache().AnyRanksAvailable())
 	{
@@ -599,21 +557,8 @@ void CXcMenu::RenderBrowserFilters()
 	}
 
 	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
-	Title(Tr("Refresh on its own"));
-	{
-		static const int s_aSeconds[] = {0, 30, 60, 120};
-		const char *apItems[] = {Tr("Off"), Tr("30 s"), Tr("1 min"), Tr("2 min")};
-		int Current = 0;
-		for(int i = 0; i < 4; i++)
-			if(std::abs(g_Config.m_XcBrAutoRefresh - s_aSeconds[i]) < std::abs(g_Config.m_XcBrAutoRefresh - s_aSeconds[Current]))
-				Current = i;
-		if(Segmented("##auto_refresh", &Current, apItems, 4))
-			g_Config.m_XcBrAutoRefresh = s_aSeconds[Current];
-	}
-
-	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
 	Title(Tr("Text filters"));
-	ParamLabel(Tr("Hide servers with these words (separate with ;)"));
+	ParamLabel(Tr("Exclude words (separate with ;)"));
 	Changed |= InputText("##exclude", g_Config.m_BrExcludeString, sizeof(g_Config.m_BrExcludeString), "fng; vanilla");
 	ParamLabel(Tr("Game types (separate with ;)"));
 	Changed |= InputText("##gametype", g_Config.m_BrFilterGametype, sizeof(g_Config.m_BrFilterGametype), "DDraceNetwork; Gores");
@@ -626,11 +571,17 @@ void CXcMenu::RenderBrowserFilters()
 	{
 		ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
 		Title(Tr("Communities"));
-		Description(Tr("Click to show or hide, the star adds a tab at the top"));
+		Description(Tr("Click to filter. Star a community to pin its tab."));
 		std::vector<const char *> vpNames;
 		for(const CCommunity &Community : ServerBrowser()->Communities())
 			vpNames.push_back(Community.Id());
 		IFilterList &Filter = ServerBrowser()->CommunitiesFilter();
+		if(!Filter.Empty() && Button(Tr("All communities"), false, -1.0f))
+		{
+			ShowAllFilterItems(Filter, vpNames);
+			Menus.UpdateCommunityCache(true);
+			Changed = true;
+		}
 		ImDrawList *pDraw = ImGui::GetWindowDrawList();
 		ImFont *pLabel = Fonts().m_pLabel;
 		ImFont *pSmall = Fonts().m_pSmall;
@@ -652,15 +603,16 @@ void CXcMenu::RenderBrowserFilters()
 			if(Hovered)
 				pDraw->AddRectFilled(Min, Max, Col(t.m_Track), S(8.0f));
 			DrawCommunityIcon(pDraw, Community.Id(), ImVec2(Min.x + S(6.0f), Min.y + (RowHeight - S(14.0f)) * 0.5f), S(14.0f), Active);
-			pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(Min.x + S(44.0f), Min.y + (RowHeight - pLabel->FontSize) * 0.5f), Col(Active ? t.m_Text : t.m_TextMuted), Community.Name());
 			char aPlayers[32];
 			str_format(aPlayers, sizeof(aPlayers), "%d %s", Community.NumPlayers(), XC_ICON_USER);
 			const float PlayersWidth = pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, 0.0f, aPlayers).x;
+			const ImVec4 NameClip(Min.x + S(44.0f), Min.y, StarMin.x - S(14.0f) - PlayersWidth, Max.y);
+			pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(NameClip.x, Min.y + (RowHeight - pLabel->FontSize) * 0.5f), Col(Active ? t.m_Text : t.m_TextMuted), Community.Name(), nullptr, 0.0f, &NameClip);
 			pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(StarMin.x - S(8.0f) - PlayersWidth, Min.y + (RowHeight - pSmall->FontSize) * 0.5f), Col(t.m_TextMuted), aPlayers);
 			DrawIcon(pDraw, pSmall, pSmall->FontSize, ImVec2(StarMin.x + S(12.0f), Min.y + RowHeight * 0.5f), Col(Favorite ? t.m_Accent : (OverStar ? t.m_Text : t.m_TextMuted), Favorite || OverStar ? 1.0f : 0.5f), XC_ICON_STAR);
 			if(OverStar)
 				ImGui::SetTooltip("%s", Favorite ? Tr("Remove the tab of this community") : Tr("Add a tab for this community"));
-			if(Clicked && OverStar)
+			if((Clicked && OverStar) || (Hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)))
 			{
 				if(Favorite)
 					ServerBrowser()->FavoriteCommunitiesFilter().Remove(Community.Id());
@@ -679,6 +631,8 @@ void CXcMenu::RenderBrowserFilters()
 			}
 		}
 	}
+
+	RenderBrowserTypes();
 
 	// countries of the shown communities
 	const ICommunityCache &Cache = ServerBrowser()->CommunityCache();
@@ -716,12 +670,19 @@ void CXcMenu::RenderBrowserFilters()
 		}
 	}
 
-	ImGui::Dummy(ImVec2(0.0f, S(10.0f)));
-	if(Button(Tr("Reset filters"), false, -1.0f))
+	ImGui::Dummy(ImVec2(0.0f, S(8.0f)));
+	Title(Tr("Auto-refresh"));
 	{
-		Menus.ResetServerbrowserFilters();
-		Changed = true;
+		static const int s_aSeconds[] = {0, 30, 60, 120};
+		const char *apItems[] = {Tr("Off"), Tr("30 s"), Tr("1 min"), Tr("2 min")};
+		int Current = 0;
+		for(int i = 0; i < 4; i++)
+			if(std::abs(g_Config.m_XcBrAutoRefresh - s_aSeconds[i]) < std::abs(g_Config.m_XcBrAutoRefresh - s_aSeconds[Current]))
+				Current = i;
+		if(Segmented("##auto_refresh", &Current, apItems, 4))
+			g_Config.m_XcBrAutoRefresh = s_aSeconds[Current];
 	}
+
 	if(Changed)
 		Client()->ServerBrowserUpdate();
 }
@@ -922,6 +883,7 @@ float CXcMenu::RenderServerRow(const CServerInfo *pInfo, float Width, bool Draw)
 		else
 		{
 			m_SelectedServer = pInfo->m_aAddress;
+			m_ScrollToSelected = false;
 			m_ServerExpanded = true;
 		}
 		PlayUiSound(SOUND_CLICK);
@@ -944,7 +906,7 @@ void CXcMenu::RenderServers()
 	const ImVec2 Area = ImGui::GetContentRegionAvail();
 	const ImVec2 Origin = ImGui::GetCursorScreenPos();
 	// the content keeps a readable width in the middle
-	const float Width = std::min(Area.x, S(1060.0f));
+	const float Width = std::min(Area.x, S(1160.0f));
 	const float Left = Origin.x + (Area.x - Width) * 0.5f;
 
 	// the players and the maps change: the list asks again on its own while it is open (in place, nothing jumps
@@ -965,26 +927,38 @@ void CXcMenu::RenderServers()
 	// the top: back (on the full screen page), one big search, friends, filters, refresh
 	const float BarH = S(48.0f);
 	const float Gap = S(10.0f);
+	const bool Docked = Width >= S(1040.0f);
+	const bool Labels = Width >= S(680.0f);
+	const float ToolW = Labels ? S(126.0f) : BarH;
 	float x = Left;
-	const auto Square = [&](const char *pId, const char *pIcon, const char *pTip, bool On) {
+	const auto Tool = [&](const char *pId, const char *pIcon, const char *pTip, bool On, const char *pLabel = nullptr) {
+		const float W = pLabel ? ToolW : BarH;
 		ImGui::SetCursorScreenPos(ImVec2(x, Origin.y));
-		const bool Pressed = ImGui::InvisibleButton(pId, ImVec2(BarH, BarH));
+		const bool Pressed = ImGui::InvisibleButton(pId, ImVec2(W, BarH));
 		const float Hover = Animate(ImGui::GetID(pId), ImGui::IsItemHovered() ? 1.0f : 0.0f, 14.0f);
-		if(ImGui::IsItemHovered())
+		if(ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
 			ImGui::SetTooltip("%s", pTip);
 		ImDrawList *pDraw = ImGui::GetWindowDrawList();
-		const float Lift = Hover * S(2.0f);
-		pDraw->AddRectFilled(ImVec2(x, Origin.y - Lift), ImVec2(x + BarH, Origin.y + BarH - Lift), Col(ImVec4(1, 1, 1, 0.045f + 0.045f * Hover)), S(14.0f));
-		pDraw->AddRect(ImVec2(x, Origin.y - Lift), ImVec2(x + BarH, Origin.y + BarH - Lift), Col(On ? ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.55f) : ImVec4(1, 1, 1, 0.07f)), S(14.0f), 0, 1.0f);
-		DrawIcon(pDraw, Fonts().m_pIcons, Fonts().m_pIcons->FontSize, ImVec2(x + BarH * 0.5f, Origin.y + BarH * 0.5f - Lift), Col(On ? t.m_Accent : Mix(t.m_TextSecondary, t.m_Text, Hover)), pIcon);
-		x += BarH + Gap;
+		const ImVec2 Min(x, Origin.y), Max(x + W, Origin.y + BarH);
+		const float Active = Animate(ImGui::GetID(pId) + 1, On ? 1.0f : 0.0f, 16.0f);
+		pDraw->AddRectFilled(Min, Max, Col(t.m_Text, 0.045f + 0.035f * Hover + 0.045f * Active), S(10.0f));
+		pDraw->AddRect(Min, Max, Col(t.m_Border), S(10.0f));
+		const ImU32 Color = Col(Mix(Mix(t.m_TextSecondary, t.m_Text, Hover), t.m_Accent, Active));
+		ImFont *pFont = Fonts().m_pLabel;
+		const float TextW = Labels && pLabel ? pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, pLabel).x + S(9.0f) : 0.0f;
+		const float Mid = Origin.y + BarH * 0.5f;
+		const float IconX = x + (W - TextW) * 0.5f;
+		DrawIcon(pDraw, pFont, pFont->FontSize, ImVec2(IconX, Mid), Color, pIcon);
+		if(TextW > 0.0f)
+			pDraw->AddText(pFont, pFont->FontSize, ImVec2(IconX + S(17.0f), Mid - TextMiddle(pFont, pFont->FontSize)), Color, pLabel);
+		x += W + Gap;
 		if(Pressed)
 			PlayUiSound(SOUND_CLICK);
 		return Pressed;
 	};
-	if(m_ServersFullScreen && Square("##sv_back", XC_ICON_ARROW_LEFT, Tr("Back"), false))
+	if(m_ServersFullScreen && Tool("##sv_back", XC_ICON_ARROW_LEFT, Tr("Back"), false))
 		m_Page = PAGE_HOME;
-	const float SearchW = Left + Width - x - (BarH + Gap) * 3.0f;
+	const float SearchW = Left + Width - x - BarH - 2.0f * ToolW - 3.0f * Gap;
 	ImGui::SetCursorScreenPos(ImVec2(x, Origin.y));
 	{
 		ImDrawList *pDraw = ImGui::GetWindowDrawList();
@@ -994,7 +968,7 @@ void CXcMenu::RenderServers()
 		ImGui::SetCursorScreenPos(ImVec2(x + S(40.0f), Origin.y + (BarH - S(34.0f)) * 0.5f));
 		ImGui::BeginChild("##sv_search", ImVec2(SearchW - S(52.0f), S(34.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 		// typing anywhere on the page goes to the search
-		if(m_SearchFocusNext)
+		if(m_SearchFocusNext && !m_BrowserDrawerOpen)
 		{
 			ImGui::SetKeyboardFocusHere();
 			m_SearchFocusNext = false;
@@ -1002,31 +976,85 @@ void CXcMenu::RenderServers()
 		ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
 		ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
 		ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
-		if(InputText("##server_search", g_Config.m_BrFilterString, sizeof(g_Config.m_BrFilterString), Tr("Server, map or player"), SearchW - S(52.0f)))
+		if(SearchField("##server_search", g_Config.m_BrFilterString, sizeof(g_Config.m_BrFilterString), Tr("Server, map or player"), SearchW - S(52.0f)))
+		{
+			if(!Docked)
+				m_BrowserDrawerOpen = false;
 			Client()->ServerBrowserUpdate();
+		}
 		ImGui::PopStyleColor(3);
 		ImGui::EndChild();
 		x += SearchW + Gap;
 	}
-	if(Square("##sv_friends", XC_ICON_USERS, Tr("Friends"), m_BrowserDrawerOpen && m_BrowserDrawerTab == 1))
+	if(Tool("##sv_filters", XC_ICON_FILTER, Tr("Filters and sorting"), m_BrowserDrawerOpen && m_BrowserDrawerTab == 0, Tr("Filters")))
 	{
-		m_BrowserDrawerOpen = !(m_BrowserDrawerOpen && m_BrowserDrawerTab == 1);
-		m_BrowserDrawerTab = 1;
-	}
-	if(Square("##sv_filters", XC_ICON_FILTER, Tr("Filters and sorting"), m_BrowserDrawerOpen && m_BrowserDrawerTab == 0))
-	{
+		m_SearchFocusNext = false;
 		m_BrowserDrawerOpen = !(m_BrowserDrawerOpen && m_BrowserDrawerTab == 0);
 		m_BrowserDrawerTab = 0;
 	}
-	if(Square("##sv_refresh", XC_ICON_ROTATE, Tr("Refresh"), false))
+	if(Tool("##sv_friends", XC_ICON_USERS, Tr("Friends"), m_BrowserDrawerOpen && m_BrowserDrawerTab == 1, Tr("Friends")))
+	{
+		m_SearchFocusNext = false;
+		m_BrowserDrawerOpen = !(m_BrowserDrawerOpen && m_BrowserDrawerTab == 1);
+		m_BrowserDrawerTab = 1;
+	}
+	if(Tool("##sv_refresh", XC_ICON_ROTATE, Tr("Refresh"), false))
 	{
 		GameClient()->m_Menus.RefreshBrowserTab(true);
 		GameClient()->m_XcCosmetics.WantServers(true);
 		m_BrowserAutoTime = 0.0f;
 	}
 
+	// the drawer on the right: filters (with the communities and the map types) or friends
+	const float k = PanelTransition(ImGui::GetID("##browser_drawer_open"), m_BrowserDrawerOpen, 0.2f);
+	const float DrawerW = Docked ? S(350.0f) : Width;
+	const float Top = Origin.y + BarH + S(14.0f);
+	if(Docked || k <= 0.0f)
+		RenderServerList(Left, Width - (Docked ? (DrawerW + S(16.0f)) * k : 0.0f), Top, Origin.y + Area.y - S(40.0f));
+	if(k > 0.0f)
+	{
+		const ImVec2 DMin(Left + Width - DrawerW + (Docked ? (1.0f - k) * DrawerW : 0.0f), Top);
+		ImGui::PushClipRect(ImVec2(Left, Top), ImVec2(Left + Width, Origin.y + Area.y), true);
+		const ImVec2 DMax(DMin.x + DrawerW, Origin.y + Area.y);
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * k);
+		ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !m_BrowserDrawerOpen || k < 0.99f);
+		ImGui::SetCursorScreenPos(DMin);
+		ImGui::BeginChild("##browser_drawer", ImVec2(DrawerW, DMax.y - DMin.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+		ImDrawList *pDraw = ImGui::GetWindowDrawList();
+		pDraw->AddRectFilled(DMin, DMax, Col(IslandSurface(t, 0.99f)), S(12.0f));
+		pDraw->AddRect(DMin, DMax, Col(t.m_Border), S(12.0f), 0, 1.0f);
+		const float Pad = S(14.0f);
+		ImGui::SetCursorScreenPos(ImVec2(DMin.x + Pad, DMin.y + Pad));
+		ImGui::BeginChild("##drawer_tabs", ImVec2(DrawerW - Pad * 2.0f - S(42.0f), S(34.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+		const char *apTabs[] = {Tr("Filters"), Tr("Friends")};
+		Segmented("##drawer_tab", &m_BrowserDrawerTab, apTabs, 2);
+		ImGui::EndChild();
+		ImGui::SetCursorScreenPos(ImVec2(DMax.x - Pad - S(34.0f), DMin.y + Pad));
+		if(IconButton(XC_ICON_XMARK, Tr("Close")))
+			m_BrowserDrawerOpen = false;
+		ImGui::SetCursorScreenPos(ImVec2(DMin.x + Pad, DMin.y + Pad + S(46.0f)));
+		BeginInnerScroll(m_BrowserDrawerTab == 1 ? "##friends_body" : "##filters_body", ImVec2(DrawerW - Pad * 2.0f, DMax.y - DMin.y - Pad * 2.0f - S(46.0f)));
+		if(m_BrowserDrawerTab == 1)
+			RenderBrowserFriends(Docked);
+		else
+			RenderBrowserFilters();
+		EndInnerScroll();
+		ImGui::EndChild();
+		ImGui::PopItemFlag();
+		ImGui::PopStyleVar();
+		ImGui::PopClipRect();
+	}
+
+	// Typing on the page goes to the server search.
+	if(!m_BrowserDrawerOpen && !m_SearchOpen && !ImGui::GetIO().WantTextInput && ImGui::GetIO().InputQueueCharacters.Size > 0)
+		m_SearchFocusNext = true;
+}
+
+void CXcMenu::RenderServerList(float Left, float Width, float Top, float FooterY)
+{
+	const STheme &t = Theme();
 	// the lists as quiet pills: internet, favorites, LAN and the community tabs
-	float y = Origin.y + BarH + S(14.0f);
+	float y = Top;
 	{
 		struct SPill
 		{
@@ -1052,6 +1080,11 @@ void CXcMenu::RenderServers()
 		{
 			const SPill &Pill = vPills[i];
 			const float W = pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, Pill.m_pLabel).x + S(28.0f);
+			if(px > Left && px + W > Left + Width)
+			{
+				px = Left;
+				y += PillH + S(4.0f);
+			}
 			ImGui::SetCursorScreenPos(ImVec2(px, y));
 			ImGui::PushID((int)i);
 			const bool Pressed = ImGui::InvisibleButton("##pill", ImVec2(W, PillH));
@@ -1082,7 +1115,6 @@ void CXcMenu::RenderServers()
 	}
 
 	// the list: rows, drawn only where they are seen; a row may open in place
-	const float FooterY = Origin.y + Area.y - S(40.0f);
 	const float ListH = std::max(1.0f, FooterY - S(10.0f) - y);
 	ImGui::SetCursorScreenPos(ImVec2(Left - S(6.0f), y));
 	BeginInnerScroll("##server_rows", ImVec2(Width + S(12.0f), ListH), ImGuiWindowFlags_NoScrollbar);
@@ -1145,7 +1177,7 @@ void CXcMenu::RenderServers()
 			{
 				m_SelectedServer = pInfo->m_aAddress;
 				m_ServerExpanded = true;
-				ImGui::SetScrollHereY(0.25f);
+				m_InnerScrollTargets[ImGui::GetID("##inner_scroll")] = std::max(0.0f, ImGui::GetCursorPosY() - ListH * 0.25f);
 				m_ScrollToSelected = false;
 			}
 			const float RowTop = ImGui::GetCursorPosY();
@@ -1159,48 +1191,4 @@ void CXcMenu::RenderServers()
 	// the foot: how many, the address field
 	ImGui::SetCursorScreenPos(ImVec2(Left, FooterY));
 	RenderBrowserStatus(NumShown, NumPlayers, Width);
-
-	// the drawer on the right: filters (with the communities and the map types) or friends
-	const float k = PanelTransition(ImGui::GetID("##browser_drawer_open"), m_BrowserDrawerOpen, 0.2f);
-	if(k > 0.0f)
-	{
-		const float DrawerW = std::min(S(380.0f), Area.x * 0.9f);
-		const ImVec2 DMin(Origin.x + Area.x - DrawerW + (1.0f - k) * S(30.0f), Origin.y + BarH + S(14.0f));
-		const ImVec2 DMax(DMin.x + DrawerW, Origin.y + Area.y);
-		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * k);
-		ImGui::PushItemFlag(ImGuiItemFlags_Disabled, !m_BrowserDrawerOpen);
-		ImGui::SetCursorScreenPos(DMin);
-		ImGui::BeginChild("##browser_drawer", ImVec2(DrawerW, DMax.y - DMin.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
-		ImDrawList *pDraw = ImGui::GetWindowDrawList();
-		pDraw->AddRectFilled(DMin, DMax, Col(t.m_Panel), S(18.0f));
-		pDraw->AddRect(DMin, DMax, Col(t.m_Border), S(18.0f), 0, 1.0f);
-		const float Pad = S(18.0f);
-		ImGui::SetCursorScreenPos(ImVec2(DMin.x + Pad, DMin.y + Pad));
-		ImGui::BeginChild("##drawer_tabs", ImVec2(DrawerW - Pad * 2.0f, S(34.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
-		const char *apTabs[] = {Tr("Filters"), Tr("Friends")};
-		Segmented("##drawer_tab", &m_BrowserDrawerTab, apTabs, 2);
-		ImGui::EndChild();
-		ImGui::SetCursorScreenPos(ImVec2(DMin.x + Pad, DMin.y + Pad + S(46.0f)));
-		BeginInnerScroll("##drawer_body", ImVec2(DrawerW - Pad * 2.0f, DMax.y - DMin.y - Pad * 2.0f - S(46.0f)));
-		if(m_BrowserDrawerTab == 1)
-			RenderBrowserFriends();
-		else
-		{
-			RenderBrowserCommunities();
-			RenderBrowserTypes();
-			ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
-			RenderBrowserFilters();
-		}
-		EndInnerScroll();
-		ImGui::EndChild();
-		ImGui::PopItemFlag();
-		ImGui::PopStyleVar();
-		// a click outside closes it
-		if(m_BrowserDrawerOpen && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(DMin, DMax, false) && ImGui::GetIO().MousePos.y > Origin.y + BarH)
-			m_BrowserDrawerOpen = false;
-	}
-
-	// Typing on the page goes to the server search.
-	if(!m_SearchOpen && !ImGui::GetIO().WantTextInput && ImGui::GetIO().InputQueueCharacters.Size > 0)
-		m_SearchFocusNext = true;
 }

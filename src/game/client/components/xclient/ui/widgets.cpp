@@ -1,6 +1,7 @@
 #include "widgets.h"
 
 #include "feedback.h"
+#include "icons.h"
 #include "lang.h"
 #include "theme.h"
 
@@ -870,6 +871,26 @@ namespace XcUi
 		ImGui::PopStyleColor(2);
 		ImGui::PopStyleVar(3);
 		ImGui::PopFont();
+		return Changed;
+	}
+
+	bool SearchField(const char *pId, char *pBuffer, int BufferSize, const char *pHint, float Width)
+	{
+		if(Width <= 0.0f)
+			Width = AvailWidth();
+		const bool ShowClear = pBuffer[0] && Width >= S(96.0f);
+		bool Changed = InputText(pId, pBuffer, BufferSize, pHint, Width - (ShowClear ? S(40.0f) : 0.0f));
+		if(ShowClear)
+		{
+			ImGui::SameLine(0.0f, S(6.0f));
+			ImGui::PushID(pId);
+			if(IconButton(XC_ICON_XMARK, Tr("Clear search")))
+			{
+				pBuffer[0] = 0;
+				Changed = true;
+			}
+			ImGui::PopID();
+		}
 		return Changed;
 	}
 

@@ -465,7 +465,7 @@ void CXcMenu::RenderHomeFriends(float Width, float Height)
 	pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(Min.x + Pad, Min.y + (Height - pLabel->FontSize) * 0.5f), Col(t.m_TextMuted), aTitle);
 	if(vFriends.empty())
 	{
-		const char *pText = GameClient()->Friends()->NumFriends() == 0 ? Tr("Add friends in the scoreboard or the classic menu") : Tr("None of your friends is online");
+		const char *pText = GameClient()->Friends()->NumFriends() == 0 ? Tr("Add friends in the server browser or scoreboard") : Tr("None of your friends is online");
 		pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(Min.x + Pad * 2.0f + TitleWidth, Min.y + (Height - pSmall->FontSize) * 0.5f), Col(t.m_TextMuted), pText);
 		ImGui::Dummy(ImVec2(Width, Height));
 		return;
