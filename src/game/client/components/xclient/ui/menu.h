@@ -395,7 +395,7 @@ private:
 
 	enum
 	{
-		STATS_LOADING = 0, // map details from ddnet.org
+		STATS_LOADING = 0, // map details from DDNet or KoG
 		STATS_LOADED,
 		STATS_UNKNOWN, // unknown map
 		STATS_FAILED,
@@ -404,6 +404,16 @@ private:
 	char m_aMapInfoName[128] = {};
 	int m_MapInfoState = STATS_LOADING;
 	SMapInfo m_MapInfo;
+	bool m_MapInfoKog = false;
+	int64_t m_KogRetryAt = 0;
+	bool m_KogCatalogInitialized = false;
+	int64_t m_KogCatalogNext = 0;
+	TKogCatalog m_KogCatalog;
+	std::shared_ptr<IHttpRequest> m_pKogCatalogTask;
+	static bool IsKogServer(const CServerInfo &Info);
+	static void ConKogMaps(IConsole::IResult *pResult, void *pUserData);
+	void UpdateKogCatalog();
+	const SKogDifficulty *KogDifficultyFor(const char *pMap);
 	void UpdateMapInfo();
 	void RenderMapInfoCard();
 

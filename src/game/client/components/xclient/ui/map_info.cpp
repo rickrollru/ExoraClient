@@ -73,6 +73,64 @@ bool ParseMapInfo(const json_value &Json, SMapInfo &Info)
 	return true;
 }
 
+static bool KogDifficulty(const json_value &Json, SKogDifficulty &Out)
+{
+	if(Json.type != json_object || Json["stars"].type != json_integer || Json["difficulty"].type != json_string)
+		return false;
+	const auto Stars = Json["stars"].u.integer;
+	if(Stars < 0 || Stars > 5 || !Json["difficulty"].u.string.length || Json["difficulty"].u.string.length > 32)
+		return false;
+	Out = {StringOr(Json["difficulty"]), (int)Stars};
+	return true;
+}
+
+bool ParseKogCatalog(const json_value &Json, TKogCatalog &Catalog)
+{
+	if(Json.type != json_array || Json.u.array.length == 0 || Json.u.array.length > 20000)
+		return false;
+	TKogCatalog Next;
+	for(unsigned i = 0; i < Json.u.array.length; ++i)
+	{
+		const auto &Row = *Json.u.array.values[i];
+		SKogDifficulty Difficulty;
+		if(!KogDifficulty(Row, Difficulty) || Row["map"].type != json_string || !Row["map"].u.string.length || Row["map"].u.string.length > 128)
+			return false;
+		Next.emplace(StringOr(Row["map"]), std::move(Difficulty));
+	}
+	Catalog.swap(Next);
+	return true;
+}
+
+bool ParseKogMap(const json_value &Json, const char *pExpected, SMapInfo &Info)
+{
+	SKogDifficulty Difficulty;
+	if(!KogDifficulty(Json, Difficulty) || Json["map"].type != json_string || str_comp_nocase(Json["map"].u.string.ptr, pExpected) != 0)
+		return false;
+	const auto &Top = Json["top"];
+	if(Top.type != json_array)
+		return false;
+	SMapInfo Next;
+	Next.m_Name = StringOr(Json["map"]);
+	Next.m_Type = Difficulty.m_Type;
+	Next.m_Stars = Difficulty.m_Stars;
+	for(unsigned i = 0; i < Top.u.array.length && Next.m_vRanks.size() < 10; ++i)
+	{
+		const auto &Row = *Top.u.array.values[i];
+		if(Row.type != json_object || Row["rank"].type != json_integer)
+			continue;
+		const auto Rank = Row["rank"].u.integer;
+		const double Seconds = NumberOr0(Row["seconds"]);
+		if(Rank < 1 || Rank > 99999 || !std::isfinite(Seconds) || Seconds <= 0 || Seconds > 20000000)
+			continue;
+		auto Player = StringOr(Row["player"]);
+		Next.m_vRanks.push_back({(int)Rank, Player.empty() ? "?" : Player, (float)Seconds});
+	}
+	if(Next.m_vRanks.empty())
+		return false;
+	Info = std::move(Next);
+	return true;
+}
+
 void FormatRaceTime(float Seconds, char *pBuf, int BufSize)
 {
 	const int Centi = (int)std::round(Seconds * 100.0f);

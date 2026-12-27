@@ -813,7 +813,11 @@ float CXcMenu::RenderServerRow(const CServerInfo *pInfo, float Width, bool Draw)
 		}
 	}
 	char aSub[160];
-	str_format(aSub, sizeof(aSub), "%s  ·  %s", pInfo->m_aMap, pInfo->m_aGameType);
+	const auto *pKog = IsKogServer(*pInfo) ? KogDifficultyFor(pInfo->m_aMap) : nullptr;
+	if(pKog)
+		str_format(aSub, sizeof(aSub), "%s  ·  %s  ·  %s %d/5", pInfo->m_aMap, pInfo->m_aGameType, pKog->m_Type.c_str(), pKog->m_Stars);
+	else
+		str_format(aSub, sizeof(aSub), "%s  ·  %s", pInfo->m_aMap, pInfo->m_aGameType);
 	pDraw->AddText(pSmall, pSmall->FontSize, ImVec2(x, Min.y + RowH * 0.5f + S(3.0f)), Col(t.m_TextMuted), aSub, nullptr, 0.0f, &NameClip);
 
 	// how full: the count over a thin line

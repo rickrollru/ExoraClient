@@ -13,6 +13,7 @@
 #include <engine/external/imgui/imgui_internal.h>
 #include <engine/friends.h>
 #include <engine/graphics.h>
+#include <engine/http.h>
 #include <engine/serverbrowser.h>
 #include <engine/shared/config.h>
 #include <engine/xc_render.h>
@@ -31,6 +32,7 @@ static const char *const XC_CLIENT_NAME = "Exora Client";
 
 void CXcMenu::OnConsoleInit()
 {
+	Console()->Register("xc_kog_maps", "?s[filter] ?i[page]", CFGFLAG_CLIENT, ConKogMaps, this, "Find KoG maps by name or difficulty (20 per page)");
 	Console()->Register("xc_menu", "", CFGFLAG_CLIENT, ConToggleMenu, this, "Open or close the new menu");
 	Console()->Register("xc_visuals", "", CFGFLAG_CLIENT, ConToggleVisuals, this, "Open or close the visuals window (like the click menu of Minecraft clients)");
 }
@@ -115,6 +117,10 @@ void CXcMenu::PlayUiSoundCallback(void *pUser, int Sound)
 
 void CXcMenu::OnShutdown()
 {
+	if(m_pKogCatalogTask)
+		m_pKogCatalogTask->Abort();
+	if(m_pMapTask)
+		m_pMapTask->Abort();
 	UnloadAssetPreviews();
 	SetSoundPlayer(nullptr, nullptr);
 	for(auto &aSamples : m_aaUiSounds)
@@ -191,6 +197,13 @@ void CXcMenu::OpenClassicMenu()
 
 void CXcMenu::OnStateChange(int NewState, int OldState)
 {
+	if(NewState == IClient::STATE_OFFLINE || NewState == IClient::STATE_CONNECTING)
+	{
+		if(m_pMapTask)
+			m_pMapTask->Abort();
+		m_pMapTask.reset();
+		m_aMapInfoName[0] = 0;
+	}
 	CancelThemePreview();
 	if(!g_Config.m_XcNewMenu)
 		return;

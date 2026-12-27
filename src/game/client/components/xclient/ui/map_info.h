@@ -1,12 +1,13 @@
 #ifndef GAME_CLIENT_COMPONENTS_XCLIENT_UI_MAP_INFO_H
 #define GAME_CLIENT_COMPONENTS_XCLIENT_UI_MAP_INFO_H
 
+#include <map>
 #include <string>
 #include <vector>
 
 typedef struct _json_value json_value;
 
-// What the Esc menu shows about the current map from ddnet.org (maps/?json=<map>).
+// Current map metadata from DDNet or KoG.
 struct SMapInfo
 {
 	struct SRank
@@ -24,9 +25,19 @@ struct SMapInfo
 	long long m_Release = 0; // unix time, 0 = unknown
 	int m_Finishes = 0;
 	float m_MedianTime = 0.0f;
-	std::vector<SRank> m_vRanks; // best players, at most 5
+	std::vector<SRank> m_vRanks; // 5 DDNet players or 10 KoG players
 	std::vector<SRank> m_vTeamRanks; // best teams, at most 3
 };
+
+struct SKogDifficulty
+{
+	std::string m_Type;
+	int m_Stars = 0;
+};
+
+using TKogCatalog = std::map<std::string, SKogDifficulty, std::less<>>;
+bool ParseKogCatalog(const json_value &Json, TKogCatalog &Catalog);
+bool ParseKogMap(const json_value &Json, const char *pExpected, SMapInfo &Info);
 
 // false when the answer is not a map (unknown map, error page)
 bool ParseMapInfo(const json_value &Json, SMapInfo &Info);

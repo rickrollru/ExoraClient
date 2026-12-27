@@ -1756,6 +1756,7 @@ set(EXPECTED_DATA
   gui_icons.png
   gui_logo.png
   hud.png
+  kog_maps.json
   languages/README.txt
   languages/arabic.txt
   languages/azerbaijani.txt

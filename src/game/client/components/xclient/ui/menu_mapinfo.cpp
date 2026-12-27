@@ -1,5 +1,4 @@
-// The map card on Home while in game: what ddnet.org knows about the current map
-// (mapper, difficulty, points, release, finishes and the best players).
+// Map details and records for the current community.
 #include "feedback.h"
 #include "icons.h"
 #include "lang.h"
@@ -17,57 +16,174 @@
 #include <engine/external/json-parser/json.h>
 #include <engine/http.h>
 #include <engine/shared/config.h>
+#include <engine/serverbrowser.h>
+#include <engine/storage.h>
 
 #include <game/client/gameclient.h>
 
+#include <algorithm>
+#include <cstdlib>
 #include <ctime>
 
 using namespace XcUi;
 
+// The local reader is optional. Only its fixed loopback requests allow plain HTTP.
+static std::shared_ptr<IHttpRequest> KogGet(const char *pPath)
+{
+	char aUrl[640];
+	str_format(aUrl, sizeof(aUrl), "http://127.0.0.1:8765/v1/%s", pPath);
+	auto pTask = HttpGet(aUrl);
+	pTask->AllowInsecure(true);
+	pTask->Timeout(CTimeout{1500, 45000, 0, 0});
+	pTask->FailOnErrorStatus(false);
+	pTask->MaxResponseSize(4 * 1024 * 1024);
+	return pTask;
+}
+
+bool CXcMenu::IsKogServer(const CServerInfo &Info)
+{
+	return str_comp_nocase(Info.m_aCommunityId, "kog") == 0 ||
+		str_comp_nocase(Info.m_aGameType, "KoG") == 0 ||
+		str_find_nocase(Info.m_aName, "kog.tw") ||
+		str_find_nocase(Info.m_aName, "[KoG]") ||
+		str_find_nocase(Info.m_aName, "KoG |") ||
+		str_find_nocase(Info.m_aName, "King of Gores");
+}
+
+void CXcMenu::UpdateKogCatalog()
+{
+	if(!m_KogCatalogInitialized)
+	{
+		m_KogCatalogInitialized = true;
+		if(char *pData = Storage()->ReadFileStr("kog_maps.json", IStorage::TYPE_ALL))
+		{
+			if(json_value *pJson = json_parse(pData, str_length(pData)))
+			{
+				ParseKogCatalog(*pJson, m_KogCatalog);
+				json_value_free(pJson);
+			}
+			free(pData);
+		}
+	}
+	const int64_t Now = time_get();
+	if(m_pKogCatalogTask && m_pKogCatalogTask->Done())
+	{
+		bool Loaded = false;
+		if(m_pKogCatalogTask->State() == EHttpState::DONE && m_pKogCatalogTask->StatusCode() == 200)
+		{
+			if(json_value *pJson = m_pKogCatalogTask->ResultJson())
+			{
+				Loaded = ParseKogCatalog(*pJson, m_KogCatalog);
+				json_value_free(pJson);
+			}
+		}
+		m_pKogCatalogTask.reset();
+		m_KogCatalogNext = Now + (Loaded ? 3600 : 300) * time_freq();
+	}
+	if(!m_pKogCatalogTask && Now >= m_KogCatalogNext)
+	{
+		m_pKogCatalogTask = KogGet("maps");
+		Http()->Run(m_pKogCatalogTask);
+	}
+}
+
+void CXcMenu::ConKogMaps(IConsole::IResult *pResult, void *pUserData)
+{
+	auto *pMenu = static_cast<CXcMenu *>(pUserData);
+	pMenu->UpdateKogCatalog();
+	const char *pFilter = pResult->NumArguments() ? pResult->GetString(0) : "";
+	const int Page = pResult->NumArguments() > 1 ? std::clamp(pResult->GetInteger(1), 1, 1000) : 1;
+	constexpr int PerPage = 20;
+	int Matches = 0;
+	char aLine[256];
+	for(const auto &[Name, Difficulty] : pMenu->m_KogCatalog)
+	{
+		if(*pFilter && !str_find_nocase(Name.c_str(), pFilter) && !str_find_nocase(Difficulty.m_Type.c_str(), pFilter))
+			continue;
+		if(Matches++ / PerPage != Page - 1)
+			continue;
+		str_format(aLine, sizeof(aLine), "%s  ·  %s  %d/5", Name.c_str(), Difficulty.m_Type.c_str(), Difficulty.m_Stars);
+		pMenu->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "KoG", aLine);
+	}
+	str_format(aLine, sizeof(aLine), Tr("Maps found: %d | Page %d/%d"), Matches, Page, std::max(1, (Matches + PerPage - 1) / PerPage));
+	pMenu->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "KoG", aLine);
+}
+
+const SKogDifficulty *CXcMenu::KogDifficultyFor(const char *pMap)
+{
+	UpdateKogCatalog();
+	const auto It = m_KogCatalog.find(pMap);
+	return It == m_KogCatalog.end() ? nullptr : &It->second;
+}
+
 void CXcMenu::UpdateMapInfo()
 {
-	const char *pMap = Client()->ServerInfo().m_aMap;
+	const auto &Server = Client()->ServerInfo();
+	const char *pMap = Server.m_aMap;
+	const bool Kog = IsKogServer(Server);
 	if(!pMap[0])
+	{
+		m_MapInfoState = STATS_LOADING;
+		m_aMapInfoName[0] = 0;
 		return;
-	// ask once per map
-	if(str_comp(m_aMapInfoName, pMap) != 0)
+	}
+	if(str_comp(m_aMapInfoName, pMap) != 0 || Kog != m_MapInfoKog ||
+		(Kog && !m_pMapTask && time_get() >= m_KogRetryAt))
 	{
 		if(m_pMapTask)
 			m_pMapTask->Abort();
+		m_MapInfoKog = Kog;
 		str_copy(m_aMapInfoName, pMap);
-		char aEscaped[256];
+		char aEscaped[384];
 		EscapeUrl(aEscaped, pMap);
-		char aUrl[512];
-		// the address comes from the config, only its %s is filled
-		const char *pPlaceholder = str_find(g_Config.m_XcMapInfoUrl, "%s");
-		if(pPlaceholder)
-			str_format(aUrl, sizeof(aUrl), "%.*s%s%s", (int)(pPlaceholder - g_Config.m_XcMapInfoUrl), g_Config.m_XcMapInfoUrl, aEscaped, pPlaceholder + 2);
+		char aUrl[576];
+		if(Kog)
+		{
+			str_format(aUrl, sizeof(aUrl), "map?name=%s&limit=10", aEscaped);
+			m_pMapTask = KogGet(aUrl);
+		}
 		else
-			str_format(aUrl, sizeof(aUrl), "%s%s", g_Config.m_XcMapInfoUrl, aEscaped);
-		m_pMapTask = HttpGet(aUrl);
-		m_pMapTask->Timeout(CTimeout{10000, 0, 500, 10});
-		m_pMapTask->MaxResponseSize(8 * 1024 * 1024);
+		{
+			const char *pPlaceholder = str_find(g_Config.m_XcMapInfoUrl, "%s");
+			if(pPlaceholder)
+				str_format(aUrl, sizeof(aUrl), "%.*s%s%s", (int)(pPlaceholder - g_Config.m_XcMapInfoUrl), g_Config.m_XcMapInfoUrl, aEscaped, pPlaceholder + 2);
+			else
+				str_format(aUrl, sizeof(aUrl), "%s%s", g_Config.m_XcMapInfoUrl, aEscaped);
+			m_pMapTask = HttpGet(aUrl);
+			m_pMapTask->Timeout(CTimeout{10000, 0, 500, 10});
+			m_pMapTask->MaxResponseSize(8 * 1024 * 1024);
+		}
 		Http()->Run(m_pMapTask);
 		m_MapInfoState = STATS_LOADING;
 	}
-
 	if(!m_pMapTask || !m_pMapTask->Done())
 		return;
-	std::shared_ptr<IHttpRequest> pTask = m_pMapTask;
-	m_pMapTask = nullptr;
+	auto pTask = std::move(m_pMapTask);
+	m_MapInfoState = STATS_FAILED;
+	if(Kog)
+		m_KogRetryAt = time_get() + 60 * time_freq();
 	if(pTask->State() != EHttpState::DONE)
+		return;
+	if(Kog && pTask->StatusCode() != 200)
 	{
-		m_MapInfoState = STATS_FAILED;
+		if(pTask->StatusCode() == 404)
+			m_MapInfoState = STATS_UNKNOWN;
 		return;
 	}
 	json_value *pJson = pTask->ResultJson();
-	if(!pJson)
+	if(Kog)
 	{
-		m_MapInfoState = STATS_UNKNOWN;
-		return;
+		if(pJson && ParseKogMap(*pJson, pMap, m_MapInfo))
+		{
+			m_MapInfoState = STATS_LOADED;
+			m_KogRetryAt = time_get() + 300 * time_freq();
+			m_KogCatalog[pMap] = {m_MapInfo.m_Type, m_MapInfo.m_Stars};
+		}
 	}
-	m_MapInfoState = ParseMapInfo(*pJson, m_MapInfo) ? STATS_LOADED : STATS_UNKNOWN;
-	json_value_free(pJson);
+	else
+		m_MapInfoState = pJson && ParseMapInfo(*pJson, m_MapInfo) ? STATS_LOADED : STATS_UNKNOWN;
+	if(pJson)
+		json_value_free(pJson);
 }
 
 // colors of the DDNet server types, like on ddnet.org
@@ -103,7 +219,8 @@ void CXcMenu::RenderMapInfoCard()
 		return;
 
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
-	if(!Loaded)
+	const SKogDifficulty *pDifficulty = m_MapInfoKog ? KogDifficultyFor(pMap) : nullptr;
+	if(!Loaded && !m_MapInfoKog)
 	{
 		Description(m_MapInfoState == STATS_LOADING ? Tr("Loading the map from ddnet.org...") : (m_MapInfoState == STATS_UNKNOWN ? Tr("ddnet.org does not know this map: it is new, custom or from another community") : Tr("Could not load the map from ddnet.org")));
 		ParamLabel(Tr("Server"));
@@ -113,10 +230,11 @@ void CXcMenu::RenderMapInfoCard()
 		return;
 	}
 
-	// type chip, difficulty stars and points in one row
+	// The catalog is available even while the local reader is offline.
+	if(Loaded || pDifficulty)
 	{
 		ImFont *pLabel = Fonts().m_pLabel;
-		const char *pType = m_MapInfo.m_Type.empty() ? "?" : m_MapInfo.m_Type.c_str();
+		const char *pType = Loaded ? (m_MapInfo.m_Type.empty() ? "?" : m_MapInfo.m_Type.c_str()) : pDifficulty->m_Type.c_str();
 		const ImVec4 TypeColor = MapTypeColor(pType);
 		const ImVec2 Pos = ImGui::GetCursorScreenPos();
 		const ImVec2 TypeSize = pLabel->CalcTextSizeA(pLabel->FontSize, FLT_MAX, 0.0f, pType);
@@ -132,17 +250,33 @@ void CXcMenu::RenderMapInfoCard()
 		float x = ChipMax.x + S(14.0f);
 		for(int i = 0; i < 5; i++)
 		{
-			const bool Filled = i < m_MapInfo.m_Stars;
+			const bool Filled = i < (Loaded ? m_MapInfo.m_Stars : pDifficulty->m_Stars);
 			DrawIcon(pDraw, pIcons, StarSize, ImVec2(x + StarSize * 0.5f, Pos.y + ChipHeight * 0.5f), Filled ? Col(t.m_Accent) : Col(t.m_TextMuted, 0.35f), XC_ICON_STAR);
 			x += StarSize + S(4.0f);
 		}
 		char aPoints[64];
-		str_format(aPoints, sizeof(aPoints), "%s: %d", Tr("Points"), m_MapInfo.m_Points);
+		if(m_MapInfoKog)
+			str_copy(aPoints, "KoG.tw");
+		else
+			str_format(aPoints, sizeof(aPoints), "%s: %d", Tr("Points"), m_MapInfo.m_Points);
 		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x + S(10.0f), Pos.y + S(5.0f)), Col(t.m_TextSecondary), aPoints);
 		ImGui::Dummy(ImVec2(AvailWidth(), ChipHeight + S(8.0f)));
 	}
 
+	if(!Loaded)
+	{
+		if(m_MapInfoState == STATS_LOADING)
+			Description(Tr("Loading KoG records..."));
+		else
+		{
+			Description(m_MapInfoState == STATS_UNKNOWN ? Tr("Map not found on KoG.tw") : Tr("KoG records unavailable. Check the local KoG API."));
+			if(Button(Tr("Refresh"), false, -1.0f))
+				m_KogRetryAt = 0;
+		}
+	}
+
 	// release, finishes, median time
+	if(!m_MapInfoKog)
 	{
 		char aaValues[3][64];
 		if(m_MapInfo.m_Release > 0)
@@ -222,15 +356,18 @@ void CXcMenu::RenderMapInfoCard()
 		}
 		ImGui::Dummy(ImVec2(0.0f, S(4.0f)));
 	};
-	RenderRanks(m_MapInfo.m_vRanks, Tr("Top players"));
-	RenderRanks(m_MapInfo.m_vTeamRanks, Tr("Top teams"));
+	if(Loaded)
+	{
+		RenderRanks(m_MapInfo.m_vRanks, Tr("Top players"));
+		RenderRanks(m_MapInfo.m_vTeamRanks, Tr("Top teams"));
+	}
 
-	if(Button(Tr("Open on ddnet.org"), false, -1.0f))
+	if(Button(m_MapInfoKog ? Tr("Open on KoG.tw") : Tr("Open on ddnet.org"), false, -1.0f))
 	{
 		char aEscaped[256];
-		EscapeUrl(aEscaped, m_MapInfo.m_Name.c_str());
+		EscapeUrl(aEscaped, Loaded ? m_MapInfo.m_Name.c_str() : pMap);
 		char aUrl[512];
-		str_format(aUrl, sizeof(aUrl), "https://ddnet.org/maps/%s", aEscaped);
+		str_format(aUrl, sizeof(aUrl), m_MapInfoKog ? "https://kog.tw/#p=maps&map=%s" : "https://ddnet.org/maps/%s", aEscaped);
 		Client()->ViewLink(aUrl);
 	}
 	EndCard();
