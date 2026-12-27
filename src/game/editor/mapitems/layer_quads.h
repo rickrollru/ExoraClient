@@ -3,8 +3,12 @@
 
 #include "layer.h"
 
+#include <memory>
+
 class CLayerQuads : public CLayer
 {
+	std::unique_ptr<class CXcEditorMesh> m_pXcMesh; // XClient
+
 public:
 	explicit CLayerQuads(CEditorMap *pMap);
 	CLayerQuads(const CLayerQuads &Other);

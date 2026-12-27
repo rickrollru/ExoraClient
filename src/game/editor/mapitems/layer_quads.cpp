@@ -1,10 +1,12 @@
-#include <game/editor/editor_rust.h> // XClient
 /* (c) Magnus Auvinen. See licence.txt in the root of the distribution for more information. */
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "layer_quads.h"
 
 #include "image.h"
+#include <game/editor/editor_rust.h> // XClient
 
+#include <engine/shared/config.h>
+#include <game/client/components/xclient/editor/xeditor_mesh.h> // XClient
 #include <game/editor/editor.h>
 #include <game/editor/editor_actions.h>
 
@@ -28,7 +30,8 @@ CLayerQuads::~CLayerQuads() = default;
 
 void CLayerQuads::Render(const CEditorMap *pRenderMap)
 {
-	if(m_Image >= 0 && (size_t)m_Image < pRenderMap->m_vpImages.size())
+	const bool Textured = m_Image >= 0 && (size_t)m_Image < pRenderMap->m_vpImages.size() && pRenderMap->m_vpImages[m_Image]->m_Texture.IsValid();
+	if(Textured)
 	{
 		Graphics()->TextureSet(pRenderMap->m_vpImages[m_Image]->m_Texture);
 	}
@@ -39,9 +42,20 @@ void CLayerQuads::Render(const CEditorMap *pRenderMap)
 
 	// XClient: the quad renderer only draws in the transparent pass.
 	if(m_vQuads.empty())
+	{
+		m_pXcMesh.reset();
 		return;
-	const CScreenRect View = Graphics()->GetScreen();
+	}
 	Graphics()->BlendNormal();
+	if(g_Config.m_XcEditorMesh && Graphics()->IsQuadBufferingEnabled())
+	{
+		if(!m_pXcMesh)
+			m_pXcMesh = std::make_unique<CXcEditorMesh>(Graphics());
+		m_pXcMesh->Quads(*this, *pRenderMap, Textured);
+		return;
+	}
+	m_pXcMesh.reset();
+	const CScreenRect View = Graphics()->GetScreen();
 	Editor()->RenderMap()->ForceRenderQuads(m_vQuads.data(), m_vQuads.size(), LAYERRENDERFLAG_TRANSPARENT, &pRenderMap->m_EnvelopeEvaluator, 1.0f, &View);
 }
 

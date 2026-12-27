@@ -3,6 +3,8 @@
 
 #include "layer.h"
 
+#include <memory>
+
 #include <base/dbg.h>
 #include <base/mem.h>
 
@@ -47,6 +49,8 @@ public:
 
 class CLayerTiles : public CLayer
 {
+	std::unique_ptr<class CXcEditorMesh> m_pXcMesh; // XClient
+
 protected:
 	// XClient: all tile grids, including the metadata of special layers,
 	// share the same transformations and have identical dimensions.

@@ -1089,6 +1089,7 @@ set_glob(RUST_ENGINE_SHARED GLOB_RECURSE "rs;toml" src/engine/shared
   editor/layers.rs
   editor/mod.rs
   editor/quads.rs
+  editor/render.rs
   editor_image.rs
   lib.rs
   rust_version.rs
@@ -3075,6 +3076,8 @@ if(CLIENT)
     components/xclient/editor/xeditor_live.h
     components/xclient/editor/xeditor_lod.cpp
     components/xclient/editor/xeditor_lod.h
+    components/xclient/editor/xeditor_mesh.cpp
+    components/xclient/editor/xeditor_mesh.h
     components/xclient/editor/xeditor_prefabs.cpp
     components/xclient/editor/xeditor_props.cpp
     components/xclient/editor/xeditor_solver.cpp

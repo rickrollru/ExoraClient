@@ -14,6 +14,7 @@
 #include <game/editor/enums.h>
 
 #include <game/client/components/xclient/editor/xeditor_lod.h> // XClient
+#include <game/client/components/xclient/editor/xeditor_mesh.h> // XClient
 
 #include <iterator>
 #include <numeric>
@@ -197,13 +198,31 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 	const ColorRGBA Color = ColorRGBA(m_Color.r / 255.0f, m_Color.g / 255.0f, m_Color.b / 255.0f, m_Color.a / 255.0f).Multiply(ColorEnv);
 
 	// XClient: use cached visible chunks at overview zoom without overlay numbers
+	if(!g_Config.m_XcEditorMesh)
+		m_pXcMesh.reset();
 	if(XcEditorLod::Render(Editor(), this, pRenderMap, Color))
 		return;
 
-	// XClient: cells of one grid never overlap. Normal blending also handles
-	// fully opaque texels, so visit the visible rectangle only once.
+	// XClient: keep the DDNet overlay pass and the old path for non-buffered backends.
 	Graphics()->BlendNormal();
-	Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE | LAYERRENDERFLAG_TRANSPARENT);
+	// Bound GPU allocations even with overview LOD disabled on very large maps.
+	const auto View = Graphics()->GetScreen();
+	const float VisibleW = std::min((float)m_Width, View.Width() / 32.0f);
+	const float VisibleH = std::min((float)m_Height, View.Height() / 32.0f);
+	const bool Buffered = g_Config.m_XcEditorMesh && Texture.IsValid() &&
+		Graphics()->IsTileBufferingEnabled() && Graphics()->HasTextureArraysSupport() &&
+		VisibleW > 0 && VisibleH > 0 && VisibleW * VisibleH <= 512.0f * 1024.0f && m_pTiles;
+	if(Buffered)
+	{
+		if(!m_pXcMesh)
+			m_pXcMesh = std::make_unique<CXcEditorMesh>(Graphics());
+		m_pXcMesh->Tiles(*this, Color);
+	}
+	else
+	{
+		m_pXcMesh.reset();
+		Editor()->RenderMap()->RenderTilemap(m_pTiles, m_Width, m_Height, 32.0f, Color, LAYERRENDERFLAG_OPAQUE | LAYERRENDERFLAG_TRANSPARENT);
+	}
 
 	// Render DDRace Layers
 	if(m_RenderOverlays)

@@ -2,11 +2,11 @@ use super::{input, output, Context};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Quad {
-    points: [[i32; 2]; 5],
-    colors: [[i32; 4]; 4],
-    uv: [[i32; 2]; 4],
-    env: [i32; 4],
+pub(super) struct Quad {
+    pub(super) points: [[i32; 2]; 5],
+    pub(super) colors: [[i32; 4]; 4],
+    pub(super) uv: [[i32; 2]; 4],
+    pub(super) env: [i32; 4],
 }
 
 fn scan(

@@ -6,6 +6,7 @@ mod coop;
 mod history;
 mod layers;
 mod quads;
+mod render;
 
 use std::ffi::c_void;
 type Tile = [u8; 4];
