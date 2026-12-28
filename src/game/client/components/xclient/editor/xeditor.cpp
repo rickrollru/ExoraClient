@@ -160,7 +160,7 @@ void CXcEditorUi::UpdateFonts()
 {
 	const float FontScale = std::round(Scale() * 20.0f) / 20.0f;
 	if(m_Gui.FontFamily() != g_Config.m_XcUiFont || m_Gui.FontScale() != FontScale)
-		m_Gui.LoadFonts(g_Config.m_XcUiFont, FontScale);
+		m_Gui.LoadFonts(g_Config.m_XcUiFont, FontScale, CImGuiBackend::EFontSet::EDITOR);
 	SetFonts(m_Gui.Fonts());
 	SetScale(FontScale);
 	SetTheme(g_Config.m_XcUiTheme, g_Config.m_XcUiAccent);

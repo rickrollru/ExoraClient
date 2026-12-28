@@ -1646,10 +1646,7 @@ CUi::EPopupMenuFunctionResult CEditor::PopupImage(void *pContext, CUIRect View, 
 						return CUi::POPUP_KEEP_OPEN;
 					}
 					pEditor->Graphics()->UnloadTexture(&pImg->m_Texture);
-					int TextureLoadFlag = pEditor->Graphics()->TextureLoadFlags();
-					if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
-						TextureLoadFlag = 0;
-					pImg->m_Texture = pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pImg->m_aName);
+					pImg->LoadMapTexture(pImg->m_aName, true); // XClient
 					pEditor->Map()->OnModify();
 					return CUi::POPUP_KEEP_OPEN;
 				}

@@ -26,8 +26,9 @@ public:
 	// several backends can exist (menu, HUD), each with its own ImGui context
 	void MakeCurrent();
 
+	enum class EFontSet { MENU, HUD, EDITOR };
 	// Rebuilds the font atlas: Family 0 Manrope, 1 Onest, 2 Unbounded; Scale is the UI scale.
-	void LoadFonts(int Family, float Scale, bool Hud = false);
+	void LoadFonts(int Family, float Scale, EFontSet Set = EFontSet::MENU);
 	const XcUi::SFonts &Fonts() const { return m_Fonts; }
 	int FontFamily() const { return m_FontFamily; }
 	float FontScale() const { return m_FontScale; }
@@ -53,7 +54,7 @@ private:
 	XcUi::SFonts m_Fonts;
 	int m_FontFamily = -1;
 	float m_FontScale = 0.0f;
-	bool m_HudFonts = false;
+	EFontSet m_FontSet = EFontSet::MENU;
 	std::vector<std::vector<unsigned char>> m_vFontData; // the atlas keeps pointers into these
 	IGraphics::CTextureHandle m_FontTexture;
 	std::vector<IGraphics::CTextureHandle> m_vTextures; // index + 1 = ImTextureID

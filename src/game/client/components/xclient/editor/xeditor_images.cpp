@@ -189,10 +189,7 @@ void CXcEditorUi::ReloadImageTexture(CEditorImage *pImage)
 {
 	IGraphics *pGraphics = m_pEditor->Graphics();
 	pGraphics->UnloadTexture(&pImage->m_Texture);
-	int Flags = pGraphics->TextureLoadFlags();
-	if(pImage->m_Width % 16 != 0 || pImage->m_Height % 16 != 0)
-		Flags = 0;
-	pImage->m_Texture = pGraphics->LoadTextureRaw(*pImage, Flags, pImage->m_aName);
+	pImage->LoadMapTexture(pImage->m_aName, true);
 }
 
 namespace

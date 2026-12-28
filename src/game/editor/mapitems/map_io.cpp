@@ -527,6 +527,23 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 	{
 		int Start, Num;
 		pMap->GetType(MAPITEMTYPE_IMAGE, &Start, &Num);
+		// XClient: avoid expanding quad-only artwork into 256 extra texture slices.
+		std::vector<bool> vTileImages(Num, false);
+		int LayerStart, LayerCount;
+		pMap->GetType(MAPITEMTYPE_LAYER, &LayerStart, &LayerCount);
+		for(int l = 0; l < LayerCount; ++l)
+		{
+			const int Index = LayerStart + l;
+			if(pMap->GetItemSize(Index) < (int)sizeof(CMapItemLayerTilemap_v2))
+				continue;
+			const auto *pLayer = static_cast<const CMapItemLayer *>(pMap->GetItem(Index));
+			if(!pLayer || pLayer->m_Type != LAYERTYPE_TILES)
+				continue;
+			const int Image = reinterpret_cast<const CMapItemLayerTilemap *>(pLayer)->m_Image;
+			if(Image >= 0 && Image < Num)
+				vTileImages[Image] = true;
+		}
+
 		for(int i = 0; i < Num; i++)
 		{
 			CMapItemImage_v2 *pItem = (CMapItemImage_v2 *)pMap->GetItem(Start + i);
@@ -562,11 +579,8 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				{
 					ConvertToRgba(*pImg);
 
-					int TextureLoadFlag = m_pEditor->Graphics()->TextureLoadFlags();
-					if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
-						TextureLoadFlag = 0;
 					pImg->m_External = 1;
-					pImg->m_Texture = m_pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, aBuf);
+					pImg->LoadMapTexture(aBuf, vTileImages[i]);
 				}
 				else
 				{
@@ -595,10 +609,7 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 
 					// copy image data
 					mem_copy(pImg->m_pData, pData, pImg->DataSize());
-					int TextureLoadFlag = m_pEditor->Graphics()->TextureLoadFlags();
-					if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
-						TextureLoadFlag = 0;
-					pImg->m_Texture = m_pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pImg->m_aName);
+					pImg->LoadMapTexture(pImg->m_aName, vTileImages[i]);
 				}
 			}
 

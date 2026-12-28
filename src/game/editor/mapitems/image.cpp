@@ -50,8 +50,29 @@ void CEditorImage::AnalyseTileFlags()
 	}
 }
 
+// XClient: quads and image previews only need the regular 2D texture.
+void CEditorImage::LoadMapTexture(const char *pName, bool UsedByTiles)
+{
+	const bool TileSize = m_Width % 16 == 0 && m_Height % 16 == 0;
+	m_TilesDeferred = TileSize && !UsedByTiles;
+	m_Texture = Graphics()->LoadTextureRaw(*this, TileSize && UsedByTiles ? Graphics()->TextureLoadFlags() : 0, pName);
+}
+
+IGraphics::CTextureHandle CEditorImage::TileTexture()
+{
+	// An image originally used for decoration can be assigned to tiles later.
+	if(m_TilesDeferred && m_pData && m_Texture.IsValid())
+	{
+		auto Previous = m_Texture;
+		LoadMapTexture(m_aName, true);
+		Graphics()->UnloadTexture(&Previous);
+	}
+	return m_Texture;
+}
+
 void CEditorImage::Free()
 {
+	m_TilesDeferred = false;
 	Graphics()->UnloadTexture(&m_Texture);
 	m_Automapper.Unload();
 	CImageInfo::Free();

@@ -142,14 +142,15 @@ const unsigned char *CImGuiBackend::ReadFont(const char *pPath, int *pSize)
 	return Buffer.data();
 }
 
-void CImGuiBackend::LoadFonts(int Family, float Scale, bool Hud)
+void CImGuiBackend::LoadFonts(int Family, float Scale, EFontSet Set)
 {
 	Family = std::clamp(Family, 0, (int)std::size(s_apFontFamilies) - 1);
-	if(Family == m_FontFamily && Scale == m_FontScale && Hud == m_HudFonts)
+	if(Family == m_FontFamily && Scale == m_FontScale && Set == m_FontSet)
 		return;
 	m_FontFamily = Family;
 	m_FontScale = Scale;
-	m_HudFonts = Hud;
+	m_FontSet = Set;
+	const bool Hud = Set == EFontSet::HUD;
 
 	ImGui::SetCurrentContext(m_pContext);
 	ImFontAtlas *pAtlas = ImGui::GetIO().Fonts;
@@ -226,9 +227,16 @@ void CImGuiBackend::LoadFonts(int Family, float Scale, bool Hud)
 	m_Fonts.m_pTitle = AddFont(pBold, BoldSize, 16.0f);
 	m_Fonts.m_pHeader = AddFont(pBold, BoldSize, 24.0f);
 	m_Fonts.m_pSmall = AddFont(pRegular, RegularSize, Hud ? 12.0f : 13.0f);
-	m_Fonts.m_pIcons = AddFont(pSemiBold, SemiBoldSize, 18.0f);
-	// the start screen clock: big digits, always the light wide face, only the characters a time needs
+	// Editor icons are embedded in the text fonts.
+	if(Set == EFontSet::EDITOR)
 	{
+		m_Fonts.m_pIcons = m_Fonts.m_pLabel;
+		m_Fonts.m_pClock = m_Fonts.m_pHeader;
+		m_Fonts.m_pDisplay = m_Fonts.m_pHeader;
+	}
+	else
+	{
+		m_Fonts.m_pIcons = AddFont(pSemiBold, SemiBoldSize, 18.0f);
 		m_Fonts.m_pDisplay = nullptr;
 		int ClockSize;
 		const unsigned char *pClock = ReadFont("xclient/fonts/Unbounded-Regular.ttf", &ClockSize);

@@ -3049,10 +3049,7 @@ bool CEditor::ReplaceImage(const char *pFilename, int StorageType, bool CheckDup
 	DilateImage(*pImg);
 
 	pImg->m_Automapper.Load(pImg->m_aName);
-	int TextureLoadFlag = Graphics()->TextureLoadFlags();
-	if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
-		TextureLoadFlag = 0;
-	pImg->m_Texture = Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pFilename);
+	pImg->LoadMapTexture(pFilename, true); // XClient
 
 	Map()->SortImages();
 	Map()->SelectImage(pImg);
@@ -3107,10 +3104,7 @@ bool CEditor::AddImage(const char *pFilename, int StorageType, void *pUser)
 	ConvertToRgba(*pImg);
 	DilateImage(*pImg);
 
-	int TextureLoadFlag = pEditor->Graphics()->TextureLoadFlags();
-	if(pImg->m_Width % 16 != 0 || pImg->m_Height % 16 != 0)
-		TextureLoadFlag = 0;
-	pImg->m_Texture = pEditor->Graphics()->LoadTextureRaw(*pImg, TextureLoadFlag, pFilename);
+	pImg->LoadMapTexture(pFilename, true); // XClient
 	str_copy(pImg->m_aName, aBuf);
 	pImg->m_Automapper.Load(pImg->m_aName);
 	pEditor->Map()->m_vpImages.push_back(pImg);

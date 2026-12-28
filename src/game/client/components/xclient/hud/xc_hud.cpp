@@ -1047,7 +1047,7 @@ void CXcHud::OnRender()
 	const float Scale = std::max(1.0f, std::round(Graphics()->ScreenHeight() / 1080.0f * 14.5f)) / 14.5f;
 	if(m_Backend.FontFamily() != g_Config.m_XcUiFont || m_Backend.FontScale() != Scale)
 	{
-		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale, true);
+		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale, CImGuiBackend::EFontSet::HUD);
 		m_Backend.MakeCurrent();
 		ApplyStyle();
 	}
