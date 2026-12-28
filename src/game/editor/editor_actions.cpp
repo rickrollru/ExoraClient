@@ -1085,6 +1085,7 @@ void CEditorActionEditLayerTilesProp::RestoreLayer(int Layer, const std::shared_
 	{
 		std::shared_ptr<CLayerTiles> pSavedLayerTiles = std::static_pointer_cast<CLayerTiles>(m_SavedLayers[Layer]);
 		mem_copy(pLayerTiles->m_pTiles, pSavedLayerTiles->m_pTiles, (size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile));
+		pLayerTiles->XcTilesChanged(); // XClient
 
 		if(pLayerTiles->m_HasTele)
 		{

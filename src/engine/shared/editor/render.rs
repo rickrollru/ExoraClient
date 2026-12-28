@@ -4,6 +4,7 @@
 use super::{input, quads::Quad, Context, Tile};
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::rc::Rc;
 
 const SIDE: usize = 32;
 const PAGE: usize = 256;
@@ -45,20 +46,25 @@ struct Frame {
     view: Rect,
     upload: extern "C" fn(Context, *const c_void, usize, usize) -> i32,
     release: Release,
-    tiles: extern "C" fn(Context, i32, usize),
+    tiles: extern "C" fn(Context, i32, usize, usize),
     quads: extern "C" fn(Context, i32, usize, usize, *const Info),
     eval: extern "C" fn(Context, i32, i32, bool, *mut f32),
 }
 #[derive(Default)]
 struct Mesh {
     chunks: HashMap<(usize, usize), Chunk>,
+    // The visible list contains handles only, never pointers into the map.
+    view: Option<([usize; 6], u64)>,
+    draws: Vec<(i32, usize, usize)>,
     pages: Vec<Page>,
 }
 #[derive(Default)]
 struct Chunk {
+    revision: u64,
     snapshot: Vec<Tile>,
     width: usize,
-    buffer: Option<i32>,
+    buffer: Option<Rc<i32>>,
+    first: usize,
     count: usize,
 }
 #[repr(C)]
@@ -100,7 +106,42 @@ impl Frame {
     }
 }
 
-fn draw_tiles(mesh: &mut Mesh, f: &Frame, tiles: &[Tile], w: usize, h: usize) {
+impl Chunk {
+    fn detach(&mut self, ctx: Context, drop_buffer: Release) {
+        if let Some(buffer) = self.buffer.take() {
+            if let Ok(id) = Rc::try_unwrap(buffer) {
+                drop_buffer(ctx, id);
+            }
+        }
+    }
+}
+
+// Only new/changed chunks share an upload. Each keeps an independent index
+// range, so editing one chunk never invalidates its neighbors.
+#[derive(Default)]
+struct TileBatch {
+    vertices: Vec<TileVertex>,
+    keys: Vec<(usize, usize)>,
+}
+impl TileBatch {
+    fn flush(&mut self, mesh: &mut Mesh, f: &Frame) {
+        if self.keys.is_empty() {
+            return;
+        }
+        let buffer = f.upload(&self.vertices).map(Rc::new);
+        for key in self.keys.drain(..) {
+            let c = mesh.chunks.get_mut(&key).expect("pending chunk");
+            c.buffer = buffer.clone();
+            if buffer.is_none() {
+                c.snapshot.clear();
+                c.revision = 0;
+                mesh.view = None;
+            }
+        }
+        self.vertices.clear();
+    }
+}
+fn draw_tiles(mesh: &mut Mesh, f: &Frame, tiles: &[Tile], w: usize, h: usize, revision: u64) {
     let left = (f.view.left / 32.0) as usize / SIDE;
     let top = (f.view.top / 32.0) as usize / SIDE;
     let right = ((f.view.right / 32.0).ceil() as usize)
@@ -109,20 +150,35 @@ fn draw_tiles(mesh: &mut Mesh, f: &Frame, tiles: &[Tile], w: usize, h: usize) {
     let bottom = ((f.view.bottom / 32.0).ceil() as usize)
         .min(h)
         .div_ceil(SIDE);
+    let key = ([left, top, right, bottom, w, h], revision);
+    // Revision zero is reserved for layers with untracked raw tile writes.
+    if revision != 0 && mesh.view == Some(key) {
+        for &(id, first, count) in &mesh.draws {
+            (f.tiles)(f.ctx, id, first, count);
+        }
+        return;
+    }
+    mesh.view = Some(key);
+    mesh.draws.clear();
     // Keep one ring for short camera movements, including reversals at a seam.
     mesh.chunks.retain(|&(x, y), c| {
         let keep = x + 1 >= left && x <= right && y + 1 >= top && y <= bottom;
         if !keep {
-            release(&mut c.buffer, f.ctx, f.release);
+            c.detach(f.ctx, f.release);
         }
         keep
     });
-    let mut vertices = Vec::new();
+    let mut batch = TileBatch::default();
     for cy in top..bottom {
         for cx in left..right {
             let (x, y) = (cx * SIDE, cy * SIDE);
             let (cw, ch) = ((w - x).min(SIDE), (h - y).min(SIDE));
             let c = mesh.chunks.entry((cx, cy)).or_default();
+            // An edit may have happened while this chunk was just off-screen.
+            if revision != 0 && c.revision == revision {
+                continue;
+            }
+            c.revision = revision;
             let row = |j: usize| {
                 let i = (y + j) * w + x;
                 &tiles[i..i + cw]
@@ -133,25 +189,46 @@ fn draw_tiles(mesh: &mut Mesh, f: &Frame, tiles: &[Tile], w: usize, h: usize) {
                 || c.snapshot.len() != cw * ch
                 || (0..ch).any(|j| row(j) != &c.snapshot[j * cw..(j + 1) * cw])
             {
-                release(&mut c.buffer, f.ctx, f.release);
+                c.detach(f.ctx, f.release);
                 c.width = cw;
                 c.snapshot.clear();
-                vertices.clear();
+                c.first = batch.vertices.len() / 4;
                 for j in 0..ch {
                     c.snapshot.extend_from_slice(row(j));
                     for (i, &t) in row(j).iter().enumerate() {
                         if t[0] != 0 {
-                            tile_vertices(&mut vertices, x + i, y + j, t);
+                            tile_vertices(&mut batch.vertices, x + i, y + j, t);
                         }
                     }
                 }
-                c.count = vertices.len() / 4;
-                c.buffer = f.upload(&vertices);
-            }
-            if let Some(id) = c.buffer {
-                (f.tiles)(f.ctx, id, c.count);
+                c.count = batch.vertices.len() / 4 - c.first;
+                if c.count != 0 {
+                    batch.keys.push((cx, cy));
+                    if batch.keys.len() >= 16 || batch.vertices.len() >= 4 * 4096 {
+                        batch.flush(mesh, f);
+                    }
+                }
             }
         }
+    }
+    batch.flush(mesh, f);
+    for cy in top..bottom {
+        for cx in left..right {
+            let c = &mesh.chunks[&(cx, cy)];
+            let Some(id) = c.buffer.as_deref() else {
+                continue;
+            };
+            if let Some((prev, start, count)) = mesh.draws.last_mut() {
+                if prev == id && *start + *count == c.first {
+                    *count += c.count;
+                    continue;
+                }
+            }
+            mesh.draws.push((*id, c.first, c.count));
+        }
+    }
+    for &(id, first, count) in &mesh.draws {
+        (f.tiles)(f.ctx, id, first, count);
     }
 }
 
@@ -364,7 +441,7 @@ extern "C" fn xc_mesh_new() -> *mut Mesh {
 unsafe extern "C" fn xc_mesh_free(ptr: *mut Mesh, ctx: Context, drop_buffer: Release) {
     let mut m = unsafe { Box::from_raw(ptr) };
     for c in m.chunks.values_mut() {
-        release(&mut c.buffer, ctx, drop_buffer);
+        c.detach(ctx, drop_buffer);
     }
     for p in &mut m.pages {
         release(&mut p.buffer, ctx, drop_buffer);
@@ -377,9 +454,10 @@ unsafe extern "C" fn xc_mesh_tiles(
     tiles: *const Tile,
     w: usize,
     h: usize,
+    revision: u64,
 ) {
     unsafe {
-        draw_tiles(&mut *ptr, &*frame, input(tiles, w * h), w, h);
+        draw_tiles(&mut *ptr, &*frame, input(tiles, w * h), w, h, revision);
     }
 }
 #[no_mangle]
@@ -403,6 +481,7 @@ mod tests {
         uploads: Vec<(usize, usize)>,
         released: Vec<i32>,
         tiles: usize,
+        ranges: Vec<(i32, usize, usize)>,
         quads: Vec<(i32, usize, usize)>,
         evals: usize,
         move_x: f32,
@@ -415,7 +494,10 @@ mod tests {
     extern "C" fn drop_buffer(ctx: Context, id: i32) {
         unsafe { (*ctx.cast::<Log>()).released.push(id) }
     }
-    extern "C" fn tiles(ctx: Context, _: i32, n: usize) {
+    extern "C" fn tiles(ctx: Context, id: i32, first: usize, n: usize) {
+        unsafe {
+            (*ctx.cast::<Log>()).ranges.push((id, first, n));
+        }
         unsafe {
             (*ctx.cast::<Log>()).tiles += n;
         }
@@ -487,6 +569,44 @@ mod tests {
         }
     }
     #[test]
+    fn revisions_cover_shared_ranges_and_offscreen_edits() {
+        let mut log = Log::default();
+        let mut f = frame(&mut log);
+        let mesh = xc_mesh_new();
+        let mut src = vec![[1u8, 0, 0, 0]; 96];
+        let draw = |f: &Frame, src: &[Tile], revision| unsafe {
+            xc_mesh_tiles(mesh, f, src.as_ptr(), 96, 1, revision)
+        };
+        f.view.right = 3072.;
+        draw(&f, &src, 1);
+        draw(&f, &src, 1);
+        assert_eq!(log.ranges, [(1, 0, 96), (1, 0, 96)]);
+        assert_eq!(log.uploads.len(), 1);
+        // Move the first chunk off screen, edit it and one visible chunk.
+        f.view.left = 1024.;
+        src[0][0] = 0;
+        src[32][0] = 0;
+        draw(&f, &src, 2);
+        assert_eq!(&log.ranges[2..], [(2, 0, 31), (1, 64, 32)]);
+        assert!(log.released.is_empty());
+        // The same revision now covers a previously hidden chunk.
+        f.view.left = 0.;
+        draw(&f, &src, 2);
+        assert_eq!(&log.ranges[4..], [(3, 0, 31), (2, 0, 31), (1, 64, 32)]);
+        src[0][0] = 1;
+        src[32][0] = 1;
+        draw(&f, &src, 3);
+        assert_eq!(&log.ranges[7..], [(4, 0, 64), (1, 64, 32)]);
+        draw(&f, &src, 3);
+        assert_eq!(log.uploads.len(), 4);
+        unsafe {
+            xc_mesh_free(mesh, f.ctx, drop_buffer);
+        }
+        log.released.sort();
+        assert_eq!(log.released, [1, 2, 3, 4]);
+    }
+
+    #[test]
     fn edit_undo_and_pan() {
         let mut log = Log::default();
         let mut f = frame(&mut log);
@@ -496,31 +616,33 @@ mod tests {
             src[i][0] = 1;
         }
         let draw =
-            |f: &Frame, src: &[Tile]| unsafe { xc_mesh_tiles(mesh, f, src.as_ptr(), 129, 33) };
+            |f: &Frame, src: &[Tile]| unsafe { xc_mesh_tiles(mesh, f, src.as_ptr(), 129, 33, 0) };
         draw(&f, &src);
         draw(&f, &src);
         assert_eq!(log.tiles, 4);
-        assert_eq!(log.uploads.len(), 2);
+        assert_eq!(log.uploads.len(), 1);
+        assert_eq!(log.ranges, [(1, 0, 2), (1, 0, 2)]);
         src[31][1] = 2;
         draw(&f, &src);
-        assert_eq!(log.uploads.len(), 3);
-        assert_eq!(log.released, [1]);
+        assert_eq!(log.uploads.len(), 2);
+        assert_eq!(&log.ranges[2..], [(2, 0, 1), (1, 1, 1)]);
+        assert!(log.released.is_empty());
         src[31][1] = 0;
         draw(&f, &src);
-        assert_eq!(log.uploads.len(), 4);
+        assert_eq!(log.uploads.len(), 3);
         f.view.left = 4096.;
         f.view.right = 4128.;
         draw(&f, &src);
-        assert_eq!(log.uploads.len(), 5);
-        assert_eq!(log.released.len(), 4);
+        assert_eq!(log.uploads.len(), 4);
+        assert_eq!(log.released.len(), 3);
         src[128][0] = 0;
         draw(&f, &src);
-        assert_eq!(log.released.len(), 5);
+        assert_eq!(log.released.len(), 4);
         unsafe {
             xc_mesh_free(mesh, f.ctx, drop_buffer);
         }
         log.released.sort();
-        assert_eq!(log.released, [1, 2, 3, 4, 5]);
+        assert_eq!(log.released, [1, 2, 3, 4]);
     }
     fn quad() -> Quad {
         Quad {

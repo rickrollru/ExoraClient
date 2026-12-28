@@ -119,6 +119,7 @@ void CLayerTiles::SetTile(int x, int y, CTile Tile)
 
 void CLayerTiles::SetTileIgnoreHistory(int x, int y, CTile Tile, bool GoresFreeze) const
 {
+	XcTilesChanged(); // XClient
 	m_pTiles[y * m_Width + x] = Tile;
 	if(GoresFreeze)
 		m_GoresFreeze.emplace(x, y);
@@ -128,6 +129,7 @@ void CLayerTiles::SetTileIgnoreHistory(int x, int y, CTile Tile, bool GoresFreez
 
 void CLayerTiles::RecordStateChange(int x, int y, CTile Previous, CTile Tile)
 {
+	XcTilesChanged(); // XClient
 	if(!m_TilesHistory[y][x].m_Changed)
 		m_TilesHistory[y][x] = STileStateChange{true, Previous, Tile};
 	else
@@ -150,6 +152,7 @@ void CLayerTiles::PrepareForSave()
 
 void CLayerTiles::MakePalette() const
 {
+	XcTilesChanged(); // XClient
 	for(int y = 0; y < m_Height; y++)
 		for(int x = 0; x < m_Width; x++)
 			m_pTiles[y * m_Width + x].m_Index = y * 16 + x;
@@ -621,18 +624,21 @@ const uint8_t *CLayerTiles::RotationPolicy(bool Preserve) const
 
 void CLayerTiles::BrushFlipX()
 {
+	XcTilesChanged(); // XClient
 	m_GoresFreeze.clear();
 	TransformImpl(m_pTiles, 0, RotationPolicy());
 }
 
 void CLayerTiles::BrushFlipY()
 {
+	XcTilesChanged(); // XClient
 	m_GoresFreeze.clear();
 	TransformImpl(m_pTiles, 1, RotationPolicy());
 }
 
 void CLayerTiles::BrushRotate(float Amount)
 {
+	XcTilesChanged(); // XClient
 	m_GoresFreeze.clear();
 	int Rotation = (round_to_int(360.0f * Amount / (pi * 2)) / 90) % 4; // 0=0°, 1=90°, 2=180°, 3=270°
 	if(Rotation < 0)
@@ -664,6 +670,7 @@ const char *CLayerTiles::TypeName() const
 
 void CLayerTiles::Resize(int NewW, int NewH)
 {
+	XcTilesChanged(); // XClient
 	m_GoresFreeze.clear();
 	CTile *pNewData = new CTile[NewW * NewH];
 	// XClient
@@ -698,6 +705,7 @@ void CLayerTiles::Resize(int NewW, int NewH)
 
 void CLayerTiles::Shift(EShiftDirection Direction)
 {
+	XcTilesChanged(); // XClient
 	m_GoresFreeze.clear();
 	ShiftImpl(m_pTiles, Direction, Map()->m_ShiftBy);
 }
@@ -1337,6 +1345,7 @@ CUi::EPopupMenuFunctionResult CLayerTiles::RenderCommonProperties(SCommonPropSta
 
 void CLayerTiles::FlagModified(int x, int y, int w, int h)
 {
+	XcTilesChanged(); // XClient
 	Map()->OnModify();
 	if(m_Seed != 0 && m_AutomapperConfig != -1 && m_AutoAutomapper && m_Image >= 0)
 	{

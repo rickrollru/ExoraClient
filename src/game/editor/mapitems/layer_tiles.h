@@ -3,6 +3,7 @@
 
 #include "layer.h"
 
+#include <cstdint>
 #include <memory>
 
 #include <base/dbg.h>
@@ -50,6 +51,7 @@ public:
 class CLayerTiles : public CLayer
 {
 	std::unique_ptr<class CXcEditorMesh> m_pXcMesh; // XClient
+	mutable uint64_t m_XcTileRevision = 1;
 
 protected:
 	// XClient: all tile grids, including the metadata of special layers,
@@ -70,6 +72,10 @@ protected:
 	const uint8_t *RotationPolicy(bool Preserve = false) const;
 
 public:
+	// XClient: call after direct writes to the tile array as well as brush edits.
+	void XcTilesChanged() const { ++m_XcTileRevision; }
+	uint64_t XcTileRevision() const { return m_XcTileRevision; }
+
 	CLayerTiles(CEditorMap *pMap, int w, int h);
 	CLayerTiles(const CLayerTiles &Other);
 	~CLayerTiles() override;

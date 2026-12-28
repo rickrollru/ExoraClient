@@ -1652,6 +1652,7 @@ void CXcCoop::ApplyTiles(SShared &Shared, const uint8_t *pData, size_t Size, boo
 				pSnap ? pSnap->m_vTiles.data() : nullptr, pSnap ? pSnap->m_vExtra.data() : nullptr, Cells, (size_t)Extra};
 			if(xc_apply_run(&Grid, Start, Count, pCells, Length))
 			{
+				pLayer->XcTilesChanged();
 				if(pSnap)
 					pSnap->m_HashValid = false;
 				Applied = true;

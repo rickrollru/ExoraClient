@@ -35,7 +35,7 @@ struct SFrame
 	float m_aView[4];
 	int (*m_pUpload)(void *, const void *, size_t, size_t);
 	void (*m_pRelease)(void *, int);
-	void (*m_pTiles)(void *, int, size_t);
+	void (*m_pTiles)(void *, int, size_t, size_t);
 	void (*m_pQuads)(void *, int, size_t, size_t, const SInfo *);
 	void (*m_pEval)(void *, int, int, bool, float *);
 };
@@ -44,7 +44,7 @@ extern "C"
 {
 	void *xc_mesh_new();
 	void xc_mesh_free(void *pCache, void *pContext, void (*pRelease)(void *, int));
-	void xc_mesh_tiles(void *pCache, const SFrame *pFrame, const CTile *pTiles, size_t Width, size_t Height);
+	void xc_mesh_tiles(void *pCache, const SFrame *pFrame, const CTile *pTiles, size_t Width, size_t Height, uint64_t Revision);
 	void xc_mesh_quads(void *pCache, const SFrame *pFrame, const CQuad *pQuads, size_t Count, bool Textured);
 }
 
@@ -77,10 +77,10 @@ void Release(void *pData, int Id)
 	static_cast<SContext *>(pData)->m_pGraphics->DeleteBufferContainer(Id, true);
 }
 
-void DrawTiles(void *pData, int Id, size_t Count)
+void DrawTiles(void *pData, int Id, size_t First, size_t Count)
 {
 	auto &Ctx = *static_cast<SContext *>(pData);
-	char *pOffset = nullptr;
+	char *pOffset = reinterpret_cast<char *>(First * 6 * sizeof(unsigned));
 	unsigned Indices = (unsigned)Count * 6;
 	Ctx.m_pGraphics->RenderTileLayer(Id, Ctx.m_Color, &pOffset, &Indices, 1);
 }
@@ -130,7 +130,10 @@ void CXcEditorMesh::Tiles(const CLayerTiles &Layer, ColorRGBA Color)
 {
 	SContext Ctx{m_pGraphics, nullptr, Color};
 	const SFrame Draw = Frame(Ctx);
-	xc_mesh_tiles(m_pCache, &Draw, Layer.m_pTiles, Layer.m_Width, Layer.m_Height);
+	// Entity tools also write directly to specialized arrays. Keep exact
+	// comparisons on those layers, including during unfinished strokes.
+	const bool Entities = Layer.m_HasGame || Layer.m_HasFront || Layer.m_HasTele || Layer.m_HasSpeedup || Layer.m_HasSwitch || Layer.m_HasTune;
+	xc_mesh_tiles(m_pCache, &Draw, Layer.m_pTiles, Layer.m_Width, Layer.m_Height, Entities ? 0 : Layer.XcTileRevision());
 }
 
 void CXcEditorMesh::Quads(const CLayerQuads &Layer, const CEditorMap &Map, bool Textured)
