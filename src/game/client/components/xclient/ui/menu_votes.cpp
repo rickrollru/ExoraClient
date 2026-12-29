@@ -22,18 +22,23 @@ using namespace XcUi;
 namespace
 {
 // a row of a list: rounded plate, accent when selected
-bool ListRow(const char *pId, const char *pText, const char *pSubText, bool Selected, bool *pDoubleClicked)
+bool ListRow(const char *pId, const char *pText, const char *pSubText, bool Selected, bool *pDoubleClicked, bool SelectOnPress = false)
 {
 	const STheme &t = Theme();
 	const float Height = S(34.0f);
 	const float Width = AvailWidth();
 	const ImVec2 Min = ImGui::GetCursorScreenPos();
 	const ImVec2 Max(Min.x + Width, Min.y + Height);
-	const bool Clicked = ImGui::InvisibleButton(pId, ImVec2(Width, Height));
+	const bool Released = ImGui::InvisibleButton(pId, ImVec2(Width, Height));
+	if(!ImGui::IsItemVisible())
+		return false;
+	const bool Clicked = SelectOnPress ? ImGui::IsItemClicked() : Released;
 	const bool Hovered = ImGui::IsItemHovered();
 	*pDoubleClicked = Hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	const float Hover = Animate(ImGui::GetID(pId), Hovered ? 1.0f : 0.0f);
+	if(SelectOnPress && Clicked)
+		Selected = true;
 	if(Selected)
 	{
 		pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Accent.x, t.m_Accent.y, t.m_Accent.z, 0.2f)), S(8.0f));
@@ -129,37 +134,39 @@ void CXcMenu::RenderVotes()
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, S(4.0f)));
 		int Index = 0;
 		int Shown = 0;
-		bool SelectedVisible = false;
+		int SelectedIndex = -1;
 		bool Start = false;
 		for(const CVoteOptionClient *pOption = Voting.FirstOption(); pOption; pOption = pOption->m_pNext, Index++)
 		{
 			if(m_aVoteFilter[0] && !str_utf8_find_nocase(pOption->m_aDescription, m_aVoteFilter))
 				continue;
 			Shown++;
+			const bool Selected = m_VoteOption == pOption->m_aDescription;
 			ImGui::PushID(Index);
 			bool Double = false;
-			if(ListRow("##option", pOption->m_aDescription, nullptr, m_VoteOption == Index, &Double))
+			if(ListRow("##option", pOption->m_aDescription, nullptr, Selected, &Double, true))
 			{
-				m_VoteOption = Index;
+				Start = Double && Selected;
+				m_VoteOption = pOption->m_aDescription;
+				SelectedIndex = Index;
 				PlayUiSound(SOUND_CLICK);
 			}
-			if(Double)
-				m_VoteOption = Index;
-			SelectedVisible |= m_VoteOption == Index;
-			Start |= Double;
+			else if(Selected && !m_VoteOption.empty())
+				SelectedIndex = Index;
 			ImGui::PopID();
 		}
 		ImGui::PopStyleVar();
 		EndInnerScroll();
-		if(Voting.IsReceivingOptions())
+		if(NumOptions == 0 && Voting.IsReceivingOptions())
 			Description(Tr("Loading votes..."));
 		else if(Shown == 0)
 			Description(NumOptions == 0 ? Tr("This server has no votes") : Tr("No votes found"));
-		const bool CanStart = SelectedVisible && !Voting.IsVoting() && !Voting.IsReceivingOptions();
+		// Received options are usable even while the server is sending more.
+		const bool CanStart = SelectedIndex >= 0 && !Voting.IsVoting();
 		ImGui::BeginDisabled(!CanStart);
 		if((Button(Tr("Start the vote"), true, AvailWidth()) || Start) && CanStart)
 		{
-			Voting.CallvoteOption(m_VoteOption, m_aVoteReason, Admin && Input()->ModifierIsPressed());
+			Voting.CallvoteOption(SelectedIndex, m_aVoteReason, Admin && Input()->ModifierIsPressed());
 			m_aVoteReason[0] = '\0';
 			Toast(Tr("Vote started"), TOAST_SUCCESS);
 		}

@@ -186,6 +186,9 @@ void CVoting::AddOption(const char *pDescription)
 
 	str_copy(pOption->m_aDescription, pDescription);
 	++m_NumVoteOptions;
+	// XClient: keep the indicator alive only while the list is growing.
+	if(IsReceivingOptions())
+		m_ReceivingOptionsUntil = time() + 3 * time_freq();
 }
 
 void CVoting::RemoveOption(const char *pDescription)
@@ -221,6 +224,7 @@ void CVoting::RemoveOption(const char *pDescription)
 
 void CVoting::ClearOptions()
 {
+	m_ReceivingOptionsUntil = 0;
 	m_Heap.Reset();
 
 	m_NumVoteOptions = 0;
@@ -238,7 +242,7 @@ void CVoting::OnReset()
 	m_aReason[0] = '\0';
 	m_Yes = m_No = m_Pass = m_Total = 0;
 	m_Voted = 0;
-	m_ReceivingOptions = false;
+	m_ReceivingOptionsUntil = 0;
 }
 
 void CVoting::OnConsoleInit()
@@ -327,11 +331,11 @@ void CVoting::OnMessage(int MsgType, void *pRawMsg)
 	}
 	else if(MsgType == NETMSGTYPE_SV_VOTEOPTIONGROUPSTART)
 	{
-		m_ReceivingOptions = true;
+		m_ReceivingOptionsUntil = time() + 3 * time_freq();
 	}
 	else if(MsgType == NETMSGTYPE_SV_VOTEOPTIONGROUPEND)
 	{
-		m_ReceivingOptions = false;
+		m_ReceivingOptionsUntil = 0;
 	}
 }
 

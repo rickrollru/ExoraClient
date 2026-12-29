@@ -23,7 +23,7 @@ class CVoting : public CComponent
 	char m_aReason[VOTE_REASON_LENGTH];
 	int m_Voted;
 	int m_Yes, m_No, m_Pass, m_Total;
-	bool m_ReceivingOptions;
+	int64_t m_ReceivingOptionsUntil; // XClient: tolerate missing group-end messages
 
 	int m_NumVoteOptions;
 	CVoteOptionClient *m_pFirst;
@@ -67,7 +67,7 @@ public:
 	int XcTotal() const { return m_Total; }
 	const char *VoteDescription() const { return m_aDescription; }
 	const char *VoteReason() const { return m_aReason; }
-	bool IsReceivingOptions() const { return m_ReceivingOptions; }
+	bool IsReceivingOptions() const { return m_ReceivingOptionsUntil > time(); }
 	int NumOptions() const { return m_NumVoteOptions; }
 	const CVoteOptionClient *FirstOption() const { return m_pFirst; }
 };

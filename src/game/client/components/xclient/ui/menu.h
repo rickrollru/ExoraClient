@@ -582,7 +582,7 @@ private:
 	void DemoSeek(float Ratio, float Seconds);
 
 	// menu_votes.cpp: the current vote, the vote options of the server and votes on players
-	int m_VoteOption = -1;
+	std::string m_VoteOption; // server description, independent of list order
 	int m_VotePlayer = -1;
 	char m_aVoteReason[16] = {};
 	char m_aVoteFilter[64] = {};

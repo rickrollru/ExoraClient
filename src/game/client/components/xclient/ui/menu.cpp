@@ -199,6 +199,7 @@ void CXcMenu::OnStateChange(int NewState, int OldState)
 {
 	if(NewState == IClient::STATE_OFFLINE || NewState == IClient::STATE_CONNECTING)
 	{
+		m_VoteOption.clear();
 		if(m_pMapTask)
 			m_pMapTask->Abort();
 		m_pMapTask.reset();
