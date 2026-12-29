@@ -595,6 +595,7 @@ MACRO_CONFIG_INT(XcEditorMesh, xc_editor_mesh, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG
 MACRO_CONFIG_INT(XcEditorUi, xc_editor_ui, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "The new map editor interface in the Exora Client style (0 = the classic editor)")
 MACRO_CONFIG_INT(XcAspectRatio, xc_aspect_ratio, 0, 0, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Aspect ratio of the game picture in percent of the height (133 = 4:3), stretched to the screen; 0 = the screen's own")
 MACRO_CONFIG_INT(XcEditorScale, xc_editor_scale, 110, 70, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Size of the new map editor interface in percent")
+MACRO_CONFIG_INT(XcEditorClassicScale, xc_editor_classic_scale, 100, 70, 125, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Classic map editor interface size in percent")
 MACRO_CONFIG_INT(XcEditorLeftWidth, xc_editor_left_width, 270, 180, 700, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Width of the left panel of the map editor (drag its edge)")
 MACRO_CONFIG_INT(XcEditorRightWidth, xc_editor_right_width, 290, 200, 700, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Width of the properties panel of the map editor (drag its edge)")
 MACRO_CONFIG_INT(XcEditorEnvCurves, xc_editor_env_curves, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Experimental: envelopes as one graph with bezier handles, like After Effects")

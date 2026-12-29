@@ -220,7 +220,10 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuSettings(void *pContext, CUIRect
 	{
 		g_Config.m_XcEditorUi = !g_Config.m_XcEditorUi;
 		if(!g_Config.m_XcEditorUi)
+		{
+			g_Config.m_XcEditorStyle = 0;
 			g_Config.m_XcEditorLayout = 0; // Classic DDNet keeps layers on the left.
+		}
 		pEditor->m_XcUi.SelectTool(CEditor::XC_TOOL_BRUSH);
 		return CUi::POPUP_CLOSE_CURRENT;
 	}

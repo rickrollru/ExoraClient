@@ -293,6 +293,22 @@ void CXcMenu::RenderSettingsInterface()
 	RenderTopbarCard();
 	RenderUpdateCard();
 
+	if(BeginCard("##classic_editor", Tr("Editor"), nullptr))
+	{
+		bool Classic = !g_Config.m_XcEditorUi;
+		RowLabel(Tr("Classic editor"), S(38.0f));
+		if(Toggle("##classic_editor_enabled", &Classic))
+		{
+			SetConfigInt("xc_editor_ui", Classic ? 0 : 1);
+			if(Classic)
+			{
+				SetConfigInt("xc_editor_style", 0);
+				SetConfigInt("xc_editor_layout", 0);
+			}
+		}
+		EndCard();
+	}
+
 	if(BeginCard("##classic", Tr("Classic menu"), Tr("The old DDNet menu, for settings that are not here yet")))
 	{
 		if(Button(Tr("Open"), false, -1.0f))

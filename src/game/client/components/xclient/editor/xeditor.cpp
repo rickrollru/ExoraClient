@@ -283,51 +283,71 @@ void CXcEditorUi::TestMap()
 	}
 }
 
-void CXcEditorUi::RenderKogTools()
+bool CXcEditorUi::RenderKogTools(CUIRect *pView)
 {
 	CEditor &E = *m_pEditor;
-	if(ImGui::MenuItem(Tr("Find the way to the finish"), nullptr, false, !m_pSolveJob))
+	bool Clicked = false;
+	const auto Item = [&](const char *pLabel, const char *pShortcut = nullptr, bool Selected = false, bool Enabled = true) {
+		if(!pView)
+			return ImGui::MenuItem(pLabel, pShortcut, Selected, Enabled);
+		CUIRect Row;
+		pView->HSplitTop(14.0f, &Row, pView);
+		const bool Hit = E.DoButton_MenuItem(pLabel, pLabel, Enabled ? int(Selected) : -1, &Row, BUTTONFLAG_LEFT, pLabel) && Enabled;
+		Clicked |= Hit;
+		return Hit;
+	};
+	if(Item(Tr("Find the way to the finish"), nullptr, false, !m_pSolveJob))
 		StartSolve();
-	if(ImGui::MenuItem(Tr("Find the way, soft check (short touches of freeze are forgiven)"), nullptr, false, !m_pSolveJob))
+	if(Item(Tr("Find the way, soft check (short touches of freeze are forgiven)"), nullptr, false, !m_pSolveJob))
 		StartSolve(true);
-	if(ImGui::MenuItem(Tr("Ideal route through the hints (no physics, just the line)")))
+	if(Item(Tr("Ideal route through the hints (no physics, just the line)")))
 		StartIdealRoute();
-	if(!m_IdealRoute.m_vPath.empty() && ImGui::MenuItem(Tr("Hide the ideal route")))
+	if(!m_IdealRoute.m_vPath.empty() && Item(Tr("Hide the ideal route")))
 		m_IdealRoute = {};
 	// always in the menu (greyed out when idle), so the items below never move under the mouse
-	if(ImGui::MenuItem(Tr("Stop"), nullptr, false, m_pSolveJob != nullptr || m_pTowerJob != nullptr))
+	if(Item(Tr("Stop"), nullptr, false, m_pSolveJob != nullptr || m_pTowerJob != nullptr))
 	{
 		if(m_pSolveJob)
 			m_pSolveJob->m_Cancel = true;
 		if(m_pTowerJob)
 			m_pTowerJob->m_Cancel = true;
 	}
-	if(ImGui::MenuItem(Tr("Place hints (left click adds, right click removes)"), nullptr, m_HintMode))
+	if(Item(Tr("Place hints (left click adds, right click removes)"), nullptr, m_HintMode))
 		m_HintMode = !m_HintMode;
-	if(!m_vSolveHints.empty() && ImGui::MenuItem(Tr("Clear the hints")))
+	if(!m_vSolveHints.empty() && Item(Tr("Clear the hints")))
 		m_vSolveHints.clear();
-	if(ImGui::MenuItem(Tr("Open the folder with its log (bot_log.txt)")))
+	if(Item(Tr("Open the folder with its log (bot_log.txt)")))
 	{
 		char aFolder[IO_MAX_PATH_LENGTH];
 		E.Storage()->CreateFolder("xclient", IStorage::TYPE_SAVE);
 		E.Storage()->GetCompletePath(IStorage::TYPE_SAVE, "xclient", aFolder, sizeof(aFolder));
 		E.Client()->ViewFile(aFolder);
 	}
-	if(ImGui::MenuItem(Tr("Heat map"), nullptr, m_ShowHeat, !m_SolveResult.m_vDifficulty.empty()))
+	if(Item(Tr("Heat map"), nullptr, m_ShowHeat, !m_SolveResult.m_vDifficulty.empty()))
 		m_ShowHeat = !m_ShowHeat;
 	// the tower check runs by itself after each run; the marks only when asked for
 	if(m_pTowerJob)
-		ImGui::MenuItem(Tr("Checking for tower skips..."), nullptr, false, false);
-	else if(ImGui::MenuItem(Tr("Show tower skips"), nullptr, m_ShowTowers, !m_vTowerSpots.empty()))
+		Item(Tr("Checking for tower skips..."), nullptr, false, false);
+	else if(Item(Tr("Show tower skips"), nullptr, m_ShowTowers, !m_vTowerSpots.empty()))
 		m_ShowTowers = !m_ShowTowers;
-	if(!m_vSolvePath.empty() && ImGui::MenuItem(Tr("Hide the way")))
+	if(!m_vSolvePath.empty() && Item(Tr("Hide the way")))
 		m_vSolvePath.clear();
+	return Clicked;
 }
 
-void CXcEditorUi::OpenClassicMenu(EClassicMenu Menu, vec2 Anchor)
+void CXcEditorUi::OpenClassicMenu(bool Kog, const CUIRect &Button)
 {
-	m_ClassicMenu = Menu;
-	m_ClassicAnchor = Anchor * UiToPixels();
+	static SPopupMenuId s_aIds[2];
+	const auto Popup = [](void *pContext, CUIRect View, bool Active) {
+		auto &Ui = *static_cast<CXcEditorUi *>(pContext);
+		const bool Hit = Ui.m_ClassicKog ? Ui.RenderKogTools(&View) : Ui.ClassicExora(View);
+		if(Hit)
+			Ui.m_ClassicWake = true;
+		return Hit ? CUi::POPUP_CLOSE_CURRENT : CUi::POPUP_KEEP_OPEN;
+	};
+	m_ClassicKog = Kog;
+	const int Rows = 8 + !m_IdealRoute.m_vPath.empty() + !m_vSolveHints.empty() + !m_vSolvePath.empty();
+	m_pEditor->Ui()->DoPopupMenu(&s_aIds[Kog], Button.x, Button.y + Button.h, Kog ? 370.0f : 212.0f, Kog ? Rows * 14.0f + 10.0f : 231.0f, this, Popup);
 }
 
 void CXcEditorUi::SelectTool(int Tool)
@@ -338,66 +358,96 @@ void CXcEditorUi::SelectTool(int Tool)
 	m_pEditor->m_XcTool = Tool;
 }
 
-void CXcEditorUi::RenderClassicMenu()
+bool CXcEditorUi::ClassicExora(CUIRect View)
 {
 	CEditor &E = *m_pEditor;
-	const EClassicMenu Request = m_ClassicMenu;
-	m_ClassicMenu = EClassicMenu::NONE;
-	if(Request == EClassicMenu::COOP)
-		m_CoopRequest = true;
-	// BeginPopup consumes the next position even when a different popup is closed.
-	const auto BeginMenuAtButton = [&](EClassicMenu Menu, const char *pId) {
-		if(Request == Menu)
-		{
-			ImGui::OpenPopup(pId);
-			ImGui::SetNextWindowPos(ImVec2(m_ClassicAnchor.x, m_ClassicAnchor.y));
-		}
-		return ImGui::BeginPopup(pId);
+	bool Clicked = false;
+	const auto Item = [&](const char *pName, bool Selected = false, bool Enabled = true) {
+		CUIRect Row;
+		View.HSplitTop(14.0f, &Row, &View);
+		const bool Hit = E.DoButton_MenuItem(pName, Tr(pName), Enabled ? int(Selected) : -1, &Row) && Enabled;
+		Clicked |= Hit;
+		return Hit;
 	};
-	bool OpenPrefabs = false;
-	if(BeginMenuAtButton(EClassicMenu::EXORA, "##classic_exora"))
+	if(Item("Tools"))
 	{
-		if(ImGui::BeginMenu(Tr("Tools")))
-		{
+		static SPopupMenuId s_Tools;
+		const auto Popup = [](void *pContext, CUIRect List, bool Active) {
+			auto &Ui = *static_cast<CXcEditorUi *>(pContext);
 			for(int Tool = 0; Tool < CEditor::XC_NUM_TOOLS; ++Tool)
 			{
+				CUIRect Row;
+				List.HSplitTop(14.0f, &Row, &List);
 				const char *pIcon, *pName, *pHint;
 				CEditor::XcToolInfo(Tool, &pIcon, &pName, &pHint);
-				if(ImGui::MenuItem(Tr(pName), nullptr, !m_QuadPen && E.m_XcTool == Tool))
-					SelectTool(Tool);
+				if(Ui.m_pEditor->DoButton_MenuItem(pName, Tr(pName), !Ui.m_QuadPen && Ui.m_pEditor->m_XcTool == Tool, &Row, BUTTONFLAG_LEFT, Tr(pHint)))
+				{
+					Ui.SelectTool(Tool);
+					return CUi::POPUP_CLOSE_CURRENT;
+				}
 			}
-			ImGui::EndMenu();
-		}
-		QuickActionItem(E.m_QuickActionBrushPicker, Tr("Tile picker"), "Space");
-		OpenPrefabs = ImGui::MenuItem(Tr("Prefabs"));
-		if(ImGui::MenuItem(Tr("Gores brush"), nullptr, E.m_XcGoresBrush))
-			ToggleGoresBrush();
-		if(ImGui::MenuItem(Tr("Quad Pen"), nullptr, m_QuadPen))
-			ToggleQuadPen();
-		ImGui::Separator();
-		if(ImGui::MenuItem(Tr("Add tile art")))
-			OpenArtImport(false);
-		if(ImGui::MenuItem(Tr("Add quad art")))
-			OpenArtImport(true);
-		if(ImGui::MenuItem(Tr("Add a GIF animation...")))
-			E.m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::IMAGE, "Add GIF animation", "Add", "mapres", "", CEditor::XcCallbackAddGif, &E);
-		if(ImGui::MenuItem(Tr("Animation presets...")))
-			E.XcOpenAnimate();
-		if(ImGui::MenuItem(Tr("Automapper builder...")))
-			OpenAutomapBuilderForSelection();
-		if(ImGui::MenuItem(Tr("Make the layer 3D...")))
-			OpenDepthDialog();
-		if(ImGui::MenuItem(Tr("Tune zones...")))
-			m_TuneRequest = true;
-		if(ImGui::MenuItem(Tr("Background theme...")))
-			m_ThemesRequest = true;
-		ImGui::Separator();
-		if(ImGui::MenuItem(Tr("Editor wiki")))
-			OpenWiki();
-		ImGui::EndPopup();
+			return CUi::POPUP_KEEP_OPEN;
+		};
+		E.Ui()->DoPopupMenu(&s_Tools, View.x, View.y - 14.0f, 150.0f, 14.0f * CEditor::XC_NUM_TOOLS + 10.0f, this, Popup);
+		return true;
 	}
-	if(OpenPrefabs)
+	if(Item("Tile picker", E.m_ShowPicker, !E.m_QuickActionBrushPicker.Disabled()))
+		E.m_QuickActionBrushPicker.Call();
+	if(Item("Prefabs"))
+		m_PrefabsRequest = true;
+	if(Item("Gores brush", E.m_XcGoresBrush))
+		ToggleGoresBrush();
+	if(Item("Quad Pen", m_QuadPen))
+		ToggleQuadPen();
+	View.HSplitTop(2.0f, nullptr, &View);
+	if(Item("Add tile art"))
+		OpenArtImport(false);
+	if(Item("Add quad art"))
+		OpenArtImport(true);
+	if(Item("Add a GIF animation..."))
+		E.m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::IMAGE, "Add GIF animation", "Add", "mapres", "", CEditor::XcCallbackAddGif, &E);
+	if(Item("Animation presets..."))
+		E.XcOpenAnimate();
+	if(Item("Automapper builder..."))
+		OpenAutomapBuilderForSelection();
+	if(Item("Make the layer 3D..."))
+		OpenDepthDialog();
+	if(Item("Tune zones..."))
+		m_TuneRequest = true;
+	if(Item("Background theme..."))
+		m_ThemesRequest = true;
+	View.HSplitTop(2.0f, nullptr, &View);
+	if(Item("Editor wiki"))
+		OpenWiki();
+
+	CUIRect Button;
+	View.HSplitTop(3.0f, nullptr, &View);
+	View.HSplitTop(18.0f, &View, nullptr);
+	View.VSplitLeft(24.0f, &Button, &View);
+	static int s_Pipette;
+	if(E.DoButton_FontIcon(&s_Pipette, FontIcon::EYE_DROPPER, E.m_QuickActionPipette.Active(), &Button, BUTTONFLAG_LEFT, E.m_QuickActionPipette.Description(), IGraphics::CORNER_ALL))
+	{
+		E.m_QuickActionPipette.Call();
+		return true;
+	}
+	const float Width = View.w / std::size(E.m_aSavedColors);
+	for(auto &Color : E.m_aSavedColors)
+	{
+		View.VSplitLeft(Width, &Button, &View);
+		Button.VMargin(1.0f, &Button);
+		E.DoColorPickerButton(&Color, &Button, Color, [&Color](ColorRGBA Value) { Color = Value; });
+	}
+	return Clicked;
+}
+
+void CXcEditorUi::RenderClassicMenu()
+{
+	m_ClassicWake = false;
+	if(m_PrefabsRequest)
+	{
+		m_PrefabsRequest = false;
 		ImGui::OpenPopup("##classic_prefabs");
+	}
 	if(ImGui::IsPopupOpen("##classic_prefabs"))
 	{
 		const ImVec2 Screen = ImGui::GetIO().DisplaySize;
@@ -407,11 +457,6 @@ void CXcEditorUi::RenderClassicMenu()
 			RenderPrefabsPanel();
 			ImGui::EndPopup();
 		}
-	}
-	if(BeginMenuAtButton(EClassicMenu::KOG, "##classic_kog"))
-	{
-		RenderKogTools();
-		ImGui::EndPopup();
 	}
 }
 

@@ -452,6 +452,52 @@ void CEditor::DoMapTabs(CUIRect MapTabs)
 	}
 }
 
+// XClient
+static constexpr int s_aClassicScales[] = {70, 80, 90, 100, 110, 120, 125};
+
+CUi::EPopupMenuFunctionResult CEditor::XcPopupScale(void *pContext, CUIRect View, bool Active)
+{
+	auto &E = *static_cast<CEditor *>(pContext);
+	for(const int &Scale : s_aClassicScales)
+	{
+		CUIRect Button;
+		View.HSplitTop(14.0f, &Button, &View);
+		char aLabel[16];
+		str_format(aLabel, sizeof(aLabel), "%d%%", Scale);
+		const bool Enabled = Scale <= E.XcClassicScaleLimit();
+		if(E.DoButton_MenuItem(&Scale, aLabel, Enabled ? int(Scale == g_Config.m_XcEditorClassicScale) : -1, &Button) && Enabled)
+		{
+			g_Config.m_XcEditorClassicScale = Scale;
+			return CUi::POPUP_CLOSE_CURRENT;
+		}
+	}
+	return CUi::POPUP_KEEP_OPEN;
+}
+
+void CEditor::XcEditorActions(CUIRect Row)
+{
+	static int s_Coop, s_Size, s_Play, s_Save;
+	static SPopupMenuId s_Popup;
+	CUIRect Button;
+	Row.VSplitLeft(24.0f, &Button, &Row);
+	if(DoButton_FontIcon(&s_Coop, FontIcon::ICON_USERS, m_XcUi.CoopActive(), &Button, BUTTONFLAG_LEFT, XcUi::Tr("Edit together"), IGraphics::CORNER_ALL))
+		m_XcUi.OpenCoop();
+	Row.VSplitLeft(3.0f, nullptr, &Row);
+	Row.VSplitLeft(42.0f, &Button, &Row);
+	char aLabel[16];
+	str_format(aLabel, sizeof(aLabel), "%d%%", std::min(g_Config.m_XcEditorClassicScale, XcClassicScaleLimit()));
+	if(DoButton_Editor(&s_Size, aLabel, 0, &Button, BUTTONFLAG_LEFT, XcUi::Tr("Interface size")))
+		Ui()->DoPopupMenu(&s_Popup, Button.x, Button.y + Button.h, 56.0f, 14.0f * std::size(s_aClassicScales) + 10.0f, this, XcPopupScale);
+	Row.VSplitLeft(3.0f, nullptr, &Row);
+	Row.VSplitLeft(24.0f, &Button, &Row);
+	const bool CanPlay = m_XcUi.PlayTogether() || !m_QuickActionTestMapLocally.Disabled();
+	if(DoButton_FontIcon(&s_Play, FontIcon::PLAY, CanPlay ? 0 : -1, &Button, BUTTONFLAG_LEFT, m_QuickActionTestMapLocally.Description(), IGraphics::CORNER_ALL) && CanPlay)
+		m_XcUi.TestMap();
+	Row.VSplitLeft(3.0f, nullptr, &Row);
+	if(DoButton_Editor(&s_Save, XcUi::Tr("Save"), Map()->m_Modified, &Row, BUTTONFLAG_LEFT, m_QuickActionSave.Description()) && !m_QuickActionSave.Disabled())
+		m_QuickActionSave.Call();
+}
+
 void CEditor::DoToolbarLayers(CUIRect ToolBar)
 {
 	const bool ModPressed = Input()->ModifierIsPressed();
@@ -677,37 +723,9 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 			}
 		}
 
-		// Color pipette and palette
-		{
-			const float PipetteButtonWidth = 30.0f;
-			const float ColorPickerButtonWidth = 20.0f;
-			const float Spacing = 2.0f;
-			const size_t NumColorsShown = std::clamp<int>(round_to_int((ToolbarTop.w - PipetteButtonWidth - 40.0f) / (ColorPickerButtonWidth + Spacing)), 1, std::size(m_aSavedColors));
-
-			CUIRect ColorPalette;
-			ToolbarTop.VSplitRight(NumColorsShown * (ColorPickerButtonWidth + Spacing) + PipetteButtonWidth, &ToolbarTop, &ColorPalette);
-
-			// Pipette button
-			static char s_PipetteButton;
-			ColorPalette.VSplitLeft(PipetteButtonWidth, &Button, &ColorPalette);
-			ColorPalette.VSplitLeft(Spacing, nullptr, &ColorPalette);
-			if(DoButton_FontIcon(&s_PipetteButton, FontIcon::EYE_DROPPER, m_QuickActionPipette.Active(), &Button, BUTTONFLAG_LEFT, m_QuickActionPipette.Description(), IGraphics::CORNER_ALL) ||
-				(CLineInput::GetActiveInput() == nullptr && ModPressed && ShiftPressed && Input()->KeyPress(KEY_C)))
-			{
-				m_QuickActionPipette.Call();
-			}
-
-			// Palette color pickers
-			for(size_t i = 0; i < NumColorsShown; ++i)
-			{
-				ColorPalette.VSplitLeft(ColorPickerButtonWidth, &Button, &ColorPalette);
-				ColorPalette.VSplitLeft(Spacing, nullptr, &ColorPalette);
-				const auto &&SetColor = [&](ColorRGBA NewColor) {
-					m_aSavedColors[i] = NewColor;
-				};
-				DoColorPickerButton(&m_aSavedColors[i], &Button, m_aSavedColors[i], SetColor);
-			}
-		}
+		// XClient: the palette moved to Exora. Keep its original shortcut.
+		if(CLineInput::GetActiveInput() == nullptr && ModPressed && ShiftPressed && Input()->KeyPress(KEY_C))
+			m_QuickActionPipette.Call();
 	}
 
 	// Bottom line buttons
@@ -819,6 +837,11 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 		// XClient: keep layer-specific controls first and the canvas swatches on the right.
 		if(m_GuiActive && !XcNewUi())
 		{
+			// Use the second row on narrow screens so the brush controls never overlap.
+			CUIRect Actions;
+			CUIRect &ActionRow = ToolbarTop.w >= 180.0f ? ToolbarTop : ToolbarBottom;
+			ActionRow.VSplitRight(174.0f, &ActionRow, &Actions);
+			XcEditorActions(Actions);
 			if(ToolbarBottom.w >= 160.0f)
 			{
 				CUIRect Colors;
@@ -860,6 +883,12 @@ void CEditor::DoToolbarImages(CUIRect ToolBar)
 {
 	CUIRect ToolBarTop, ToolBarBottom;
 	ToolBar.HSplitMid(&ToolBarTop, &ToolBarBottom, 5.0f);
+	if(m_GuiActive && !XcNewUi())
+	{
+		CUIRect Actions;
+		ToolBarTop.VSplitRight(174.0f, nullptr, &Actions);
+		XcEditorActions(Actions);
+	}
 
 	std::shared_ptr<CEditorImage> pSelectedImage = Map()->SelectedImage();
 	if(pSelectedImage != nullptr)
@@ -874,6 +903,12 @@ void CEditor::DoToolbarSounds(CUIRect ToolBar)
 {
 	CUIRect ToolBarTop, ToolBarBottom;
 	ToolBar.HSplitMid(&ToolBarTop, &ToolBarBottom, 5.0f);
+	if(m_GuiActive && !XcNewUi())
+	{
+		CUIRect Actions;
+		ToolBarTop.VSplitRight(174.0f, nullptr, &Actions);
+		XcEditorActions(Actions);
+	}
 
 	std::shared_ptr<CEditorSound> pSelectedSound = Map()->SelectedSound();
 	if(pSelectedSound != nullptr)
@@ -3525,18 +3560,17 @@ void CEditor::RenderModebar(CUIRect View)
 	ModeButtons.VSplitLeft(Width, &ModeButtons, nullptr);
 	const float ButtonWidth = Width / 3;
 
-	// XClient: reuse the notification space only when both rows are idle.
+	// XClient: file actions above the mode buttons, unless a notification needs the space.
 	if(!XcPhotoshopLayout() && ModeHeight >= 46.0f && !m_Mentions && !m_IngameMoved)
 	{
-		CUIRect Save, Play;
+		CUIRect New, Open;
 		CUIRect Actions = {View.x, Mentions.y, Width, 22.0f};
-		Actions.VSplitMid(&Save, &Play, 3.0f);
-		static int s_Save, s_Play;
-		if(DoButton_Editor(&s_Save, XcUi::Tr("Save"), Map()->m_Modified, &Save, BUTTONFLAG_LEFT, m_QuickActionSave.Description()) && !m_QuickActionSave.Disabled())
-			m_QuickActionSave.Call();
-		const bool CanPlay = m_XcUi.PlayTogether() || !m_QuickActionTestMapLocally.Disabled();
-		if(DoButton_Editor(&s_Play, XcUi::Tr("Test map"), CanPlay ? 0 : -1, &Play, BUTTONFLAG_LEFT, m_QuickActionTestMapLocally.Description()) && CanPlay)
-			m_XcUi.TestMap();
+		Actions.VSplitMid(&New, &Open, 3.0f);
+		static int s_New, s_Open;
+		if(DoButton_Editor(&s_New, XcUi::Tr("New"), 0, &New, BUTTONFLAG_LEFT, m_QuickActionNewMap.Description()) && !m_QuickActionNewMap.Disabled())
+			m_QuickActionNewMap.Call();
+		if(DoButton_Editor(&s_Open, XcUi::Tr("Open"), 0, &Open, BUTTONFLAG_LEFT, m_QuickActionLoadMap.Description()) && !m_QuickActionLoadMap.Disabled())
+			m_QuickActionLoadMap.Call();
 	}
 
 	// mentions
@@ -3739,17 +3773,15 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 	}
 
 	// XClient: keep the classic toolbar, expose the optional tools next to Settings.
-	static int s_aExtras[3];
-	const char *apNames[] = {"Exora", "KoG", XcUi::Tr("Co-op")};
-	using Menu = CXcEditorUi::EClassicMenu;
-	const Menu aMenus[] = {Menu::EXORA, Menu::KOG, Menu::COOP};
-	for(int i = 0; i < 3; ++i)
+	static int s_aExtras[2];
+	const char *apNames[] = {"Exora", "KoG"};
+	for(int i = 0; i < 2; ++i)
 	{
 		CUIRect Button;
 		MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
 		MenuBar.VSplitLeft(50.0f, &Button, &MenuBar);
-		if(DoButton_Ex(&s_aExtras[i], apNames[i], XcEditorStyle::Enabled() ? 11 : 0, &Button, BUTTONFLAG_LEFT, i == 2 ? XcUi::Tr("Edit together") : nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_MC))
-			m_XcUi.OpenClassicMenu(aMenus[i], vec2(Button.x, Button.y + Button.h));
+		if(DoButton_Ex(&s_aExtras[i], apNames[i], XcEditorStyle::Enabled() ? 11 : 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_MC))
+			m_XcUi.OpenClassicMenu(i == 1, Button);
 	}
 
 	CUIRect Help, Close;
@@ -3869,7 +3901,7 @@ void CEditor::Render()
 		m_aXcZones[XC_ZONE_TOOLBAR] = ToolBar;
 		CUIRect Tabs = MenuBar;
 		Tabs.Margin(2.0f, &Tabs);
-		Tabs.VSplitLeft(360.0f, nullptr, &Tabs); // File, Tools, Settings and three Exora actions
+		Tabs.VSplitLeft(305.0f, nullptr, &Tabs); // File, Tools, Settings, Exora and KoG
 		Tabs.VSplitRight(XcEditorStyle::Enabled() ? 100.0f : 50.0f, &Tabs, nullptr);
 		m_aXcZones[XC_ZONE_TABS] = Tabs;
 		m_aXcZones[XC_ZONE_TOOLBOX] = ToolBox;
@@ -3953,7 +3985,7 @@ void CEditor::Render()
 		}
 		else
 		{
-			// 522 units of controls plus the pipette and at least one saved color.
+			// Leave room for the original brush controls.
 			ToolBar.VSplitLeft(std::min(m_ToolBoxWidth, ToolBar.w - 580.0f), &ModeBar, &ToolBar);
 		}
 
@@ -5010,8 +5042,17 @@ void CEditor::UpdateMapDisplayNames()
 	}
 }
 
+int CEditor::XcClassicScaleLimit() const
+{
+	// Keep at least 600 horizontal UI units for the classic toolbar.
+	return std::clamp((int)(Graphics()->ScreenAspect() * 100.0f), 100, 125);
+}
+
 void CEditor::OnUpdate()
 {
+	// XClient: apply before mapping mouse input. Never scale the game or the new UI.
+	const int Scale = XcNewUi() ? 100 : std::min(g_Config.m_XcEditorClassicScale, XcClassicScaleLimit());
+	Ui()->SetScreenHeight(60000.0f / Scale);
 	CUIElementBase::Init(Ui()); // update static pointer because game and editor use separate UI
 
 	m_pContainerPannedLast = m_pContainerPanned;

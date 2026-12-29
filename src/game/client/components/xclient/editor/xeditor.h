@@ -87,14 +87,15 @@ public:
 	// the whole frame of the editor with the new interface (replaces CEditor::Render)
 	void Render();
 	// Classic DDNet keeps its own panels and only opens requested Exora tools.
-	enum class EClassicMenu { NONE, EXORA, KOG, COOP };
-	void OpenClassicMenu(EClassicMenu Menu, vec2 Anchor);
+	void OpenClassicMenu(bool Kog, const CUIRect &Button);
+	void OpenCoop() { m_CoopRequest = true; }
+	bool CoopActive() const { return m_Coop.Role() != CXcCoop::ROLE_NONE; }
 	void RenderClassicOverlay(CUIRect View);
 	void RenderMapExtras(CUIRect View);
 	bool ClassicBusy() const { return m_ClassicBusy; }
 	bool PlacingHints() const { return m_HintMode; }
 	void SelectTool(int Tool);
-	bool ClassicInput() const { return m_ClassicBusy || m_ClassicMenu != EClassicMenu::NONE || m_HintMode || m_Coop.Role() != CXcCoop::ROLE_NONE; }
+	bool ClassicInput() const { return m_ClassicBusy || m_ClassicWake || m_CoopRequest || m_HintMode || CoopActive(); }
 	bool QuadPenActive() const { return m_QuadPen; }
 	void ToggleQuadPen();
 	void ToggleGoresBrush();
@@ -103,12 +104,14 @@ public:
 
 private:
 	CEditor *m_pEditor = nullptr;
-	EClassicMenu m_ClassicMenu = EClassicMenu::NONE;
-	vec2 m_ClassicAnchor = vec2(0.0f, 0.0f);
+	bool m_ClassicKog = false;
+	bool m_ClassicWake = false;
+	bool m_PrefabsRequest = false;
+	bool ClassicExora(CUIRect View);
 	bool m_ClassicBusy = false;
 	void RenderPanels(bool Gui, bool Dock, bool Classic);
 	void RenderClassicMenu();
-	void RenderKogTools();
+	bool RenderKogTools(CUIRect *pView = nullptr);
 	CImGuiBackend m_Gui;
 	bool m_WantsMouse = false;
 	bool m_Typing = false;

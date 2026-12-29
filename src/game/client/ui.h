@@ -460,6 +460,7 @@ private:
 	std::function<void()> m_OnBackButtonPressedFunction;
 
 	CUIRect m_Screen;
+	float m_ScreenHeight = 600.0f; // XClient: independently scaled editor UI
 
 	std::vector<CUIRect> m_vClips;
 	void UpdateClipping();
@@ -615,6 +616,7 @@ public:
 	constexpr float ButtonColorMulDefault() const { return 1.0f; }
 	float ButtonColorMul(const void *pId);
 
+	void SetScreenHeight(float Height) { m_ScreenHeight = Height; } // XClient
 	const CUIRect *Screen();
 	void MapScreen();
 	float PixelSize();

@@ -437,6 +437,9 @@ public:
 	int m_aXcCanvasColors[2] = {-1, -1};
 	void XcRenderCanvas(CUIRect View);
 	void XcCanvasControls(CUIRect Row);
+	void XcEditorActions(CUIRect Row);
+	static CUi::EPopupMenuFunctionResult XcPopupScale(void *pContext, CUIRect View, bool Active);
+	int XcClassicScaleLimit() const;
 
 	enum ECursorType
 	{
