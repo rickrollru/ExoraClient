@@ -1,5 +1,7 @@
 #include <base/color.h>
 #include <base/math.h>
+#include <engine/shared/config.h> // XClient
+#include <game/client/components/xclient/ui/lang.h>
 
 #include <game/client/components/xclient/editor/editor_style.h> // XClient
 #include <game/client/ui.h>
@@ -335,10 +337,81 @@ SEditResult<int> CEditor::UiDoValueSelector(const void *pId, CUIRect *pRect, con
 	return SEditResult<int>{State, Current};
 }
 
+// XClient: cache a repeating two-tone texture. Changing the workspace never edits a map.
+void CEditor::XcRenderCanvas(CUIRect View)
+{
+	const float Size = XcEditorStyle::CheckerSize();
+	const int A = g_Config.m_XcEditorCanvasA;
+	const int B = g_Config.m_XcEditorCanvasB;
+	if(A < 0 || B < 0)
+	{
+		RenderBackground(View, m_CheckerTexture, Size, XcEditorStyle::CheckerBrightness());
+		return;
+	}
+	if(A == B)
+	{
+		View.Draw(ColorRGBA((unsigned)A), IGraphics::CORNER_NONE, 0.0f);
+		return;
+	}
+	if(!m_XcCanvasTexture.IsValid() || m_aXcCanvasColors[0] != A || m_aXcCanvasColors[1] != B)
+	{
+		CImageInfo Image;
+		Image.m_Width = Image.m_Height = 32;
+		Image.m_Format = CImageInfo::FORMAT_RGBA;
+		Image.Allocate();
+		for(int y = 0; y < 32; ++y)
+			for(int x = 0; x < 32; ++x)
+			{
+				const int Color = (x < 16) == (y < 16) ? A : B;
+				unsigned char *pPixel = Image.m_pData + (y * 32 + x) * 4;
+				pPixel[0] = (Color >> 16) & 255;
+				pPixel[1] = (Color >> 8) & 255;
+				pPixel[2] = Color & 255;
+				pPixel[3] = 255;
+			}
+		if(m_XcCanvasTexture.IsValid())
+			Graphics()->UnloadTexture(&m_XcCanvasTexture);
+		m_XcCanvasTexture = Graphics()->LoadTextureRawMove(Image, 0);
+		m_aXcCanvasColors[0] = A;
+		m_aXcCanvasColors[1] = B;
+	}
+	RenderBackground(View, m_XcCanvasTexture, Size, 1.0f);
+}
+
+void CEditor::XcCanvasControls(CUIRect Row)
+{
+	using XcUi::Tr;
+	int &A = g_Config.m_XcEditorCanvasA;
+	int &B = g_Config.m_XcEditorCanvasB;
+	const float Shade = XcEditorStyle::CheckerBrightness();
+	const int DefaultA = round_to_int(153 * Shade) * 0x010101;
+	const int DefaultB = round_to_int(187 * Shade) * 0x010101;
+	CUIRect Button;
+	Row.VSplitLeft(48.0f, &Button, &Row);
+	Ui()->DoLabel(&Button, Tr("Canvas"), 10.0f, TEXTALIGN_MC);
+	for(int i = 0; i < 2; ++i)
+	{
+		Row.VSplitLeft(20.0f, &Button, &Row);
+		int &Color = i == 0 ? A : B;
+		DoColorPickerButton(&Color, &Button, ColorRGBA((unsigned)(Color < 0 ? (i == 0 ? DefaultA : DefaultB) : Color)), [&](ColorRGBA Value) {
+			if(A < 0)
+				A = DefaultA;
+			if(B < 0)
+				B = DefaultB;
+			Color = Value.Pack(false);
+		});
+		Row.VSplitLeft(3.0f, nullptr, &Row);
+	}
+	static int s_Reset;
+	Row.VSplitLeft(60.0f, &Button, &Row);
+	if(DoButton_Editor(&s_Reset, Tr("Reset"), 0, &Button, BUTTONFLAG_LEFT, Tr("Transparency grid")))
+		A = B = -1;
+}
+
 void CEditor::RenderBackground(CUIRect View, IGraphics::CTextureHandle Texture, float Size, float Brightness) const
 {
 	// XClient: flat panels instead of the noise texture
-	if(XcEditorStyle::Enabled() && Texture.Id() != m_CheckerTexture.Id())
+	if(XcEditorStyle::Enabled() && Texture.Id() != m_CheckerTexture.Id() && (!m_XcCanvasTexture.IsValid() || Texture.Id() != m_XcCanvasTexture.Id()))
 	{
 		View.Draw(Brightness <= 0.0f ? XcEditorStyle::Window() : XcEditorStyle::Panel(), IGraphics::CORNER_NONE, 0.0f);
 		return;

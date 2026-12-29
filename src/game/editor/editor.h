@@ -432,6 +432,11 @@ public:
 	bool m_ColorPipetteActive = false;
 
 	IGraphics::CTextureHandle m_CheckerTexture;
+	// XClient: separate from the transparency preview in color pickers and envelopes.
+	IGraphics::CTextureHandle m_XcCanvasTexture;
+	int m_aXcCanvasColors[2] = {-1, -1};
+	void XcRenderCanvas(CUIRect View);
+	void XcCanvasControls(CUIRect Row);
 
 	enum ECursorType
 	{

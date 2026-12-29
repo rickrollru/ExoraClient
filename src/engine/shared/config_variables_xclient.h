@@ -605,6 +605,8 @@ MACRO_CONFIG_INT(XcEditorEraserSize, xc_editor_eraser_size, 1, 1, 16, CFGFLAG_CL
 MACRO_CONFIG_INT(XcEditorBrightness, xc_editor_brightness, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map editor interface brightness (0 = darkest, 1 = dark, 2 = medium)")
 MACRO_CONFIG_INT(XcEditorCheckerSize, xc_editor_checker_size, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Size of the transparency grid in the map editor (0 = small, 1 = medium, 2 = large)")
 MACRO_CONFIG_INT(XcEditorCheckerShade, xc_editor_checker_shade, 1, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Shade of the transparency grid in the map editor (0 = dark, 1 = medium, 2 = light)")
+MACRO_CONFIG_INT(XcEditorCanvasA, xc_editor_canvas_a, -1, -1, 16777215, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Classic editor background RGB (-1 = default)")
+MACRO_CONFIG_INT(XcEditorCanvasB, xc_editor_canvas_b, -1, -1, 16777215, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Classic editor checker RGB (-1 = default)")
 MACRO_CONFIG_INT(XcEditorRulers, xc_editor_rulers, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Rulers in tiles on top and left of the map view, guides are dragged out of them")
 MACRO_CONFIG_INT(XcEditorPreciseCursor, xc_editor_precise_cursor, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "A thin cross at the mouse in the map view")
 MACRO_CONFIG_INT(XcEditorToolsDock, xc_editor_tools_dock, 0, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Place of the tool strip in the map editor (0 = left, 1 = right, 2 = floating)")

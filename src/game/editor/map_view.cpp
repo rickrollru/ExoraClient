@@ -246,7 +246,7 @@ void CMapView::Render(CUIRect View)
 		MapGrid()->Render();
 	}
 
-	const bool XcHandTool = Editor()->XcPhotoshopLayout() && Editor()->m_XcTool == CEditor::XC_TOOL_HAND; // XClient
+	const bool XcHandTool = Editor()->m_XcTool == CEditor::XC_TOOL_HAND && !Editor()->m_XcUi.QuadPenActive(); // XClient
 	const bool ShouldPan = Ui()->HotItem() == Editor()->MapView() && ((Input()->ModifierIsPressed() && Ui()->MouseButton(0)) || Ui()->MouseButton(2) || (XcHandTool && Ui()->MouseButton(0)));
 	if(Editor()->m_pContainerPanned == Editor()->MapView())
 	{
@@ -332,20 +332,7 @@ void CMapView::Render(CUIRect View)
 						str_copy(Editor()->m_aTooltip, pExplanation);
 				}
 			}
-			else if(Editor()->m_pBrush->IsEmpty() && Map()->SelectedLayerType(0, LAYERTYPE_QUADS) != nullptr)
-				str_copy(Editor()->m_aTooltip, "Use left mouse button to drag and create a brush. Hold shift to select multiple quads. Press R to rotate selected quads. Use ctrl+right click to select layer.");
-			else if(Editor()->m_pBrush->IsEmpty())
-			{
-				if(g_Config.m_EdLayerSelector)
-					str_copy(Editor()->m_aTooltip, "Use left mouse button to drag and create a brush. Use ctrl+right click to select layer of hovered tile.");
-				else
-					str_copy(Editor()->m_aTooltip, "Use left mouse button to drag and create a brush.");
-			}
-			else
-			{
-				// Alt behavior handled in CEditor::MouseAxisLock
-				str_copy(Editor()->m_aTooltip, "Use left mouse button to paint with the brush. Right click to clear the brush. Hold Alt to lock the mouse movement to a single axis.");
-			}
+			// XClient: keep the picker explanations, omit the permanent brush instructions.
 
 			if(Ui()->CheckActiveItem(Editor()->MapView()))
 			{

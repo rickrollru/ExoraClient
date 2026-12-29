@@ -115,6 +115,7 @@ void CXcEditorUi::ToggleGoresBrush()
 	E.m_XcGoresBrush = !E.m_XcGoresBrush;
 	if(E.m_XcGoresBrush)
 	{
+		m_HintMode = false;
 		if(m_QuadPen)
 			ToggleQuadPen();
 		E.m_XcTool = CEditor::XC_TOOL_BRUSH;
@@ -124,6 +125,12 @@ void CXcEditorUi::ToggleGoresBrush()
 void CXcEditorUi::ToggleQuadPen()
 {
 	m_QuadPen = !m_QuadPen;
+	if(m_QuadPen)
+	{
+		m_HintMode = false;
+		m_pEditor->m_XcTool = CEditor::XC_TOOL_BRUSH;
+		m_pEditor->m_XcGoresBrush = false;
+	}
 	m_vPenPoints.clear();
 	m_pPenLayer.reset();
 }

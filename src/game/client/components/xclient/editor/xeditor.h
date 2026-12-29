@@ -86,9 +86,29 @@ public:
 
 	// the whole frame of the editor with the new interface (replaces CEditor::Render)
 	void Render();
+	// Classic DDNet keeps its own panels and only opens requested Exora tools.
+	enum class EClassicMenu { NONE, EXORA, KOG, COOP };
+	void OpenClassicMenu(EClassicMenu Menu, vec2 Anchor);
+	void RenderClassicOverlay(CUIRect View);
+	void RenderMapExtras(CUIRect View);
+	bool ClassicBusy() const { return m_ClassicBusy; }
+	bool PlacingHints() const { return m_HintMode; }
+	void SelectTool(int Tool);
+	bool ClassicInput() const { return m_ClassicBusy || m_ClassicMenu != EClassicMenu::NONE || m_HintMode || m_Coop.Role() != CXcCoop::ROLE_NONE; }
+	bool QuadPenActive() const { return m_QuadPen; }
+	void ToggleQuadPen();
+	void ToggleGoresBrush();
+	bool PlayTogether() const;
+	void TestMap();
 
 private:
 	CEditor *m_pEditor = nullptr;
+	EClassicMenu m_ClassicMenu = EClassicMenu::NONE;
+	vec2 m_ClassicAnchor = vec2(0.0f, 0.0f);
+	bool m_ClassicBusy = false;
+	void RenderPanels(bool Gui, bool Dock, bool Classic);
+	void RenderClassicMenu();
+	void RenderKogTools();
 	CImGuiBackend m_Gui;
 	bool m_WantsMouse = false;
 	bool m_Typing = false;
@@ -436,8 +456,6 @@ private:
 	void RenderDepthDialog();
 
 	void OpenArtImport(bool Quad);
-	void ToggleQuadPen();
-	void ToggleGoresBrush();
 	bool m_QuadPen = false;
 	std::weak_ptr<class CLayer> m_pPenLayer;
 	std::vector<vec2> m_vPenPoints;

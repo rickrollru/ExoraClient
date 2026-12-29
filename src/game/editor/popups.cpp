@@ -213,6 +213,18 @@ CUi::EPopupMenuFunctionResult CEditor::PopupMenuSettings(void *pContext, CUIRect
 	CEditor *pEditor = static_cast<CEditor *>(pContext);
 
 	CUIRect Slot;
+	// XClient: both interfaces keep the current map, history, and bindings.
+	static int s_EditorUi;
+	View.HSplitTop(12.0f, &Slot, &View);
+	if(pEditor->DoButton_MenuItem(&s_EditorUi, XcUi::Tr("Classic editor"), !pEditor->XcNewUi(), &Slot, BUTTONFLAG_LEFT, nullptr))
+	{
+		g_Config.m_XcEditorUi = !g_Config.m_XcEditorUi;
+		if(!g_Config.m_XcEditorUi)
+			g_Config.m_XcEditorLayout = 0; // Classic DDNet keeps layers on the left.
+		pEditor->m_XcUi.SelectTool(CEditor::XC_TOOL_BRUSH);
+		return CUi::POPUP_CLOSE_CURRENT;
+	}
+	View.HSplitTop(2.0f, nullptr, &View);
 	// XClient: Photoshop like preferences
 	if(XcEditorStyle::Enabled())
 	{

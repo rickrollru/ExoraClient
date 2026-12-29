@@ -570,7 +570,7 @@ void CLayerTiles::PaintBrush(CLayerTiles *pBrush, int X, int Y, int Width, int H
 		bool m_Fill;
 	} Stroke{this, pBrush, Fill};
 	const bool Destructive = Editor()->m_BrushDrawDestructive || Empty || pBrush->IsEmpty();
-	const bool Gores = m_HasGame && Editor()->XcNewUi() && Editor()->m_XcGoresBrush;
+	const bool Gores = m_HasGame && Editor()->m_XcGoresBrush;
 	xc_paint(&Stroke, m_Width, m_Height, X, Y, Width, Height, Empty ? 1 : pBrush->m_Width, Empty ? 1 : pBrush->m_Height, Empty, Destructive, Gores,
 		[](void *pData, int x, int y, int Field) -> uint8_t {
 			auto &S = *static_cast<SStroke *>(pData);

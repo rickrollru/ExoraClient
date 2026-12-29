@@ -186,11 +186,12 @@ void CXcEditorUi::HandleTyping()
 	// typing into an ImGui field: the editor sees an active line input and leaves the keys alone
 	// a dialog keeps the editor hotkeys quiet too
 	const bool Typing = ImGui::GetIO().WantTextInput || DialogOpen();
-	if(Typing && !m_TypingInput.IsActive())
+	const bool BlockShortcuts = Typing || m_ClassicBusy;
+	if(BlockShortcuts && !m_TypingInput.IsActive())
 		m_TypingInput.Activate(EInputPriority::UI);
-	else if(!Typing && m_TypingInput.IsActive())
+	else if(!BlockShortcuts && m_TypingInput.IsActive())
 		m_TypingInput.Deactivate();
-	if(Typing)
+	if(BlockShortcuts)
 		m_TypingInput.XcMarkRendered(); // DDNet deactivates inputs that were not drawn this frame
 	m_Typing = Typing;
 }
@@ -231,6 +232,307 @@ bool CXcEditorUi::QuickActionItem(CQuickAction &Action, const char *pLabel, cons
 	if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
 		ImGui::SetTooltip("%s", Action.Description());
 	return false;
+}
+
+void CXcEditorUi::RenderMapExtras(CUIRect View)
+{
+	CEditor &E = *m_pEditor;
+	m_View = View;
+	RenderCoopTees();
+	// another map opened: the hints, the way and the heat map of the last one do not belong to it (a run on
+	// a map came with 312 hints left from another one)
+	if(m_SolveMapKey != E.Map()->m_aFilename)
+	{
+		m_SolveMapKey = E.Map()->m_aFilename;
+		m_vSolveHints.clear();
+		m_vSolvePath.clear();
+		m_vSolveHeat.clear();
+		m_SolveResult = {};
+		m_aSolveSummary[0] = '\0';
+		m_IdealRoute = {};
+		if(m_pTowerJob)
+			m_pTowerJob->m_Cancel = true;
+		m_pTowerJob.reset();
+		m_vTowerSpots.clear();
+	}
+	UpdateSolve();
+	RenderSolvePath();
+	RenderIdealRoute();
+}
+
+bool CXcEditorUi::PlayTogether() const
+{
+	return m_Coop.State() == CXcCoop::STATE_ONLINE && m_Coop.MapId(m_pEditor->Map()) != 0;
+}
+
+void CXcEditorUi::TestMap()
+{
+	CEditor &E = *m_pEditor;
+	if(PlayTogether())
+		m_Coop.RequestPlay();
+	else
+	{
+		E.m_QuickActionTestMapLocally.Call();
+		// alone: the saved map is played, the blocks drawn from now on go to the server live
+		if(const char *pName = str_startswith(E.Map()->m_aFilename, "maps/"))
+		{
+			char aMapName[IO_MAX_PATH_LENGTH];
+			fs_split_file_extension(pName, aMapName, sizeof(aMapName));
+			m_Live.Start(E.Map(), 0, aMapName);
+		}
+	}
+}
+
+void CXcEditorUi::RenderKogTools()
+{
+	CEditor &E = *m_pEditor;
+	if(ImGui::MenuItem(Tr("Find the way to the finish"), nullptr, false, !m_pSolveJob))
+		StartSolve();
+	if(ImGui::MenuItem(Tr("Find the way, soft check (short touches of freeze are forgiven)"), nullptr, false, !m_pSolveJob))
+		StartSolve(true);
+	if(ImGui::MenuItem(Tr("Ideal route through the hints (no physics, just the line)")))
+		StartIdealRoute();
+	if(!m_IdealRoute.m_vPath.empty() && ImGui::MenuItem(Tr("Hide the ideal route")))
+		m_IdealRoute = {};
+	// always in the menu (greyed out when idle), so the items below never move under the mouse
+	if(ImGui::MenuItem(Tr("Stop"), nullptr, false, m_pSolveJob != nullptr || m_pTowerJob != nullptr))
+	{
+		if(m_pSolveJob)
+			m_pSolveJob->m_Cancel = true;
+		if(m_pTowerJob)
+			m_pTowerJob->m_Cancel = true;
+	}
+	if(ImGui::MenuItem(Tr("Place hints (left click adds, right click removes)"), nullptr, m_HintMode))
+		m_HintMode = !m_HintMode;
+	if(!m_vSolveHints.empty() && ImGui::MenuItem(Tr("Clear the hints")))
+		m_vSolveHints.clear();
+	if(ImGui::MenuItem(Tr("Open the folder with its log (bot_log.txt)")))
+	{
+		char aFolder[IO_MAX_PATH_LENGTH];
+		E.Storage()->CreateFolder("xclient", IStorage::TYPE_SAVE);
+		E.Storage()->GetCompletePath(IStorage::TYPE_SAVE, "xclient", aFolder, sizeof(aFolder));
+		E.Client()->ViewFile(aFolder);
+	}
+	if(ImGui::MenuItem(Tr("Heat map"), nullptr, m_ShowHeat, !m_SolveResult.m_vDifficulty.empty()))
+		m_ShowHeat = !m_ShowHeat;
+	// the tower check runs by itself after each run; the marks only when asked for
+	if(m_pTowerJob)
+		ImGui::MenuItem(Tr("Checking for tower skips..."), nullptr, false, false);
+	else if(ImGui::MenuItem(Tr("Show tower skips"), nullptr, m_ShowTowers, !m_vTowerSpots.empty()))
+		m_ShowTowers = !m_ShowTowers;
+	if(!m_vSolvePath.empty() && ImGui::MenuItem(Tr("Hide the way")))
+		m_vSolvePath.clear();
+}
+
+void CXcEditorUi::OpenClassicMenu(EClassicMenu Menu, vec2 Anchor)
+{
+	m_ClassicMenu = Menu;
+	m_ClassicAnchor = Anchor * UiToPixels();
+}
+
+void CXcEditorUi::SelectTool(int Tool)
+{
+	if(m_QuadPen)
+		ToggleQuadPen();
+	m_HintMode = false;
+	m_pEditor->m_XcTool = Tool;
+}
+
+void CXcEditorUi::RenderClassicMenu()
+{
+	CEditor &E = *m_pEditor;
+	const EClassicMenu Request = m_ClassicMenu;
+	m_ClassicMenu = EClassicMenu::NONE;
+	if(Request == EClassicMenu::COOP)
+		m_CoopRequest = true;
+	// BeginPopup consumes the next position even when a different popup is closed.
+	const auto BeginMenuAtButton = [&](EClassicMenu Menu, const char *pId) {
+		if(Request == Menu)
+		{
+			ImGui::OpenPopup(pId);
+			ImGui::SetNextWindowPos(ImVec2(m_ClassicAnchor.x, m_ClassicAnchor.y));
+		}
+		return ImGui::BeginPopup(pId);
+	};
+	bool OpenPrefabs = false;
+	if(BeginMenuAtButton(EClassicMenu::EXORA, "##classic_exora"))
+	{
+		if(ImGui::BeginMenu(Tr("Tools")))
+		{
+			for(int Tool = 0; Tool < CEditor::XC_NUM_TOOLS; ++Tool)
+			{
+				const char *pIcon, *pName, *pHint;
+				CEditor::XcToolInfo(Tool, &pIcon, &pName, &pHint);
+				if(ImGui::MenuItem(Tr(pName), nullptr, !m_QuadPen && E.m_XcTool == Tool))
+					SelectTool(Tool);
+			}
+			ImGui::EndMenu();
+		}
+		QuickActionItem(E.m_QuickActionBrushPicker, Tr("Tile picker"), "Space");
+		OpenPrefabs = ImGui::MenuItem(Tr("Prefabs"));
+		if(ImGui::MenuItem(Tr("Gores brush"), nullptr, E.m_XcGoresBrush))
+			ToggleGoresBrush();
+		if(ImGui::MenuItem(Tr("Quad Pen"), nullptr, m_QuadPen))
+			ToggleQuadPen();
+		ImGui::Separator();
+		if(ImGui::MenuItem(Tr("Add tile art")))
+			OpenArtImport(false);
+		if(ImGui::MenuItem(Tr("Add quad art")))
+			OpenArtImport(true);
+		if(ImGui::MenuItem(Tr("Add a GIF animation...")))
+			E.m_FileBrowser.ShowFileDialog(IStorage::TYPE_ALL, CFileBrowser::EFileType::IMAGE, "Add GIF animation", "Add", "mapres", "", CEditor::XcCallbackAddGif, &E);
+		if(ImGui::MenuItem(Tr("Animation presets...")))
+			E.XcOpenAnimate();
+		if(ImGui::MenuItem(Tr("Automapper builder...")))
+			OpenAutomapBuilderForSelection();
+		if(ImGui::MenuItem(Tr("Make the layer 3D...")))
+			OpenDepthDialog();
+		if(ImGui::MenuItem(Tr("Tune zones...")))
+			m_TuneRequest = true;
+		if(ImGui::MenuItem(Tr("Background theme...")))
+			m_ThemesRequest = true;
+		ImGui::Separator();
+		if(ImGui::MenuItem(Tr("Editor wiki")))
+			OpenWiki();
+		ImGui::EndPopup();
+	}
+	if(OpenPrefabs)
+		ImGui::OpenPopup("##classic_prefabs");
+	if(ImGui::IsPopupOpen("##classic_prefabs"))
+	{
+		const ImVec2 Screen = ImGui::GetIO().DisplaySize;
+		ImGui::SetNextWindowSize(ImVec2(std::min(S(360.0f), Screen.x * 0.9f), std::min(S(540.0f), Screen.y * 0.85f)));
+		if(ImGui::BeginPopup("##classic_prefabs"))
+		{
+			RenderPrefabsPanel();
+			ImGui::EndPopup();
+		}
+	}
+	if(BeginMenuAtButton(EClassicMenu::KOG, "##classic_kog"))
+	{
+		RenderKogTools();
+		ImGui::EndPopup();
+	}
+}
+
+void CXcEditorUi::RenderClassicOverlay(CUIRect View)
+{
+	CEditor &E = *m_pEditor;
+	m_View = View;
+	if(ClassicInput() || m_Typing || DialogOpen() || XcUi::HasToasts())
+		RenderPanels(E.m_GuiActive, false, true);
+	else
+		m_WantsMouse = false;
+	if(!m_ClassicBusy && E.m_Dialog == DIALOG_NONE && !E.Ui()->IsPopupOpen() && (m_QuadPen || m_HintMode) && E.Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE))
+	{
+		if(m_HintMode)
+			m_HintMode = false;
+		else
+			ToggleQuadPen();
+	}
+}
+
+void CXcEditorUi::RenderPanels(bool Gui, bool Dock, bool Classic)
+{
+	CEditor &E = *m_pEditor;
+	// ---- the new panels
+	if(m_Gui.IsReady())
+	{
+		m_Gui.MakeCurrent();
+		const SFonts OldFonts = Fonts();
+		const float OldScale = XcUi::Scale();
+		UpdateFonts();
+		// the classic editor owns the mouse while it drags something, a popup of it is hovered or a dialog is open
+		const bool DdnetOwnsMouse = !DialogOpen() && ((E.m_Dialog != DIALOG_NONE && E.m_Dialog != DIALOG_FILE) || E.Ui()->IsPopupHovered() || (!m_WantsMouse && !E.Ui()->CheckActiveItem(nullptr)));
+		const vec2 Mouse = DdnetOwnsMouse ? vec2(-100000.0f, -100000.0f) : E.Ui()->UpdatedMousePos();
+		// Native ImGui popup navigation handles Escape for classic submenus.
+		if(Classic)
+			ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+		else
+			ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+		m_Gui.NewFrame(std::min(E.Client()->RenderFrameTime(), 0.1f), DdnetOwnsMouse ? Mouse : Mouse + m_HeldOffset);
+		m_DragThisFrame = false;
+		// a window that closes itself on Esc this frame must still keep the Esc from the editor
+		const bool PopupOpenAtStart = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+
+		if(Classic)
+			RenderClassicMenu();
+		else if(Gui)
+		{
+			RenderTopBar();
+			RenderLeftPanel();
+			if(m_ShowProperties)
+				RenderRightPanel();
+			if(!Dock)
+				m_SettingsDockOpen = false;
+			if(Dock)
+			{
+				RenderDockFrame();
+				if(E.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_SERVER_SETTINGS)
+					RenderServerSettingsDock();
+				else
+					m_SettingsDockOpen = false;
+				if(E.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_HISTORY)
+					RenderHistoryDock();
+				if(E.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_ENVELOPES)
+					RenderEnvelopesDock();
+			}
+			RenderStatusBar();
+			RenderPanelSplitters();
+		}
+		if(!Classic && Gui && E.m_Mode == MODE_LAYERS && !E.m_ShowPicker)
+			RenderCapsule();
+		if(Gui)
+			RenderCoopCursors();
+		if(m_PaletteOpen)
+			RenderPalette();
+		RenderMapDetails();
+		RenderThemes();
+		RenderAutomapBuilder();
+		RenderDepthDialog();
+		if(!m_pAutomap)
+			RenderWiki(); // over the builder it is drawn inside the builder's window
+		RenderTuneZones();
+		RenderCoop();
+		if(!Classic)
+		{
+			RenderFileDialog();
+			RenderEventDialog();
+		}
+		RenderMessages();
+
+		const ImGuiIO &Io = ImGui::GetIO();
+		m_WantsMouse = Io.WantCaptureMouse && !DdnetOwnsMouse;
+		// hints for the bot: clicks on the map add and remove them instead of drawing
+		if(m_HintMode && E.m_Dialog == DIALOG_NONE && !E.Ui()->IsPopupOpen() && !E.m_ShowPicker && E.m_Mode == MODE_LAYERS && !Io.WantCaptureMouse && E.Ui()->MouseInside(&m_View))
+		{
+			if(ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+				m_vSolveHints.push_back(E.MapView()->MouseWorldPos());
+			else if(ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !m_vSolveHints.empty())
+				m_vSolveHints.pop_back();
+			// only the left and right buttons: the wheel and the middle button still zoom and move the map
+			if(ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right))
+				m_WantsMouse = true;
+		}
+		m_ClassicBusy = Classic && (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) || DialogOpen() || (m_ClassicBusy && ImGui::IsAnyMouseDown()));
+		HandleTyping();
+		// Esc closes the menus and stops typing before it can close the editor
+		if(PopupOpenAtStart || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) || m_Typing || m_TypingLastFrame)
+			E.Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
+		m_TypingLastFrame = m_Typing;
+		// a number is being dragged: hold the mouse from the next move on; let it go when the drag ends
+		m_HoldMouse = m_DragThisFrame;
+		if(!m_HoldMouse)
+			m_HeldOffset = vec2(0.0f, 0.0f);
+		// the notices (the bot, saving...) over the editor: the game HUD that shows them is not drawn here, so they
+		// came up only after leaving the editor
+		if(XcUi::HasToasts())
+			XcUi::RenderToasts(ImGui::GetForegroundDrawList(), ImGui::GetIO().DisplaySize, E.Client()->GlobalTime(), 1.0f, m_Gui.Fonts().m_pLabel, m_Gui.Fonts().m_pSmall);
+		m_Gui.Render();
+		SetFonts(OldFonts);
+		SetScale(OldScale);
+	}
+	E.Ui()->MapScreen();
 }
 
 void CXcEditorUi::Render()
@@ -305,26 +607,7 @@ void CXcEditorUi::Render()
 	if(E.m_Mode == MODE_LAYERS)
 	{
 		E.MapView()->Render(m_View);
-		RenderCoopTees();
-		// another map opened: the hints, the way and the heat map of the last one do not belong to it (a run on
-		// a map came with 312 hints left from another one)
-		if(m_SolveMapKey != E.Map()->m_aFilename)
-		{
-			m_SolveMapKey = E.Map()->m_aFilename;
-			m_vSolveHints.clear();
-			m_vSolvePath.clear();
-			m_vSolveHeat.clear();
-			m_SolveResult = {};
-			m_aSolveSummary[0] = '\0';
-			m_IdealRoute = {};
-			if(m_pTowerJob)
-				m_pTowerJob->m_Cancel = true;
-			m_pTowerJob.reset();
-			m_vTowerSpots.clear();
-		}
-		UpdateSolve();
-		RenderSolvePath();
-		RenderIdealRoute();
+		RenderMapExtras(m_View);
 		// Ctrl + right click on a tile picks its layer, again: the next layer with a tile there (like the classic editor)
 		if(E.LayerSelector()->SelectByTile())
 		{
@@ -416,93 +699,7 @@ void CXcEditorUi::Render()
 		m_PaletteSelected = 0;
 	}
 
-	// ---- the new panels
-	if(m_Gui.IsReady())
-	{
-		m_Gui.MakeCurrent();
-		const SFonts OldFonts = Fonts();
-		const float OldScale = XcUi::Scale();
-		UpdateFonts();
-		// the classic editor owns the mouse while it drags something, a popup of it is hovered or a dialog is open
-		const bool ClassicBusy = !DialogOpen() && ((E.m_Dialog != DIALOG_NONE && E.m_Dialog != DIALOG_FILE) || E.Ui()->IsPopupHovered() || (!m_WantsMouse && !E.Ui()->CheckActiveItem(nullptr)));
-		const vec2 Mouse = ClassicBusy ? vec2(-100000.0f, -100000.0f) : E.Ui()->UpdatedMousePos();
-		m_Gui.NewFrame(std::min(E.Client()->RenderFrameTime(), 0.1f), ClassicBusy ? Mouse : Mouse + m_HeldOffset);
-		m_DragThisFrame = false;
-		// a window that closes itself on Esc this frame must still keep the Esc from the editor
-		const bool PopupOpenAtStart = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
-
-		if(Gui)
-		{
-			RenderTopBar();
-			RenderLeftPanel();
-			if(m_ShowProperties)
-				RenderRightPanel();
-			if(!Dock)
-				m_SettingsDockOpen = false;
-			if(Dock)
-			{
-				RenderDockFrame();
-				if(E.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_SERVER_SETTINGS)
-					RenderServerSettingsDock();
-				else
-					m_SettingsDockOpen = false;
-				if(E.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_HISTORY)
-					RenderHistoryDock();
-				if(E.m_ActiveExtraEditor == CEditor::EXTRAEDITOR_ENVELOPES)
-					RenderEnvelopesDock();
-			}
-			RenderStatusBar();
-			RenderPanelSplitters();
-		}
-		if(Gui && E.m_Mode == MODE_LAYERS && !E.m_ShowPicker)
-			RenderCapsule();
-		if(Gui)
-			RenderCoopCursors();
-		if(m_PaletteOpen)
-			RenderPalette();
-		RenderMapDetails();
-		RenderThemes();
-		RenderAutomapBuilder();
-		RenderDepthDialog();
-		if(!m_pAutomap)
-			RenderWiki(); // over the builder it is drawn inside the builder's window
-		RenderTuneZones();
-		RenderCoop();
-		RenderFileDialog();
-		RenderEventDialog();
-		RenderMessages();
-
-		const ImGuiIO &Io = ImGui::GetIO();
-		m_WantsMouse = Io.WantCaptureMouse && !ClassicBusy;
-		// hints for the bot: clicks on the map add and remove them instead of drawing
-		if(m_HintMode && E.m_Mode == MODE_LAYERS && !Io.WantCaptureMouse && E.Ui()->MouseInside(&m_View))
-		{
-			if(ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-				m_vSolveHints.push_back(E.MapView()->MouseWorldPos());
-			else if(ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !m_vSolveHints.empty())
-				m_vSolveHints.pop_back();
-			// only the left and right buttons: the wheel and the middle button still zoom and move the map
-			if(ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right))
-				m_WantsMouse = true;
-		}
-		HandleTyping();
-		// Esc closes the menus and stops typing before it can close the editor
-		if(PopupOpenAtStart || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) || m_Typing || m_TypingLastFrame)
-			E.Ui()->ConsumeHotkey(CUi::HOTKEY_ESCAPE);
-		m_TypingLastFrame = m_Typing;
-		// a number is being dragged: hold the mouse from the next move on; let it go when the drag ends
-		m_HoldMouse = m_DragThisFrame;
-		if(!m_HoldMouse)
-			m_HeldOffset = vec2(0.0f, 0.0f);
-		// the notices (the bot, saving...) over the editor: the game HUD that shows them is not drawn here, so they
-		// came up only after leaving the editor
-		if(XcUi::HasToasts())
-			XcUi::RenderToasts(ImGui::GetForegroundDrawList(), ImGui::GetIO().DisplaySize, E.Client()->GlobalTime(), 1.0f, m_Gui.Fonts().m_pLabel, m_Gui.Fonts().m_pSmall);
-		m_Gui.Render();
-		SetFonts(OldFonts);
-		SetScale(OldScale);
-	}
-	E.Ui()->MapScreen();
+	RenderPanels(Gui, Dock, false);
 
 	// ---- the classic extra editors in the dock under the map
 	E.RenderPressedKeys(m_View);
@@ -701,22 +898,10 @@ void CXcEditorUi::RenderTopBar()
 	Right -= S(8.0f) + ButtonSize;
 	ImGui::SetCursorScreenPos(ImVec2(Right, Mid - ButtonSize * 0.5f));
 	// editing together: everyone plays the tab on the host's local server
-	const bool PlayTogether = m_Coop.State() == CXcCoop::STATE_ONLINE && m_Coop.MapId(E.Map()) != 0;
-	if(IconButton("##test", FontIcon::PLAY, PlayTogether ? Tr("Play this map together: the host starts a local server, everyone joins") : Tr("Play the map on a local server"), m_Coop.PlayStarting(), PlayTogether || !E.m_QuickActionTestMapLocally.Disabled(), ButtonSize))
+	const bool Together = PlayTogether();
+	if(IconButton("##test", FontIcon::PLAY, Together ? Tr("Play this map together: the host starts a local server, everyone joins") : Tr("Play the map on a local server"), m_Coop.PlayStarting(), Together || !E.m_QuickActionTestMapLocally.Disabled(), ButtonSize))
 	{
-		if(PlayTogether)
-			m_Coop.RequestPlay();
-		else
-		{
-			E.m_QuickActionTestMapLocally.Call();
-			// alone: the saved map is played, the blocks drawn from now on go to the server live
-			if(const char *pName = str_startswith(E.Map()->m_aFilename, "maps/"))
-			{
-				char aMapName[IO_MAX_PATH_LENGTH];
-				fs_split_file_extension(pName, aMapName, sizeof(aMapName));
-				m_Live.Start(E.Map(), 0, aMapName);
-			}
-		}
+		TestMap();
 	}
 	// the size of the interface: a chip with the percent, a click opens − / + and the presets
 	{
@@ -945,42 +1130,7 @@ float CXcEditorUi::RenderMenus(float x, float Mid)
 				{
 					if(ImGui::BeginMenu(Tr("Bot")))
 					{
-						if(ImGui::MenuItem(Tr("Find the way to the finish"), nullptr, false, !m_pSolveJob))
-							StartSolve();
-						if(ImGui::MenuItem(Tr("Find the way, soft check (short touches of freeze are forgiven)"), nullptr, false, !m_pSolveJob))
-							StartSolve(true);
-						if(ImGui::MenuItem(Tr("Ideal route through the hints (no physics, just the line)")))
-							StartIdealRoute();
-						if(!m_IdealRoute.m_vPath.empty() && ImGui::MenuItem(Tr("Hide the ideal route")))
-							m_IdealRoute = {};
-						// always in the menu (greyed out when idle), so the items below never move under the mouse
-						if(ImGui::MenuItem(Tr("Stop"), nullptr, false, m_pSolveJob != nullptr || m_pTowerJob != nullptr))
-						{
-							if(m_pSolveJob)
-								m_pSolveJob->m_Cancel = true;
-							if(m_pTowerJob)
-								m_pTowerJob->m_Cancel = true;
-						}
-						if(ImGui::MenuItem(Tr("Place hints (left click adds, right click removes)"), nullptr, m_HintMode))
-							m_HintMode = !m_HintMode;
-						if(!m_vSolveHints.empty() && ImGui::MenuItem(Tr("Clear the hints")))
-							m_vSolveHints.clear();
-						if(ImGui::MenuItem(Tr("Open the folder with its log (bot_log.txt)")))
-						{
-							char aFolder[IO_MAX_PATH_LENGTH];
-							E.Storage()->CreateFolder("xclient", IStorage::TYPE_SAVE);
-							E.Storage()->GetCompletePath(IStorage::TYPE_SAVE, "xclient", aFolder, sizeof(aFolder));
-							E.Client()->ViewFile(aFolder);
-						}
-						if(ImGui::MenuItem(Tr("Heat map"), nullptr, m_ShowHeat, !m_SolveResult.m_vDifficulty.empty()))
-							m_ShowHeat = !m_ShowHeat;
-						// the tower check runs by itself after each run; the marks only when asked for
-						if(m_pTowerJob)
-							ImGui::MenuItem(Tr("Checking for tower skips..."), nullptr, false, false);
-						else if(ImGui::MenuItem(Tr("Show tower skips"), nullptr, m_ShowTowers, !m_vTowerSpots.empty()))
-							m_ShowTowers = !m_ShowTowers;
-						if(!m_vSolvePath.empty() && ImGui::MenuItem(Tr("Hide the way")))
-							m_vSolvePath.clear();
+						RenderKogTools();
 						ImGui::EndMenu();
 					}
 					ImGui::EndMenu();
@@ -994,7 +1144,7 @@ float CXcEditorUi::RenderMenus(float x, float Mid)
 				if(ImGui::MenuItem(Tr("Editor settings...")))
 				{
 					static SPopupMenuId s_PopupMenuSettingsId;
-					E.Ui()->DoPopupMenu(&s_PopupMenuSettingsId, Min.x / UiToPixels(), m_TopHeight / UiToPixels(), 280.0f, 148.0f, &E, CEditor::PopupMenuSettings);
+					E.Ui()->DoPopupMenu(&s_PopupMenuSettingsId, Min.x / UiToPixels(), m_TopHeight / UiToPixels(), 280.0f, 178.0f, &E, CEditor::PopupMenuSettings);
 				}
 				break;
 			case 4: // layer
@@ -2003,9 +2153,7 @@ void CXcEditorUi::RenderCapsule()
 			str_format(aId, sizeof(aId), "##tool%d", Tool);
 			if(IconButton(aId, pIcon, Tr(pHint), !m_QuadPen && E.m_XcTool == Tool, true, Button))
 			{
-				if(m_QuadPen)
-					ToggleQuadPen();
-				E.m_XcTool = Tool;
+				SelectTool(Tool);
 			}
 			ImGui::SameLine();
 		}

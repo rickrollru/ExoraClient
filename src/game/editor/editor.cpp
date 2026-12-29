@@ -721,17 +721,7 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 			ToolbarBottom.VSplitLeft(5.0f, nullptr, &ToolbarBottom);
 		}
 
-		// brush picker button
-		{
-			ToolbarBottom.VSplitLeft(25.0f, &Button, &ToolbarBottom);
-			const int Checked = m_QuickActionBrushPicker.Disabled() ? -1 : (m_ShowPicker ? 1 : 0);
-			if(DoButton_FontIcon(&m_QuickActionBrushPicker, FontIcon::BRUSH, Checked, &Button, BUTTONFLAG_LEFT, m_QuickActionBrushPicker.Description(), IGraphics::CORNER_ALL))
-			{
-				m_QuickActionBrushPicker.Call();
-			}
-			ToolbarBottom.VSplitLeft(5.0f, nullptr, &ToolbarBottom);
-		}
-
+		// XClient: the tile picker stays on Space and in the Exora menu.
 		// tile manipulation
 		{
 			// do tele/tune/switch/speedup button
@@ -825,6 +815,43 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 				(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Input()->KeyPress(KEY_D) && ModPressed && !ShiftPressed))
 				m_BrushDrawDestructive = !m_BrushDrawDestructive;
 			ToolbarBottom.VSplitLeft(5.0f, &Button, &ToolbarBottom);
+		}
+		// XClient: keep layer-specific controls first and the canvas swatches on the right.
+		if(m_GuiActive && !XcNewUi())
+		{
+			if(ToolbarBottom.w >= 160.0f)
+			{
+				CUIRect Colors;
+				ToolbarBottom.VSplitRight(154.0f, &ToolbarBottom, &Colors);
+				XcCanvasControls(Colors);
+			}
+			static int s_Gores, s_Pen;
+			if(ToolbarBottom.w >= 135.0f)
+			{
+				ToolbarBottom.VSplitLeft(60.0f, &Button, &ToolbarBottom);
+				if(DoButton_Editor(&s_Gores, "Gores", m_XcGoresBrush, &Button, BUTTONFLAG_LEFT, XcUi::Tr("Gores brush")))
+					m_XcUi.ToggleGoresBrush();
+				ToolbarBottom.VSplitLeft(5.0f, nullptr, &ToolbarBottom);
+				ToolbarBottom.VSplitLeft(65.0f, &Button, &ToolbarBottom);
+				if(DoButton_Editor(&s_Pen, XcUi::Tr("Quad Pen"), m_XcUi.QuadPenActive(), &Button, BUTTONFLAG_LEFT, XcUi::Tr("Left click adds points, right click fills, Escape cancels")))
+					m_XcUi.ToggleQuadPen();
+			}
+			// XClient: wider windows get direct access without taking over any classic keys.
+			if(!XcPhotoshopLayout() && ToolbarBottom.w >= XC_NUM_TOOLS * 23.0f + 5.0f)
+			{
+				static int s_aTools[XC_NUM_TOOLS];
+				ToolbarBottom.VSplitLeft(5.0f, nullptr, &ToolbarBottom);
+				for(int Tool = 0; Tool < XC_NUM_TOOLS; ++Tool)
+				{
+					const char *pIcon, *pName, *pHint;
+					XcToolInfo(Tool, &pIcon, &pName, &pHint);
+					ToolbarBottom.VSplitLeft(21.0f, &Button, &ToolbarBottom);
+					ToolbarBottom.VSplitLeft(2.0f, nullptr, &ToolbarBottom);
+					const bool Selected = !m_XcUi.QuadPenActive() && m_XcTool == Tool;
+					if(DoButton_FontIcon(&s_aTools[Tool], pIcon, Selected, &Button, BUTTONFLAG_LEFT, XcUi::Tr(pName), IGraphics::CORNER_ALL, 10.0f))
+						m_XcUi.SelectTool(Tool);
+				}
+			}
 		}
 	}
 }
@@ -3490,12 +3517,27 @@ void CEditor::ShowFileDialogError(const char *pFormat, ...)
 void CEditor::RenderModebar(CUIRect View)
 {
 	CUIRect Mentions, IngameMoved, ModeButtons, ModeButton;
+	const float ModeHeight = View.h;
 	View.HSplitTop(12.0f, &Mentions, &View);
 	View.HSplitTop(12.0f, &IngameMoved, &View);
 	View.HSplitBottom(22.0f, nullptr, &ModeButtons);
-	const float Width = m_ToolBoxWidth - 5.0f;
+	const float Width = std::min(View.w, m_ToolBoxWidth - 5.0f); // XClient
 	ModeButtons.VSplitLeft(Width, &ModeButtons, nullptr);
 	const float ButtonWidth = Width / 3;
+
+	// XClient: reuse the notification space only when both rows are idle.
+	if(!XcPhotoshopLayout() && ModeHeight >= 46.0f && !m_Mentions && !m_IngameMoved)
+	{
+		CUIRect Save, Play;
+		CUIRect Actions = {View.x, Mentions.y, Width, 22.0f};
+		Actions.VSplitMid(&Save, &Play, 3.0f);
+		static int s_Save, s_Play;
+		if(DoButton_Editor(&s_Save, XcUi::Tr("Save"), Map()->m_Modified, &Save, BUTTONFLAG_LEFT, m_QuickActionSave.Description()) && !m_QuickActionSave.Disabled())
+			m_QuickActionSave.Call();
+		const bool CanPlay = m_XcUi.PlayTogether() || !m_QuickActionTestMapLocally.Disabled();
+		if(DoButton_Editor(&s_Play, XcUi::Tr("Test map"), CanPlay ? 0 : -1, &Play, BUTTONFLAG_LEFT, m_QuickActionTestMapLocally.Description()) && CanPlay)
+			m_XcUi.TestMap();
+	}
 
 	// mentions
 	if(m_Mentions)
@@ -3584,7 +3626,15 @@ void CEditor::RenderStatusbar(CUIRect View, CUIRect *pTooltipRect)
 void CEditor::RenderTooltip(CUIRect TooltipRect)
 {
 	if(str_comp(m_aTooltip, "") == 0)
+	{
+		// XClient: keep coordinates visible in the space freed by the brush instructions.
+		char aTime[6], aInfo[192];
+		str_timestamp_format(aTime, sizeof(aTime), "%H:%M");
+		const vec2 Pos = MapView()->MouseWorldPos() / 32.0f;
+		str_format(aInfo, sizeof(aInfo), "X: %.1f, Y: %.1f, Z: %.1f, T: %.1f, A: %.1f, G: %i  %s", Pos.x, Pos.y, MapView()->Zoom()->GetValue(), Map()->m_EnvelopeEvaluator.m_AnimateTime * Map()->m_EnvelopeEvaluator.m_AnimateSpeed, Map()->m_EnvelopeEvaluator.m_AnimateSpeed, MapView()->MapGrid()->Factor(), aTime);
+		Ui()->DoLabel(&TooltipRect, aInfo, 10.0f, TEXTALIGN_ML);
 		return;
+	}
 
 	char aBuf[256];
 	if(m_pUiGotContext && m_pUiGotContext == Ui()->HotItem())
@@ -3685,10 +3735,24 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 	if(DoButton_Ex(&s_SettingsButton, "Settings", XcEditorStyle::Enabled() ? 11 : 0, &SettingsButton, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_ML))
 	{
 		static SPopupMenuId s_PopupMenuSettingsId;
-		Ui()->DoPopupMenu(&s_PopupMenuSettingsId, SettingsButton.x, SettingsButton.y + SettingsButton.h - 1.0f, 280.0f, XcEditorStyle::Enabled() ? 162.0f : 148.0f, this, PopupMenuSettings, PopupProperties); // XClient: +1 row
+		Ui()->DoPopupMenu(&s_PopupMenuSettingsId, SettingsButton.x, SettingsButton.y + SettingsButton.h - 1.0f, 280.0f, XcEditorStyle::Enabled() ? 178.0f : 164.0f, this, PopupMenuSettings, PopupProperties); // XClient: +1 row
 	}
 
-	CUIRect Info, Help, Close;
+	// XClient: keep the classic toolbar, expose the optional tools next to Settings.
+	static int s_aExtras[3];
+	const char *apNames[] = {"Exora", "KoG", XcUi::Tr("Co-op")};
+	using Menu = CXcEditorUi::EClassicMenu;
+	const Menu aMenus[] = {Menu::EXORA, Menu::KOG, Menu::COOP};
+	for(int i = 0; i < 3; ++i)
+	{
+		CUIRect Button;
+		MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
+		MenuBar.VSplitLeft(50.0f, &Button, &MenuBar);
+		if(DoButton_Ex(&s_aExtras[i], apNames[i], XcEditorStyle::Enabled() ? 11 : 0, &Button, BUTTONFLAG_LEFT, i == 2 ? XcUi::Tr("Edit together") : nullptr, IGraphics::CORNER_T, EditorFontSizes::MENU, TEXTALIGN_MC))
+			m_XcUi.OpenClassicMenu(aMenus[i], vec2(Button.x, Button.y + Button.h));
+	}
+
+	CUIRect Help, Close;
 	MenuBar.VSplitLeft(5.0f, nullptr, &MenuBar);
 	MenuBar.VSplitRight(15.0f, &MenuBar, &Close);
 	MenuBar.VSplitRight(5.0f, &MenuBar, nullptr);
@@ -3697,14 +3761,6 @@ void CEditor::RenderMenubar(CUIRect MenuBar)
 	CUIRect XcGuide;
 	MenuBar.VSplitRight(5.0f, &MenuBar, nullptr);
 	MenuBar.VSplitRight(XcEditorStyle::Enabled() ? 50.0f : 0.0f, &MenuBar, &XcGuide);
-	MenuBar.VSplitRight(5.0f, &Info, nullptr);
-
-	char aTimeStr[6];
-	str_timestamp_format(aTimeStr, sizeof(aTimeStr), "%H:%M");
-
-	char aBuf[256];
-	str_format(aBuf, sizeof(aBuf), "X: %.1f, Y: %.1f, Z: %.1f, T: %.1f, A: %.1f, G: %i  %s", MapView()->MouseWorldPos().x / 32.0f, MapView()->MouseWorldPos().y / 32.0f, MapView()->Zoom()->GetValue(), Map()->m_EnvelopeEvaluator.m_AnimateTime * Map()->m_EnvelopeEvaluator.m_AnimateSpeed, Map()->m_EnvelopeEvaluator.m_AnimateSpeed, MapView()->MapGrid()->Factor(), aTimeStr);
-	Ui()->DoLabel(&Info, aBuf, 10.0f, TEXTALIGN_MR);
 
 	static int s_XcGuideButton = 0;
 	if(XcEditorStyle::Enabled() && DoButton_Editor(&s_XcGuideButton, XcUi::Tr("Guide"), m_XcGuideOpen ? 1 : 0, &XcGuide, BUTTONFLAG_LEFT, "What every part of the editor does, step by step"))
@@ -3759,6 +3815,7 @@ void CEditor::Render()
 		return;
 	}
 
+	m_XcUi.BackgroundUpdate(); // XClient: apply shared map changes before rendering.
 	// basic start
 	Graphics()->Clear(0.0f, 0.0f, 0.0f);
 	CUIRect View = *Ui()->Screen();
@@ -3772,7 +3829,7 @@ void CEditor::Render()
 	str_copy(m_aTooltip, "");
 
 	// render checker
-	RenderBackground(View, m_CheckerTexture, XcEditorStyle::CheckerSize(), XcEditorStyle::CheckerBrightness()); // XClient: like the Photoshop transparency grid
+	XcRenderCanvas(View); // XClient
 
 	UpdateBrushPicker();
 
@@ -3782,7 +3839,7 @@ void CEditor::Render()
 	if(m_GuiActive)
 	{
 		View.HSplitTop(20.0f, &MenuBar, &View);
-		View.HSplitTop(78.0f, &ToolBar, &View);
+		View.HSplitTop(53.0f, &ToolBar, &View); // XClient: map tabs share the menu row.
 		// XClient: Photoshop layout, tools on the left, layers on the right
 		m_XcFloatingTools = {0.0f, 0.0f, 0.0f, 0.0f};
 		if(XcPhotoshopLayout())
@@ -3809,8 +3866,12 @@ void CEditor::Render()
 			View.HSplitBottom(m_aExtraEditorSplits[(int)m_ActiveExtraEditor], &View, &ExtraEditor);
 		// XClient: places the guide points at
 		m_aXcZones[XC_ZONE_MENU] = MenuBar;
-		ToolBar.HSplitTop(22.0f, &m_aXcZones[XC_ZONE_TABS], &m_aXcZones[XC_ZONE_TOOLBAR]);
-		m_aXcZones[XC_ZONE_TABS].VSplitLeft(m_ToolBoxWidth, nullptr, &m_aXcZones[XC_ZONE_TABS]);
+		m_aXcZones[XC_ZONE_TOOLBAR] = ToolBar;
+		CUIRect Tabs = MenuBar;
+		Tabs.Margin(2.0f, &Tabs);
+		Tabs.VSplitLeft(360.0f, nullptr, &Tabs); // File, Tools, Settings and three Exora actions
+		Tabs.VSplitRight(XcEditorStyle::Enabled() ? 100.0f : 50.0f, &Tabs, nullptr);
+		m_aXcZones[XC_ZONE_TABS] = Tabs;
 		m_aXcZones[XC_ZONE_TOOLBOX] = ToolBox;
 		m_aXcZones[XC_ZONE_VIEW] = View;
 		m_aXcZones[XC_ZONE_STATUS] = StatusBar;
@@ -3827,7 +3888,10 @@ void CEditor::Render()
 
 	//	a little hack for now
 	if(m_Mode == MODE_LAYERS)
+	{
 		MapView()->Render(View);
+		m_XcUi.RenderMapExtras(View); // XClient
+	}
 
 	if(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr)
 	{
@@ -3881,8 +3945,17 @@ void CEditor::Render()
 			if(m_XcFloatingTools.w <= 0.0f) // a floating strip draws its own panel over the map
 				RenderBackground(XcToolStrip, g_pData->m_aImages[IMAGE_BACKGROUND_NOISE].m_Id, BackgroundScale, BackgroundBrightness);
 		}
+		else if(ToolBar.w < 680.0f)
+		{
+			// XClient: keep the toolbar clear even in a square window.
+			ToolBox.HSplitTop(49.0f, &ModeBar, &ToolBox);
+			ToolBox.HSplitTop(4.0f, nullptr, &ToolBox);
+		}
 		else
-			ToolBar.VSplitLeft(m_ToolBoxWidth, &ModeBar, &ToolBar);
+		{
+			// 522 units of controls plus the pipette and at least one saved color.
+			ToolBar.VSplitLeft(std::min(m_ToolBoxWidth, ToolBar.w - 580.0f), &ModeBar, &ToolBar);
+		}
 
 		RenderBackground(StatusBar, g_pData->m_aImages[IMAGE_BACKGROUND_NOISE].m_Id, BackgroundScale, BackgroundBrightness);
 		// XClient: thin lines between the panels, like in Photoshop
@@ -3904,10 +3977,7 @@ void CEditor::Render()
 
 	// do the toolbar
 	{
-		CUIRect MapTabs;
-		ToolBar.HSplitTop(20.0f, &MapTabs, &ToolBar);
-		ToolBar.HSplitTop(5.0f, nullptr, &ToolBar);
-		DoMapTabs(MapTabs);
+		DoMapTabs(m_GuiActive ? m_aXcZones[XC_ZONE_TABS] : ToolBar); // XClient
 		if(m_Mode == MODE_LAYERS)
 			DoToolbarLayers(ToolBar);
 		else if(m_Mode == MODE_IMAGES)
@@ -3916,7 +3986,7 @@ void CEditor::Render()
 			DoToolbarSounds(ToolBar);
 	}
 
-	if(m_Dialog == DIALOG_NONE)
+	if(m_Dialog == DIALOG_NONE && !m_XcUi.ClassicBusy())
 	{
 		const bool ModPressed = Input()->ModifierIsPressed();
 		const bool ShiftPressed = Input()->ShiftIsPressed();
@@ -4070,7 +4140,7 @@ void CEditor::Render()
 		m_PopupEventWasActivated = true;
 	}
 
-	if(m_Dialog == DIALOG_NONE && !Ui()->IsPopupHovered() && Ui()->MouseInside(&View))
+	if(!m_XcUi.ClassicBusy() && m_Dialog == DIALOG_NONE && !Ui()->IsPopupHovered() && Ui()->MouseInside(&View))
 	{
 		// handle zoom hotkeys
 		if(CLineInput::GetActiveInput() == nullptr)
@@ -4133,6 +4203,7 @@ void CEditor::Render()
 	m_FileBrowser.Render();
 	m_Prompt.Render();
 	m_FontTyper.Render();
+	m_XcUi.RenderClassicOverlay(View); // XClient
 	XcRenderGuide(); // XClient
 
 	MapView()->UpdateZoom();
@@ -4952,12 +5023,12 @@ void CEditor::OnUpdate()
 	{
 		Ui()->ConvertMouseMove(&CursorRel.x, &CursorRel.y, CursorType);
 		MouseAxisLock(CursorRel);
-		if(XcNewUi() && m_XcUi.HoldsMouse()) // XClient: dragging a number keeps the mouse in place
+		if(m_XcUi.HoldsMouse()) // XClient: dragging a number keeps the mouse in place
 			m_XcUi.OnHeldMouseMove(CursorRel);
 		else
 		{
 			Ui()->OnCursorMove(CursorRel.x, CursorRel.y);
-			if(XcNewUi()) // XClient
+			if(XcNewUi() || m_XcUi.ClassicInput()) // XClient
 				m_XcUi.OnMouseMove(Ui()->UpdatedMousePos());
 		}
 	}
@@ -4979,8 +5050,10 @@ void CEditor::OnUpdate()
 
 void CEditor::OnInput(const IInput::CEvent &Event)
 {
-	if(XcNewUi()) // XClient: the new panels see every event, the editor too
+	if(XcNewUi() || m_XcUi.ClassicInput()) // XClient
 		m_XcUi.OnInput(Event);
+	if(!XcNewUi() && m_XcUi.ClassicBusy() && !(Event.m_Flags & IInput::FLAG_RELEASE))
+		return;
 	if(m_Dialog == DIALOG_NONE && CLineInput::GetActiveInput() == nullptr && Event.m_Key == KEY_F1)
 	{
 		if((Event.m_Flags & IInput::FLAG_PRESS) != 0 && (Event.m_Flags & IInput::FLAG_REPEAT) == 0)
@@ -5028,9 +5101,15 @@ void CEditor::OnRender()
 	m_pUiGotContext = nullptr;
 	Ui()->StartCheck();
 
+	// XClient: a modal Exora tool owns input until it closes.
+	const bool BlockClassic = !XcNewUi() && m_XcUi.ClassicBusy() && Ui()->Enabled();
+	if(BlockClassic)
+		Ui()->SetEnabled(false);
 	Ui()->Update();
-
-	Ui()->DoBackButton();
+	if(BlockClassic)
+		Ui()->SetEnabled(true);
+	else
+		Ui()->DoBackButton();
 
 	Render();
 
@@ -5073,14 +5152,12 @@ void CEditor::OnWindowResize()
 // XClient: editing together and live editing while the editor is closed (playing the map)
 void CEditor::XcBackgroundUpdate()
 {
-	if(XcNewUi())
-		m_XcUi.BackgroundUpdate();
+	m_XcUi.BackgroundUpdate();
 }
 
 void CEditor::XcRenderInGame()
 {
-	if(XcNewUi())
-		m_XcUi.RenderInGame();
+	m_XcUi.RenderInGame();
 }
 
 void CEditor::OnClose()

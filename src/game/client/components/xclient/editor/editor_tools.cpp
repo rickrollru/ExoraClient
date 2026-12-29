@@ -188,9 +188,9 @@ void CEditor::XcRenderToolStrip(CUIRect Strip)
 
 bool CEditor::XcDoMapTool(vec2 WorldPos, bool Inside)
 {
-	if(XcNewUi() && !m_ShowPicker && m_XcUi.DoQuadPen(WorldPos))
+	if(!m_ShowPicker && (m_XcUi.PlacingHints() || m_XcUi.DoQuadPen(WorldPos)))
 		return true;
-	if(!XcPhotoshopLayout() || m_XcTool == XC_TOOL_BRUSH || m_ShowPicker)
+	if(m_XcTool == XC_TOOL_BRUSH || m_ShowPicker)
 		return false;
 	// Ctrl + mouse keeps panning like in the classic editor
 	if(Input()->ModifierIsPressed())
@@ -224,7 +224,7 @@ bool CEditor::XcDoMapTool(vec2 WorldPos, bool Inside)
 	std::vector<std::shared_ptr<CLayerTiles>> vLayers = SelectedTileLayers(Map());
 	if(vLayers.empty())
 	{
-		str_copy(m_aTooltip, XcUi::Tr("Select a tile layer on the right to use this tool"));
+		str_copy(m_aTooltip, XcUi::Tr("Select a tile layer to use this tool"));
 		FinishStroke();
 		return true;
 	}
