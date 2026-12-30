@@ -6,6 +6,7 @@
 #include <base/color.h>
 #include <base/dbg.h>
 #include <base/math.h>
+#include <base/str.h>
 
 #include <engine/client/enums.h>
 #include <engine/demo.h>
@@ -1150,6 +1151,27 @@ inline bool CPlayers::IsPlayerInfoAvailable(int ClientId) const
 	       GameClient()->m_Snap.m_apPlayerInfos[ClientId] != nullptr;
 }
 
+// XClient: preview only on the frame copy. Keep the snapshot for normal server sync.
+static void XcPreviewLocalSkin(CGameClient *pGame, CTeeRenderInfo &Info, int Id, bool Dummy, bool TeamPlay)
+{
+	const auto &Current = pGame->m_aClients[Id];
+	const char *pName = Dummy ? g_Config.m_ClDummySkin : g_Config.m_ClPlayerSkin;
+	const bool Custom = Dummy ? g_Config.m_ClDummyUseCustomColor : g_Config.m_ClPlayerUseCustomColor;
+	const int Body = Dummy ? g_Config.m_ClDummyColorBody : g_Config.m_ClPlayerColorBody;
+	const int Feet = Dummy ? g_Config.m_ClDummyColorFeet : g_Config.m_ClPlayerColorFeet;
+	if(str_comp(pName, Current.m_aSkinName) != 0)
+	{
+		if(!CSkin::IsValidName(pName) || (!pGame->m_GameInfo.m_AllowXSkins && CSkins::IsSpecialSkin(pName)))
+			return;
+		const CSkin *pSkin = pGame->m_Skins.FindOrNullptr(pName);
+		if(!pSkin)
+			return;
+		Info.Apply(pSkin);
+	}
+	if(!TeamPlay && (Custom != Current.m_UseCustomColor || (Custom && (Body != Current.m_ColorBody || Feet != Current.m_ColorFeet))))
+		Info.ApplyColors(Custom, Body, Feet);
+}
+
 void CPlayers::OnRender()
 {
 	if(Client()->State() != IClient::STATE_ONLINE && Client()->State() != IClient::STATE_DEMOPLAYBACK)
@@ -1167,6 +1189,9 @@ void CPlayers::OnRender()
 		bool Frozen = false;
 		if(i == GameClient()->m_aLocalIds[0] || i == GameClient()->m_aLocalIds[1])
 		{
+			if(Client()->State() == IClient::STATE_ONLINE && !Client()->IsSixup())
+				XcPreviewLocalSkin(GameClient(), aRenderInfo[i], i, i == GameClient()->m_aLocalIds[1], IsTeamPlay);
+
 			if(GameClient()->m_aClients[i].m_Predicted.m_FreezeEnd != 0)
 				aRenderInfo[i].m_TeeRenderFlags |= TEE_EFFECT_FROZEN | TEE_NO_WEAPON;
 			if(GameClient()->m_aClients[i].m_Predicted.m_LiveFrozen)
