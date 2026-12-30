@@ -3169,6 +3169,7 @@ if(CLIENT)
     components/xclient/perf_detail.cpp
     components/xclient/perf_detail.h
     components/xclient/ui/menu_mapinfo.cpp
+    components/xclient/ui/menu_player_profile.cpp
     components/xclient/ui/menu_presets.cpp
     components/xclient/ui/menu_search.cpp
     components/xclient/ui/menu_servers.cpp

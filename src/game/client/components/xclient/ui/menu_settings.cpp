@@ -50,6 +50,8 @@ static const SBindEntry s_aBinds[] = {
 	{"Music: play / pause", "xc_music_play_pause"},
 	{"Music: next track", "xc_music_next"},
 	{"Music: previous track", "xc_music_prev"},
+	{"Stopwatch: start / pause", "xc_stopwatch"},
+	{"Stopwatch: reset", "xc_stopwatch_reset"},
 	{"Focus mode", "xc_focus"},
 	{"Friend under the crosshair", "xc_friend_aim"},
 	{"Visuals window", "xc_visuals"},
@@ -1211,6 +1213,23 @@ void CXcMenu::RenderSettingsHud()
 		ToggleRow(Tr("Weapons, jumps and states (ninja, jetpack...)"), "cl_showhud_ddrace", &g_Config.m_ClShowhudDDRace);
 		if(g_Config.m_ClShowhudDDRace)
 			ToggleRow(Tr("Jumps indicator"), "cl_showhud_jumps_indicator", &g_Config.m_ClShowhudJumpsIndicator);
+		ToggleRow(Tr("Stopwatch"), "xc_hud_stopwatch", &g_Config.m_XcHudStopwatch);
+		if(g_Config.m_XcHudStopwatch)
+		{
+			auto &Hud = GameClient()->m_XcHud;
+			char aTime[32];
+			Hud.StopwatchText(aTime, sizeof(aTime));
+			Description(aTime);
+			ImGui::PushID("stopwatch");
+			const float Half = (AvailWidth() - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+			if(Button(Hud.StopwatchRunning() ? Tr("Pause") : Tr("Start / resume"), true, Half))
+				Hud.ToggleStopwatch();
+			ImGui::SameLine();
+			if(Button(Tr("Reset"), false, Half))
+				Hud.ResetStopwatch();
+			ConfigSlider(Tr("Stopwatch size"), "xc_hud_stopwatch_scale", &g_Config.m_XcHudStopwatchScale, 50, 200, "%d%%");
+			ImGui::PopID();
+		}
 		ToggleRow(Tr("Timer"), "cl_showhud_timer", &g_Config.m_ClShowhudTimer);
 		ToggleRow(Tr("Checkpoint and finish times"), "xc_hud_classic_effects", &g_Config.m_XcHudClassicEffects);
 		if(g_Config.m_XcHudClassicEffects)
@@ -1293,6 +1312,8 @@ void CXcMenu::RenderSettingsHud()
 		if(!GameClient()->m_XcMusic.Supported())
 			Description(Tr("Not supported on this system"));
 		ToggleRow(Tr("Hide in the HUD when paused"), "xc_hud_music_autohide", &g_Config.m_XcHudMusicAutohide);
+		ToggleRow(Tr("Share track title and artist with other players"), "xc_share_track", &g_Config.m_XcShareTrack);
+		Description(Tr("Requires cosmetics sharing. The current track is public in the server roster."));
 		ToggleRow(Tr("Show the next track"), "xc_music_toasts", &g_Config.m_XcMusicToasts);
 		Description(Tr("Keys for play, next and previous are in Controls > Key binds"));
 		EndCard();

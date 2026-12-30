@@ -30,6 +30,7 @@ public:
 	bool HasRemote(int ClientId) const;
 	// the player plays Exora Client (the service saw him on this server), for the icon next to his name
 	bool IsExora(int ClientId) const;
+	const char *Track(int ClientId) const;
 	// what the service says, for the menu
 	const char *Status() const;
 	int NumSeen() const { return m_NumRemote; }
@@ -69,6 +70,8 @@ private:
 	{
 		std::string m_Name;
 		std::string m_Hash;
+		std::string m_Track;
+		int64_t m_TrackUntil = 0;
 	};
 	using TBundle = std::map<std::string, long long>;
 

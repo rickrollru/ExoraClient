@@ -40,7 +40,7 @@ HASH_RE = re.compile(r"^[0-9a-f]{8,64}$")
 SERVER_RE = re.compile(r"^[0-9a-fA-F.:\[\]]{3,64}$")
 
 lock = threading.Lock()
-presence = {}  # server address -> {client id: (player number, name, set hash, time)}
+presence = {}  # server address -> {client id: (player number, name, set hash, time, optional track)}
 rates = {}  # remote address -> [window start, count]
 seen = {}  # client id -> time of the last beat: how many play now, in memory only
 new_ids = {}  # remote address -> [hour start, new ids]
@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
 			now = time.time()
 			with lock:
 				players = presence.get(addr, {})
-				out = [{"cid": p[0], "name": p[1], "hash": p[2]} for p in players.values() if now - p[3] < PRESENCE_TTL]
+				out = [{"cid": p[0], "name": p[1], "hash": p[2], "track": p[4]} for p in players.values() if now - p[3] < PRESENCE_TTL]
 			return self.reply(200, {"players": out})
 		if url.path == "/v1/servers":
 			# where Exora players are now: {server key: [names]} (the browser filter "Exora")
@@ -164,6 +164,9 @@ class Handler(BaseHTTPRequestHandler):
 			name = str(msg.get("name") or "")[:16]
 			h = str(msg.get("hash") or "")
 			bundle = msg.get("bundle")
+			track = msg.get("track", "")
+			if not isinstance(track, str) or not track.isprintable() or len(track) > 160:
+				track = ""
 		except (ValueError, KeyError, TypeError):
 			return self.reply(400, {"error": "bad request"})
 		if not ID_RE.match(cid_id) or not SECRET_RE.match(secret) or (h and not HASH_RE.match(h)):
@@ -209,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
 			for players in presence.values():
 				players.pop(cid_id, None)
 			if SERVER_RE.match(addr) and 0 <= player < 128 and h and not need:
-				presence.setdefault(addr, {})[cid_id] = (player, name, h, now)
+				presence.setdefault(addr, {})[cid_id] = (player, name, h, now, track)
 			# forget servers nobody plays on any more
 			if len(presence) > 1000:
 				for key in [k for k, v in presence.items() if all(now - p[3] >= PRESENCE_TTL for p in v.values())]:

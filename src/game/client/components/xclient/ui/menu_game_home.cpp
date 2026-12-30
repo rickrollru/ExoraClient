@@ -46,6 +46,11 @@ bool CXcMenu::GameHome() const
 
 bool CXcMenu::GameHomeEscape()
 {
+	if(m_GameMapCard && m_PlayerPanel && m_ProfileId >= 0)
+	{
+		OpenPlayerProfile(-1);
+		return true;
+	}
 	if(m_GameMapCard)
 	{
 		m_GameMapCard = false;
@@ -222,7 +227,8 @@ void CXcMenu::RenderGameHome(float Dt)
 			if(Clicked)
 			{
 				PlayUiSound(SOUND_CLICK);
-				m_GameMapCard = !m_GameMapCard;
+				m_GameMapCard = !m_GameMapCard || m_PlayerPanel;
+				m_PlayerPanel = false;
 				m_GamePopup = GAME_POPUP_NONE;
 			}
 		}
@@ -304,6 +310,7 @@ void CXcMenu::RenderGameHome(float Dt)
 			ACT_SETTINGS,
 			ACT_DEMOS,
 			ACT_EDITOR,
+			ACT_PROFILES,
 			ACT_VOTE,
 		};
 		struct SIcon
@@ -318,6 +325,7 @@ void CXcMenu::RenderGameHome(float Dt)
 			{XC_ICON_GEAR, Tr("Settings"), ACT_SETTINGS},
 			{XC_ICON_FILM, Tr("Demos"), ACT_DEMOS},
 			{XC_ICON_MAP, Tr("Map editor"), ACT_EDITOR},
+			{XC_ICON_USERS, Tr("View profile"), ACT_PROFILES},
 			{XC_ICON_CHECK, Tr("Vote"), ACT_VOTE},
 		};
 		const int Num = (int)std::size(aIcons);
@@ -330,7 +338,8 @@ void CXcMenu::RenderGameHome(float Dt)
 			ImGui::SetCursorScreenPos(ImVec2(x, y));
 			ImGui::PushID(i);
 			const bool Clicked = ImGui::InvisibleButton("##gh_icon", ImVec2(IconSize, IconSize)) && a > 0.5f;
-			const bool Selected = aIcons[i].m_Action == ACT_VOTE && m_GamePopup == GAME_POPUP_VOTE;
+			const bool Selected = (aIcons[i].m_Action == ACT_VOTE && m_GamePopup == GAME_POPUP_VOTE) ||
+				(aIcons[i].m_Action == ACT_PROFILES && m_GameMapCard && m_PlayerPanel);
 			const float Hover = Animate(ImGui::GetID("##h"), (ImGui::IsItemHovered() || Selected) ? 1.0f : 0.0f, 12.0f);
 			const float Press = Animate(ImGui::GetID("##p"), ImGui::IsItemActive() ? 1.0f : 0.0f, 22.0f);
 			const bool ShowName = ImGui::IsItemHovered();
@@ -367,6 +376,12 @@ void CXcMenu::RenderGameHome(float Dt)
 			case ACT_VISUALS: LeaveHome(PAGE_VISUALS); break;
 			case ACT_SETTINGS: LeaveHome(PAGE_SETTINGS); break;
 			case ACT_DEMOS: LeaveHome(PAGE_DEMOS); break;
+			case ACT_PROFILES:
+				m_GameMapCard = !m_GameMapCard || !m_PlayerPanel;
+				m_PlayerPanel = true;
+				m_GamePopup = GAME_POPUP_NONE;
+				OpenPlayerProfile(-1);
+				break;
 			case ACT_EDITOR:
 				m_GamePopup = GAME_POPUP_NONE;
 				m_GameMapCard = false;
@@ -589,17 +604,22 @@ void CXcMenu::RenderGameHome(float Dt)
 		const float Open = EaseOutQuart(Animate(ImGui::GetID("##gh_card_open"), m_GameMapCard ? 1.0f : 0.0f, 9.0f)) * (1.0f - Out);
 		if(Open > 0.005f)
 		{
-			const float W = std::min(S(400.0f), Avail.x - S(32.0f));
+			const float W = std::min(S(m_PlayerPanel ? 424.0f : 400.0f), Avail.x - S(32.0f));
 			const float Top = Origin.y + S(56.0f), Bottom = Origin.y + Avail.y - S(54.0f);
 			const ImVec2 Min(Origin.x + Avail.x - W + (1.0f - Open) * (W + S(40.0f)), Top);
 			const ImVec2 Max(Min.x + W, Bottom);
 			PanelRect(pDraw, Min, Max, S(18.0f), t.m_Panel);
 			ImGui::SetCursorScreenPos(ImVec2(Min.x + S(12.0f), Min.y + S(12.0f)));
 			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Open);
-			ImGui::BeginChild("##gh_card", ImVec2(W - S(24.0f), Bottom - Top - S(24.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
-			BeginCardGrid("##gh_card_grid", 1);
-			RenderMapInfoCard();
-			EndCardGrid();
+			ImGui::BeginChild(m_PlayerPanel ? "##profiles" : "##gh_card", ImVec2(W - S(24.0f), Bottom - Top - S(24.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+			if(m_PlayerPanel)
+				RenderPlayerProfiles();
+			else
+			{
+				BeginCardGrid("##gh_card_grid", 1);
+				RenderMapInfoCard();
+				EndCardGrid();
+			}
 			ImGui::EndChild();
 			ImGui::PopStyleVar();
 			if(MouseClicked && m_GameMapCard && Open > 0.9f && !ImGui::IsMouseHoveringRect(Min, Max))

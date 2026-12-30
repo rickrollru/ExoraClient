@@ -14,6 +14,7 @@ from server import KoG, sync_playwright
 
 CATALOG_TTL = 3600
 RANK_TTL = 300
+PLAYER = "\x00player:"
 DB = os.environ.get("KOG_CACHE", "maps.sqlite3")
 
 
@@ -37,12 +38,16 @@ class Cache:
     def save(self, key, value):
         body = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         with self.lock, self.db:
+            if key.startswith(PLAYER):
+                self.db.execute("DELETE FROM cache WHERE key IN (SELECT key FROM cache WHERE substr(cast(key as blob),1,1)=x'00' ORDER BY updated DESC LIMIT -1 OFFSET 499)")
             self.db.execute("INSERT OR REPLACE INTO cache VALUES (?, ?, ?)", (key, time.time(), body))
 
     def schedule(self, key):
         with self.lock:
             if key in self.pending:
                 return self.pending[key]
+            if len(self.retry) > 256:
+                self.retry = {k: t for k, t in self.retry.items() if t > time.monotonic()}
             if self.retry.get(key, 0) > time.monotonic():
                 return None
             event = threading.Event()
@@ -53,18 +58,24 @@ class Cache:
             self.pending[key] = event
             return event
 
+    def is_pending(self, key):
+        with self.lock:
+            return key in self.pending
+
     def finish(self, key, ok):
         with self.lock:
             if ok:
                 self.retry.pop(key, None)
             else:
-                self.retry[key] = time.monotonic() + 60
+                self.retry[key] = time.monotonic() + (60 if key else 900)
             self.pending.pop(key).set()
 
     def get(self, key, wait=32):
         data, stale = self.read(key)
         if data is not None and not stale:
             return data, False
+        if data is not None and not key and wait:
+            return data, True  # background catalog job refreshes stale snapshots
         event = self.schedule(key)
         # Keep the catalog fast when refreshing. For ranks, prefer a fresh
         # response, falling back to the last successful snapshot on failure.
@@ -80,7 +91,7 @@ def browser_worker(cache):
         browser = reader = None
         while True:
             try:
-                key = cache.jobs.get(timeout=180)
+                key = cache.jobs.get(timeout=45)
             except queue.Empty:
                 if browser:
                     browser.close()
@@ -91,9 +102,15 @@ def browser_worker(cache):
                 data, stale = cache.read(key)
                 if data is None or stale:
                     if not browser:
-                        browser = pw.chromium.launch(headless=False, chromium_sandbox=True)
-                        reader = KoG(browser.new_page())
-                    if key:
+                        browser = pw.chromium.launch(headless=False, chromium_sandbox=True,
+                                                     args=["--disable-gpu", "--disable-background-networking", "--window-size=800,600"])
+                        page = browser.new_page(viewport={"width": 800, "height": 600})
+                        # Only text and tables are used. Avoid decoding the entire map gallery.
+                        page.route(re.compile(r"\.(?:png|jpg|gif|webp|woff2?|ttf)(?:\?|$)", re.I), lambda route: route.abort())
+                        reader = KoG(page)
+                    if key.startswith(PLAYER):
+                        result = reader.player(key[len(PLAYER):])
+                    elif key:
                         # Reuse the validated catalog even after an idle browser
                         # restart. Only the hourly job needs the full maps page.
                         catalog, _ = cache.read("")
@@ -124,6 +141,17 @@ def browser_worker(cache):
 
 def handle(cache, path):
     url = urlsplit(path)
+    if url.path == "/v1/player":
+        names = parse_qs(url.query, keep_blank_values=True).get("name", [])
+        if len(names) != 1 or not names[0].strip() or len(names[0].encode()) > 16 or not names[0].isprintable():
+            return 400, {"error": "Expected a DDNet player name"}
+        key = PLAYER + names[0]
+        data, stale = cache.get(key, wait=8)
+        if not data and cache.is_pending(key):
+            return 202, {"pending": True}
+        if not data:
+            return 503, {"error": "Player unavailable"}
+        return 200, dict(data, stale=stale)
     if url.path not in ("/v1/maps", "/v1/map"):
         return 404, {"error": "Not found"}
     catalog, stale = cache.get("")
@@ -189,5 +217,5 @@ if __name__ == "__main__":
         api.cache = Cache(DB)
         api.worker = threading.Thread(target=browser_worker, args=(api.cache,), daemon=True)
         api.worker.start()
-        api.check_at = 0
+        api.check_at = time.monotonic() + 180 if api.cache.read("")[0] else 0
         api.serve_forever()

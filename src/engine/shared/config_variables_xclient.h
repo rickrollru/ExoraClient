@@ -168,6 +168,10 @@ MACRO_CONFIG_INT(XcHudWatermark, xc_hud_watermark, 1, 0, 1, CFGFLAG_CLIENT | CFG
 MACRO_CONFIG_INT(XcHudWatermarkX, xc_hud_watermark_x, 110, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: watermark position x")
 MACRO_CONFIG_INT(XcHudWatermarkY, xc_hud_watermark_y, 32, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: watermark position y")
 MACRO_CONFIG_INT(XcHudWatermarkScale, xc_hud_watermark_scale, 100, 50, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: watermark size")
+MACRO_CONFIG_INT(XcHudStopwatch, xc_hud_stopwatch, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Stopwatch")
+MACRO_CONFIG_INT(XcHudStopwatchX, xc_hud_stopwatch_x, 500, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Stopwatch X")
+MACRO_CONFIG_INT(XcHudStopwatchY, xc_hud_stopwatch_y, 205, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Stopwatch Y")
+MACRO_CONFIG_INT(XcHudStopwatchScale, xc_hud_stopwatch_scale, 100, 50, 200, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Stopwatch size")
 MACRO_CONFIG_INT(XcHudTimer, xc_hud_timer, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: race timer (replaces the classic one)")
 MACRO_CONFIG_INT(XcHudTimerX, xc_hud_timer_x, 500, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: timer position x")
 MACRO_CONFIG_INT(XcHudTimerY, xc_hud_timer_y, 98, 0, 1000, CFGFLAG_CLIENT | CFGFLAG_SAVE, "HUD: timer position y")
@@ -575,6 +579,7 @@ MACRO_CONFIG_INT(XcGlowOthers, xc_glow_others, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG
 
 // Music player (system media sessions: browser tabs, Spotify...)
 MACRO_CONFIG_INT(XcMusic, xc_music, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Music player: show and control what plays in the browser or a music app")
+MACRO_CONFIG_INT(XcShareTrack, xc_share_track, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Share track title and artist with other players")
 MACRO_CONFIG_INT(XcMusicToasts, xc_music_toasts, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Music player: a short note when the next track starts")
 MACRO_CONFIG_INT(XcLyrics, xc_lyrics, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Lyrics of the song in the music player, in time with it (from lrclib.net)")
 MACRO_CONFIG_INT(XcLyricsShow, xc_lyrics_show, 2, 0, 2, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Where the lyrics show (0 = a plate on the screen, 1 = words on the map around your tee, 2 = both)")

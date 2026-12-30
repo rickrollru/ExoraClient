@@ -143,3 +143,110 @@ void FormatRaceTime(float Seconds, char *pBuf, int BufSize)
 	else
 		str_format(pBuf, BufSize, "%02d:%02d.%02d", Minutes, Secs, Centi % 100);
 }
+
+bool ParsePlayerProfile(const json_value &Json, bool Kog, const char *pExpected, SXcPlayerProfile &Out)
+{
+	if(Json.type != json_object || !pExpected[0] || StringOr(Json["player"]) != pExpected)
+		return false;
+	SXcPlayerProfile Profile;
+	Profile.m_Player = pExpected;
+	const auto Count = [](const json_value &Value) {
+		return Value.type == json_array ? std::min<unsigned>(Value.u.array.length, 10000) : 0u;
+	};
+	const auto Int = [](const json_value &Value) {
+		return (int)std::clamp(NumberOr0(Value), -1000000000.0, 1000000000.0);
+	};
+	if(Kog)
+	{
+		if(Json["points"].type != json_integer || Json["finished"].type != json_array || Json["unfinished"].type != json_array)
+			return false;
+		Profile.m_Points = Int(Json["points"]);
+		Profile.m_Rank = Int(Json["rank"]);
+		Profile.m_Fixed = Int(Json["fixed"]);
+		Profile.m_Season = Int(Json["season"]);
+		Profile.m_Stale = Json["stale"].type == json_boolean && Json["stale"].u.boolean;
+		Profile.m_Duration = StringOr(Json["duration"]);
+		Profile.m_Fetched = StringOr(Json["fetched_at"]).substr(0, 16);
+		if(Profile.m_Fetched.size() > 10 && Profile.m_Fetched[10] == 'T')
+			Profile.m_Fetched[10] = ' ';
+		Profile.m_Skin = StringOr(Json["skin"]);
+		for(unsigned i = 0; i < Count(Json["aliases"]); ++i)
+		{
+			if(i)
+				Profile.m_Aliases += "  ·  ";
+			Profile.m_Aliases += StringOr(Json["aliases"][i]);
+		}
+		for(unsigned i = 0; i < std::min(Count(Json["labels"]), Count(Json["progress"])); ++i)
+			Profile.m_vProgress.emplace_back(StringOr(Json["labels"][i]), StringOr(Json["progress"][i]));
+		for(unsigned i = 0; i < Count(Json["partners"]); ++i)
+		{
+			const auto &Row = Json["partners"][i];
+			std::string Name, Detail;
+			for(unsigned j = 0; j < Count(Row); ++j)
+			{
+				const std::string Text = StringOr(Row[j]);
+				if(Name.empty())
+					Name = Text;
+				else if(!Text.empty())
+					Detail += (Detail.empty() ? "" : " · ") + Text;
+			}
+			if(!Name.empty())
+				Profile.m_vPartners.emplace_back(Name, Detail);
+		}
+		for(unsigned i = 0; i < Count(Json["finished"]); ++i)
+		{
+			const auto &Row = Json["finished"][i];
+			if(Count(Row) == 4)
+				Profile.m_vFinished.push_back({StringOr(*Row.u.array.values[0]), StringOr(Row[1u]), StringOr(Row[3u]), str_toint(StringOr(Row[2u]).c_str())});
+		}
+		for(unsigned i = 0; i < Count(Json["unfinished"]); ++i)
+			Profile.m_vMissing.push_back({StringOr(Json["unfinished"][i]), {}, {}, 0});
+	}
+	else
+	{
+		if(Json["points"].type != json_object || Json["types"].type != json_object)
+			return false;
+		Profile.m_Points = Int(Json["points"]["points"]);
+		Profile.m_Rank = Int(Json["points"]["rank"]);
+		Profile.m_Hours = Int(Json["hours_played_past_365_days"]);
+		const auto Time = [](const json_value &Value) {
+			char aTime[64];
+			FormatRaceTime((float)std::clamp(NumberOr0(Value), 0.0, 10000000.0), aTime, sizeof(aTime));
+			return std::string(aTime);
+		};
+		for(unsigned i = 0; i < Count(Json["favorite_partners"]); ++i)
+		{
+			const auto &Row = Json["favorite_partners"][i];
+			Profile.m_vPartners.emplace_back(StringOr(Row["name"]), std::to_string(Int(Row["finishes"])));
+		}
+		for(unsigned i = 0; i < Count(Json["last_finishes"]); ++i)
+		{
+			const auto &Row = Json["last_finishes"][i];
+			Profile.m_vRecent.emplace_back(StringOr(Row["map"]), Time(Row["time"]));
+		}
+		const auto &Types = Json["types"].u.object;
+		for(unsigned i = 0; i < Types.length; ++i)
+		{
+			const auto &Maps = (*Types.values[i].value)["maps"];
+			if(Maps.type != json_object)
+				continue;
+			unsigned Done = 0;
+			for(unsigned j = 0; j < Maps.u.object.length; ++j)
+			{
+				const auto &Entry = Maps.u.object.values[j];
+				const auto &Map = *Entry.value;
+				const int Finishes = Int(Map["finishes"]);
+				if(Finishes > 0)
+				{
+					++Done;
+					Profile.m_vFinished.push_back({Entry.name, Time(Map["time"]), Types.values[i].name, Finishes});
+				}
+				else
+					Profile.m_vMissing.push_back({Entry.name, {}, Types.values[i].name, 0});
+			}
+			Profile.m_vProgress.emplace_back(Types.values[i].name, std::to_string(Done) + " / " + std::to_string(Maps.u.object.length));
+		}
+	}
+	Out = std::move(Profile);
+	return true;
+}

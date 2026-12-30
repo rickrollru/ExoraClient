@@ -119,6 +119,8 @@ void CXcMenu::OnShutdown()
 {
 	if(m_pKogCatalogTask)
 		m_pKogCatalogTask->Abort();
+	if(m_pProfileTask)
+		m_pProfileTask->Abort();
 	if(m_pMapTask)
 		m_pMapTask->Abort();
 	UnloadAssetPreviews();
@@ -199,6 +201,9 @@ void CXcMenu::OnStateChange(int NewState, int OldState)
 {
 	if(NewState == IClient::STATE_OFFLINE || NewState == IClient::STATE_CONNECTING)
 	{
+		OpenPlayerProfile(-1);
+		m_PlayerPanel = false;
+		m_aRosterSearch[0] = 0;
 		m_VoteOption.clear();
 		if(m_pMapTask)
 			m_pMapTask->Abort();
@@ -265,6 +270,7 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 				m_HomeTime = 0.0001f;
 				m_HomeLeaveTo = -1;
 				m_GameMapCard = false;
+				m_PlayerPanel = false;
 				m_GamePopup = GAME_POPUP_NONE;
 			}
 			SetActive(true);
@@ -312,6 +318,8 @@ bool CXcMenu::OnInput(const IInput::CEvent &Event)
 			m_aDemoSearch[0] = '\0';
 			m_DemosViewDirty = true;
 		}
+		else if(m_Page == PAGE_VOTES && m_VoteProfile)
+			OpenPlayerProfile(-1);
 		else if(m_Page == PAGE_VOTES && m_aVoteFilter[0])
 			m_aVoteFilter[0] = '\0';
 		else if(m_Page == PAGE_SERVERS && m_BrowserDrawerOpen)

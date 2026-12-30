@@ -69,6 +69,15 @@ void CXcMenu::RenderVotes()
 		return;
 	}
 
+	if(m_VoteProfile)
+	{
+		const float W = std::min(S(440.0f), ImGui::GetContentRegionAvail().x);
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (ImGui::GetContentRegionAvail().x - W) * 0.5f);
+		ImGui::BeginChild("##vote_profile", ImVec2(W, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+		RenderPlayerProfiles();
+		ImGui::EndChild();
+		return;
+	}
 	const STheme &t = Theme();
 	CVoting &Voting = GameClient()->m_Voting;
 	const bool Admin = Client()->RconAuthed();
@@ -207,6 +216,13 @@ void CXcMenu::RenderVotes()
 			m_VotePlayer = -1;
 		if(NumOthers == 0)
 			Description(Tr("Nobody else is on the server"));
+		ImGui::BeginDisabled(m_VotePlayer < 0);
+		if(Button(Tr("View profile"), false, -1.0f) && m_VotePlayer >= 0)
+		{
+			OpenPlayerProfile(m_VotePlayer);
+			m_VoteProfile = m_ProfileId >= 0;
+		}
+		ImGui::EndDisabled();
 		ImGui::BeginDisabled(m_VotePlayer < 0 || Voting.IsVoting());
 		const float ButtonWidth = (AvailWidth() - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
 		if(Button(Tr("Vote to kick"), false, ButtonWidth))

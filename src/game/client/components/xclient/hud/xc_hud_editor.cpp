@@ -41,6 +41,7 @@ const char *CXcHud::ElementIcon(int Index)
 	switch(Index)
 	{
 	case ELEMENT_WATERMARK: return XC_ICON_WINDOW;
+	case ELEMENT_STOPWATCH:
 	case ELEMENT_TIMER: return XC_ICON_CLOCK;
 	case ELEMENT_SPEED: return XC_ICON_GAUGE;
 	case ELEMENT_WEAPON: return XC_ICON_HAMMER;

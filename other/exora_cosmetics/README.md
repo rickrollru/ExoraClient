@@ -20,3 +20,9 @@ API (port 8770 by default):
 Install on a Linux server with systemd: run `deploy.ps1` on Windows (it finds a working ssh key or asks for the
 password), or copy `server.py` to `/opt/exora-cosmetics/` and `exora-cosmetics.service` to `/etc/systemd/system/`
 and run `systemctl enable --now exora-cosmetics`.
+
+## Optional track sharing
+
+With xc_share_track enabled (off by default), the client includes public track metadata
+in presence updates. No audio is sent. Anyone querying the server roster can read
+this text. The presence entry expires after 30 seconds without an update.

@@ -5,6 +5,7 @@
 #include <base/hash.h>
 #include <base/secure.h>
 #include <base/str.h>
+#include <base/time.h>
 
 #include <engine/client.h>
 #include <engine/external/json-parser/json.h>
@@ -285,6 +286,16 @@ void CXcCosmeticsSync::SendBeat(bool WithBundle)
 	std::string Json = "{\"id\":\"" + std::string(g_Config.m_XcCosmeticsId) + "\",\"secret\":\"" + g_Config.m_XcCosmeticsSecret + "\"";
 	if(g_Config.m_XcCosmeticsShare && LocalId >= 0)
 		Json += ",\"server\":\"" + m_Address + "\",\"cid\":" + std::to_string(LocalId) + ",\"name\":\"" + aName + "\",\"hash\":\"" + Hash + "\"";
+	const auto &Music = GameClient()->m_XcMusic;
+	if(g_Config.m_XcShareTrack && g_Config.m_XcCosmeticsShare && LocalId >= 0 && Music.Enabled() && Music.HasTrack() && Music.State().m_Playing)
+	{
+		const auto &State = Music.State();
+		const std::string Track = State.m_Artist.empty() ? State.m_Title : State.m_Artist + " - " + State.m_Title;
+		char aTrack[641], aEscaped[3856];
+		str_utf8_copy_num(aTrack, Track.c_str(), sizeof(aTrack), 160);
+		JsonEscape(aTrack, aEscaped, sizeof(aEscaped));
+		Json += std::string(",\"track\":\"") + aEscaped + "\"";
+	}
 	if(WithBundle && g_Config.m_XcCosmeticsShare)
 		Json += ",\"bundle\":\"" + Bundle + "\"";
 	Json += "}";
@@ -382,6 +393,12 @@ void CXcCosmeticsSync::Finish()
 				if(Cid < 0 || Cid >= MAX_CLIENTS || Cid == LocalId || Cid == GameClient()->m_aLocalIds[1])
 					continue;
 				m_aRemote[Cid].m_Name = json_string_get(pName);
+				const json_value *pTrack = json_object_get(pPlayer, "track");
+				if(pTrack && pTrack->type == json_string && pTrack->u.string.length <= 640 && str_utf8_check(json_string_get(pTrack)))
+				{
+					m_aRemote[Cid].m_Track = json_string_get(pTrack);
+					m_aRemote[Cid].m_TrackUntil = time_get() + 30 * time_freq();
+				}
 				// no set: still an Exora player (the icon), nothing to draw
 				m_aRemote[Cid].m_Hash = pHash && pHash->type == json_string ? json_string_get(pHash) : "";
 			}
@@ -662,6 +679,15 @@ void CXcCosmeticsSync::OnRender()
 		AskServer();
 		m_NextAsk = Now + 10.0f;
 	}
+}
+
+const char *CXcCosmeticsSync::Track(int ClientId) const
+{
+	if(ClientId < 0 || ClientId >= MAX_CLIENTS)
+		return "";
+	const auto &Remote = m_aRemote[ClientId];
+	const auto &Data = GameClient()->m_aClients[ClientId];
+	return Data.m_Active && Remote.m_Name == Data.m_aName && time_get() < Remote.m_TrackUntil ? Remote.m_Track.c_str() : "";
 }
 
 bool CXcCosmeticsSync::HasRemote(int ClientId) const

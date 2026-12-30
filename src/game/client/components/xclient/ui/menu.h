@@ -380,6 +380,23 @@ private:
 		GAME_POPUP_VOTE,
 		GAME_POPUP_DISCONNECT,
 	};
+	bool m_PlayerPanel = false;
+	bool m_VoteProfile = false;
+	int64_t m_ProfileRetry = 0;
+	int64_t m_ProfileDeadline = 0;
+	int m_ProfileId = -1;
+	int m_ProfileTab = 0;
+	int m_ProfileStatus = STATS_LOADING;
+	bool m_ProfileKog = false;
+	std::string m_ProfileName;
+	char m_aRosterSearch[64] = {};
+	char m_aProfileSearch[128] = {};
+	std::shared_ptr<IHttpRequest> m_pProfileTask;
+	SXcPlayerProfile m_Profile;
+	void OpenPlayerProfile(int Id);
+	void RequestPlayerProfile();
+	void RenderPlayerProfiles();
+	static std::shared_ptr<IHttpRequest> KogGet(const char *pPath);
 	bool m_GameMapCard = false; // the map card slid in
 	int m_GamePopup = GAME_POPUP_NONE;
 	bool GameHome() const;

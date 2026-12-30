@@ -112,6 +112,8 @@ namespace
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##performance", "Performance", "Low, medium or high in one click, then each effect by hand", "производительность пресет низкое среднее высокое fps лаги performance preset low medium high"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##screen", "Screen", "Window mode and frame rate", "экран окно fps vsync полноэкранный fullscreen window"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_GRAPHICS, "##performance", "Effects", "Quality of the render module (OpenGL 3.3)", "эффекты качество bloom свечение quality render"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##hud_main", "Stopwatch", "Start / resume", "секундомер отсчёт пауза stopwatch xc_stopwatch"},
+		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##music_player", "Share track title and artist with other players", "Music player", "музыка трек песня слушаю видимость music track share"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##hud_main", "HUD rounding", "", "скругление углы худ островок радиус rounding radius corners island"},
 		{CXcMenu::PAGE_SETTINGS, CXcMenu::SETTINGS_HUD, "##hud_main", "Effects (freeze, jetpack, endless hook...)", "Active states of the tee with timers, like potion effects", "эффекты зелья зелье фриз заморозка джетпак бесконечный хук таймер effects potions freeze jetpack endless status"},
 		{CXcMenu::PAGE_VISUALS, CXcMenu::VISUALS_CROSSHAIR, "##fx_block_outline", "Block under the crosshair", "A soft frame around the block you aim at, with its name: freeze, unfreeze, teleport...", "блок выделение рамка подсветка прицел контур block outline highlight frame tile"},

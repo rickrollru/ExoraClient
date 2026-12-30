@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from shared import Cache, handle
+from shared import Cache, handle, PLAYER
 
 
 class SharedApiTest(unittest.TestCase):
@@ -19,6 +19,20 @@ class SharedApiTest(unittest.TestCase):
             dict(rank=1, player="A", seconds=17.1),
             dict(rank=2, player=None, seconds=17.2),
         ]))
+
+    def test_player(self):
+        for query in ("", "a&name=b", "%0A", "A"*17):
+            self.assertEqual(handle(self.cache, "/v1/player?name=" + query)[0], 400)
+        self.cache.save(PLAYER + "001", {"player": "001", "points": 31})
+        status, data = handle(self.cache, "/v1/player?name=001")
+        self.assertEqual((status, data["points"], data["stale"]), (200, 31, False))
+        self.assertNotIn("player", handle(self.cache, "/v1/map?name=001")[1])
+
+    def test_pending_player(self):
+        with patch.object(self.cache, "get", return_value=(None, False)):
+            with patch.object(self.cache, "is_pending", return_value=True):
+                self.assertEqual(handle(self.cache, "/v1/player?name=EL")[0], 202)
+            self.assertEqual(handle(self.cache, "/v1/player?name=EL")[0], 503)
 
     def test_limit_and_identity(self):
         self.assertEqual(handle(self.cache, "/v1/maps"), (200, [self.map]))

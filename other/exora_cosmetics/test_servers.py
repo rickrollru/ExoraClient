@@ -22,15 +22,19 @@ class ServerListTest(unittest.TestCase):
 				with urlopen(f"http://127.0.0.1:{http.server_port}/v1/{path}", data, timeout=3) as response:
 					return json.load(response)
 
-			def beat(i, key):
+			def beat(i, key, track=""):
 				body = dict(id=str(i) * 16, secret=str(i) * 32)
 				if key:
-					body.update(server=key, cid=i, name=f"Test{i}", bundle="{}", hash=hashlib.sha256(b"{}").hexdigest()[:16])
+					body.update(server=key, track=track, cid=i, name=f"Test{i}", bundle="{}", hash=hashlib.sha256(b"{}").hexdigest()[:16])
 				self.assertTrue(api("beat", body)["ok"])
 
 			try:
 				a, b = ("ff" + hashlib.sha256(f"exora-server|{name}".encode()).hexdigest()[:24] for name in ("First", "Second"))
+				beat(1, a, "Artist - Track")
+				self.assertEqual(api("server?addr=" + a)["players"][0]["track"], "Artist - Track")
+				self.assertNotIn("Track", str(api("servers")))
 				beat(1, a)
+				self.assertEqual(api("server?addr=" + a)["players"][0]["track"], "")
 				beat(2, a)
 				self.assertEqual(api("servers")["servers"], {a: ["Test1", "Test2"]})
 				beat(2, b)

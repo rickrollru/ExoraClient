@@ -2,6 +2,7 @@
 // who keep the old menu. The list is built from config_variables_xclient.h, so new settings show up on
 // their own; things that need pictures (galleries, file pickers) open the new menu on the right page.
 
+#include "lang.h"
 #include "menu.h"
 #include "settings_list.h"
 
@@ -145,6 +146,11 @@ const SSetting gs_aXcSettings[] = {
 		{"focus_mode", SECTION_HUD},
 		{"scoreboard", SECTION_HUD},
 		{"music", SECTION_HUD},
+		{"share_track", SECTION_HUD},
+		{"lyrics", SECTION_HUD},
+		{"cursor", SECTION_INTERFACE},
+		{"block_", SECTION_WORLD},
+		{"ambience", SECTION_WORLD},
 		{"chat_", SECTION_CHAT},
 		{"aspect_ratio", SECTION_GRAPHICS},
 		{"low_latency", SECTION_GRAPHICS},
@@ -155,7 +161,7 @@ const SSetting gs_aXcSettings[] = {
 	};
 
 	// the state of the new menu, not settings
-	const char *const gs_apHidden[] = {"menu_page", "menu_visuals_section", "menu_settings_section"};
+	const char *const gs_apHidden[] = {"menu_page", "menu_visuals_section", "menu_settings_section", "cosmetics_id", "cosmetics_secret", "editor_guide_seen", "hud_island_conn_added"};
 
 	const char *ShortName(const SSetting &Setting)
 	{
@@ -182,6 +188,34 @@ const SSetting gs_aXcSettings[] = {
 		str_truncate(pBuf, BufSize, pName, pEnd ? (int)(pEnd - pName) : str_length(pName));
 		if(pBuf[0] >= 'a' && pBuf[0] <= 'z')
 			pBuf[0] = pBuf[0] - 'a' + 'A';
+		static const std::pair<const char *, const char *> s_aTitles[] = {
+			{"Fxglow", "Effect glow"},
+			{"Fxtune", "Particle tuning"},
+			{"Ui", "User interface"},
+			{"Br", "Server browser"},
+			{"Hud", "HUD"},
+			{"Low", "Input latency"},
+			{"Perf", "Performance"},
+			{"Topbar", "Top bar"},
+			{"Pred", "Prediction"},
+			{"Fast", "Fast input"},
+			{"New", "Menu style"},
+			{"Spec", "Spectator"},
+			{"Fx", "Effects"},
+			{"Motd", "Server message"},
+			{"Coop", "Collaboration"},
+			{"Share", "Music sharing"},
+			{"3d", "3D"},
+			{"Hats", "Hats"},
+			{"Auto", "Automatic quality"},
+			{"Link", "Links"},
+		};
+		for(const auto &[pKey, pTitle] : s_aTitles)
+			if(str_comp(pBuf, pKey) == 0)
+			{
+				str_copy(pBuf, pTitle, BufSize);
+				break;
+			}
 	}
 } // namespace
 
@@ -195,74 +229,104 @@ void CMenus::RenderSettingsExora(CUIRect MainView)
 	static bool s_aInputReady[NUM_XC_SETTINGS] = {};
 	static CScrollRegion s_ScrollRegion;
 
-	constexpr float LineSize = 20.0f;
-	constexpr float Margin = 10.0f;
-	constexpr float FontSize = 14.0f;
-	constexpr float HeadlineSize = 18.0f;
+	using XcUi::Tr;
+	static CLineInputBuffered<96> s_Filter;
+	static int s_LastSection = -1;
+	constexpr float LineSize = 21.0f;
+	constexpr float Margin = 8.0f;
+	constexpr float FontSize = 13.0f;
+	const ColorRGBA Surface(0.055f, 0.065f, 0.08f, 0.84f);
+	const ColorRGBA Active(0.32f, 0.39f, 0.5f, 0.8f);
+	const ColorRGBA Hover(1, 1, 1, 0.12f);
+	const ColorRGBA Clear(0, 0, 0, 0);
 
-	// the sections on the left, like the tabs of the settings
-	CUIRect Sections, Content, Button;
-	MainView.VSplitLeft(150.0f, &Sections, &Content);
+	CUIRect Sections, Content, Button, Search;
+	MainView.VSplitLeft(std::min(155.0f, MainView.w * 0.26f), &Sections, &Content);
 	Content.VSplitLeft(Margin, nullptr, &Content);
+	Sections.Draw(Surface, IGraphics::CORNER_ALL, 7.0f);
+	Content.Draw(Surface, IGraphics::CORNER_ALL, 7.0f);
+	Sections.Margin(6.0f, &Sections);
+	Content.Margin(Margin, &Content);
+	Sections.HSplitTop(26.0f, &Search, &Sections);
+	Sections.HSplitTop(Margin, nullptr, &Sections);
+	s_Filter.SetEmptyText(Tr("Search"));
+	const bool Changed = Ui()->DoEditBox_Search(&s_Filter, &Search, 13.0f, !Ui()->IsPopupOpen() && !GameClient()->m_GameConsole.IsActive());
+	const char *pQuery = s_Filter.GetString();
 	int aCounts[NUM_SECTIONS] = {};
-	for(const SSetting &Setting : gs_aXcSettings)
+	int aSections[NUM_XC_SETTINGS];
+	int First = -1;
+	for(int i = 0; i < NUM_XC_SETTINGS; ++i)
 	{
+		const auto &Setting = gs_aXcSettings[i];
 		const int Section = SectionOf(Setting);
-		if(Section >= 0)
-			aCounts[Section]++;
-	}
-	for(int i = 0; i < NUM_SECTIONS; i++)
-	{
-		if(aCounts[i] == 0)
+		aSections[i] = -1;
+		if(Section < 0)
 			continue;
-		Sections.HSplitTop(LineSize + 4.0f, &Button, &Sections);
-		Sections.HSplitTop(3.0f, nullptr, &Sections);
-		if(DoButton_MenuTab(&s_aSectionButtons[i], gs_aSections[i].m_pTitle, s_Section == i, &Button, IGraphics::CORNER_ALL, nullptr, nullptr, nullptr, nullptr, 5.0f))
+		if(pQuery[0] && !str_utf8_find_nocase(Setting.m_pName, pQuery) &&
+			!str_utf8_find_nocase(Setting.m_pDesc, pQuery) && !str_utf8_find_nocase(XcUi::RussianLabel(Setting.m_pDesc), pQuery) &&
+			!str_utf8_find_nocase(gs_aSections[Section].m_pTitle, pQuery) && !str_utf8_find_nocase(XcUi::RussianLabel(gs_aSections[Section].m_pTitle), pQuery))
+			continue;
+		aSections[i] = Section;
+		++aCounts[Section];
+		if(First < 0)
+			First = Section;
+	}
+	if(First < 0)
+	{
+		Ui()->DoLabel(&Content, Tr("No settings found"), FontSize, TEXTALIGN_MC);
+		return;
+	}
+	if(!aCounts[s_Section])
+		s_Section = First;
+	const float TabH = std::min(26.0f, Sections.h / NUM_SECTIONS);
+	for(int i = 0; i < NUM_SECTIONS; ++i)
+	{
+		if(!aCounts[i])
+			continue;
+		Sections.HSplitTop(TabH, &Button, &Sections);
+		Button.HMargin(1.0f, &Button);
+		if(DoButton_MenuTab(&s_aSectionButtons[i], Tr(gs_aSections[i].m_pTitle), s_Section == i, &Button,
+			IGraphics::CORNER_ALL, nullptr, &Clear, &Active, &Hover, 4.0f))
 			s_Section = i;
 	}
 
-	// the buttons above the settings: back to the new menu, the same page there, the HUD editor
-	CUIRect TopBar;
-	Content.HSplitTop(LineSize + 4.0f, &TopBar, &Content);
-	Content.HSplitTop(Margin, nullptr, &Content);
-	TopBar.VSplitLeft(170.0f, &Button, &TopBar);
-	if(DoButton_Menu(&s_NewMenuButton, "Open the new menu", 0, &Button))
-		GameClient()->m_XcMenu.OpenAt(CXcMenu::PAGE_HOME, 0);
 	const SSection &Current = gs_aSections[s_Section];
-	if(Current.m_Page >= 0)
+	CUIRect TopBar;
+	Content.HSplitTop(24.0f, &TopBar, &Content);
+	Content.HSplitTop(5.0f, nullptr, &Content);
+	const int Count = 1 + (Current.m_Page >= 0) + (s_Section == SECTION_HUD);
+	const float W = (TopBar.w + Margin) / Count - Margin;
+	const auto Action = [&](CButtonContainer *pId, const char *pLabel) {
+		TopBar.VSplitLeft(W, &Button, &TopBar);
+		if(TopBar.w >= Margin)
+			TopBar.VSplitLeft(Margin, nullptr, &TopBar);
+		return DoButton_Menu(pId, Tr(pLabel), 0, &Button, BUTTONFLAG_LEFT, nullptr, IGraphics::CORNER_ALL, 5.0f, 0.0f, Hover);
+	};
+	if(Action(&s_NewMenuButton, "Exora menu"))
+		GameClient()->m_XcMenu.OpenAt(CXcMenu::PAGE_HOME, 0);
+	if(Current.m_Page >= 0 && Action(&s_PageButton, "Open section"))
+		GameClient()->m_XcMenu.OpenAt(Current.m_Page, Current.m_SubSection);
+	if(s_Section == SECTION_HUD && Action(&s_HudEditorButton, "HUD editor"))
 	{
-		TopBar.VSplitLeft(Margin, nullptr, &TopBar);
-		TopBar.VSplitLeft(230.0f, &Button, &TopBar);
-		char aLabel[128];
-		str_format(aLabel, sizeof(aLabel), "%s in the new menu", Current.m_pTitle);
-		if(DoButton_Menu(&s_PageButton, aLabel, 0, &Button))
-			GameClient()->m_XcMenu.OpenAt(Current.m_Page, Current.m_SubSection);
-	}
-	if(s_Section == SECTION_HUD)
-	{
-		TopBar.VSplitLeft(Margin, nullptr, &TopBar);
-		TopBar.VSplitLeft(150.0f, &Button, &TopBar);
-		if(DoButton_Menu(&s_HudEditorButton, "Open the HUD editor", 0, &Button))
-		{
-			SetActive(false);
-			GameClient()->m_XcHud.SetEditing(true);
-		}
+		SetActive(false);
+		GameClient()->m_XcHud.SetEditing(true);
 	}
 
-	// the settings of the section, with a headline for every group
 	CScrollRegionParams ScrollParams;
 	ScrollParams.m_ScrollUnit = 60.0f;
-	ScrollParams.m_ForceShowScrollbar = true;
+	ScrollParams.m_ForceShowScrollbar = false;
 	ScrollParams.m_ScrollbarMargin = 5.0f;
 	s_ScrollRegion.Begin(&Content, &ScrollParams);
 	CUIRect Column = Content;
 	Column.VSplitRight(15.0f, &Column, nullptr);
 
+	bool ScrollToStart = Changed || s_LastSection != s_Section;
+	s_LastSection = s_Section;
 	char aStem[64] = "";
 	for(int i = 0; i < NUM_XC_SETTINGS; i++)
 	{
 		const SSetting &Setting = gs_aXcSettings[i];
-		if(SectionOf(Setting) != s_Section)
+		if(aSections[i] != s_Section)
 			continue;
 		char aNewStem[64];
 		StemOf(Setting, aNewStem, sizeof(aNewStem));
@@ -271,17 +335,19 @@ void CMenus::RenderSettingsExora(CUIRect MainView)
 			str_copy(aStem, aNewStem);
 			CUIRect Headline;
 			Column.HSplitTop(Margin, nullptr, &Column);
-			Column.HSplitTop(HeadlineSize + 6.0f, &Headline, &Column);
-			if(s_ScrollRegion.AddRect(Headline))
+			Column.HSplitTop(24.0f, &Headline, &Column);
+			const bool Visible = s_ScrollRegion.AddRect(Headline, ScrollToStart);
+			ScrollToStart = false;
+			if(Visible)
 			{
-				Headline.Draw(ColorRGBA(0.0f, 0.0f, 0.0f, 0.25f), IGraphics::CORNER_ALL, 5.0f);
+				Headline.Draw(ColorRGBA(1.0f, 1.0f, 1.0f, 0.07f), IGraphics::CORNER_ALL, 5.0f);
 				Headline.VSplitLeft(8.0f, nullptr, &Headline);
-				Ui()->DoLabel(&Headline, aStem, HeadlineSize, TEXTALIGN_ML);
+				Ui()->DoLabel(&Headline, Tr(aStem), 14.0f, TEXTALIGN_ML);
 			}
 			Column.HSplitTop(4.0f, nullptr, &Column);
 		}
 
-		const char *pLabel = Setting.m_pDesc && Setting.m_pDesc[0] ? Setting.m_pDesc : Setting.m_pName;
+		const char *pLabel = Setting.m_pDesc && Setting.m_pDesc[0] ? Tr(Setting.m_pDesc) : Setting.m_pName;
 		CUIRect Row;
 		if(Setting.m_Type == TYPE_INT)
 		{

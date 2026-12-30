@@ -3,7 +3,11 @@
 ExoraClient uses the shared [HTTPS catalog](https://pnvkeyftg.lol/exora/kog/v1/maps)
 and [map records](https://pnvkeyftg.lol/exora/kog/v1/map?name=001&limit=10).
 Players do not need a local server. The game sends the map name when opening
-the KoG map card. It does not send the player name or server address in the query.
+the KoG map card. Opening an individual KoG profile sends the selected nickname
+to the shared service via GET /v1/player?name=EL. DDNet profiles use ddnet.org directly.
+The shared endpoint returns points, ranks, progress, teammates and map lists.
+HTTP 202 means the profile is queued. Retry after a short delay. HTTP 503 means
+no cached profile is available after a failure. Check stale and fetched_at on HTTP 200.
 
 The bundled catalog contains 1,104 maps as of 2026-12-27 UTC. Open F1 and use
 `xc_kog_maps`, `xc_kog_maps 001` or `xc_kog_maps Hard 2` to search it.

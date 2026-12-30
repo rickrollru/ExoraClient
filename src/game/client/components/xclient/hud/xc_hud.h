@@ -33,11 +33,16 @@ public:
 		ELEMENT_EFFECTS,
 		ELEMENT_LATENCY,
 		ELEMENT_ISLAND,
+		ELEMENT_STOPWATCH,
 		NUM_ELEMENTS,
 	};
 
 	int Sizeof() const override { return sizeof(*this); }
 	void OnConsoleInit() override;
+	void ToggleStopwatch();
+	void ResetStopwatch();
+	bool StopwatchRunning() const { return m_StopwatchStart != 0; }
+	void StopwatchText(char *pBuffer, int Size) const;
 	void OnInit() override;
 	void OnShutdown() override;
 	void OnRender() override;
@@ -137,6 +142,9 @@ private:
 	float m_aWeaponLit[6] = {};
 	float m_SpeedHistoryTime = 0.0f;
 	void RenderWatermark(ImDrawList *pDraw, float Alpha);
+	int64_t m_StopwatchStart = 0;
+	int64_t m_StopwatchElapsed = 0;
+	void RenderStopwatch(ImDrawList *pDraw, float Alpha);
 	void RenderTimer(ImDrawList *pDraw, float Alpha);
 	void RenderSpeed(ImDrawList *pDraw, float Alpha);
 	void RenderWeapon(ImDrawList *pDraw, float Alpha);
@@ -200,7 +208,7 @@ private:
 	float m_aaDrawVel[NUM_ELEMENTS][2] = {};
 	float m_aLean[NUM_ELEMENTS] = {};
 	float m_aLift[NUM_ELEMENTS] = {};
-	float m_aPop[NUM_ELEMENTS] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+	float m_aPop[NUM_ELEMENTS] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 	float m_aFrame[NUM_ELEMENTS] = {};
 	float m_aGuide[2] = {};
 	bool m_MotionValid = false;

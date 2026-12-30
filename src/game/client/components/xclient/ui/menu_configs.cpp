@@ -43,7 +43,7 @@ void CXcMenu::ConfigPath(const char *pName, char *pBuf, int BufSize) const
 // cosmetics (whoever has them could show their look as yours) and the address of the service
 static bool PrivateSetting(const char *pName)
 {
-	return str_startswith(pName, "xc_cosmetics_id") || str_startswith(pName, "xc_cosmetics_secret") || str_startswith(pName, "xc_cosmetics_url");
+	return str_startswith(pName, "xc_share_track") || str_startswith(pName, "xc_cosmetics_id") || str_startswith(pName, "xc_cosmetics_secret") || str_startswith(pName, "xc_cosmetics_url");
 }
 
 std::string CXcMenu::CurrentConfigText() const
@@ -53,8 +53,9 @@ std::string CXcMenu::CurrentConfigText() const
 	char aLine[1024];
 	char aEscaped[512];
 #define MACRO_CONFIG_INT(Name, ScriptName, Def, Min, Max, Save, Desc) \
+	if(!PrivateSetting(#ScriptName)) { \
 	str_format(aLine, sizeof(aLine), "%s %d\n", #ScriptName, g_Config.m_##Name); \
-	Text += aLine;
+	Text += aLine; }
 #define MACRO_CONFIG_COL(Name, ScriptName, Def, Save, Desc) \
 	str_format(aLine, sizeof(aLine), "%s %u\n", #ScriptName, (unsigned)g_Config.m_##Name); \
 	Text += aLine;

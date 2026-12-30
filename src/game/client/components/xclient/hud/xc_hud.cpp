@@ -1,4 +1,5 @@
 #include "xc_hud.h"
+#include <base/time.h>
 
 #include <base/math.h>
 #include <base/str.h>
@@ -28,6 +29,8 @@ using namespace XcUi;
 
 void CXcHud::OnConsoleInit()
 {
+	Console()->Register("xc_stopwatch", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pSelf) { static_cast<CXcHud *>(pSelf)->ToggleStopwatch(); }, this, "Start or pause the stopwatch");
+	Console()->Register("xc_stopwatch_reset", "", CFGFLAG_CLIENT, [](IConsole::IResult *, void *pSelf) { static_cast<CXcHud *>(pSelf)->ResetStopwatch(); }, this, "Stop and reset the stopwatch");
 	Console()->Register("xc_hud_edit", "", CFGFLAG_CLIENT, ConEditHud, this, "Open or close the HUD editor");
 	Console()->Register("xc_focus", "", CFGFLAG_CLIENT, ConFocus, this, "Turn the focus mode on or off");
 	Console()->Register("xc_island_player", "", CFGFLAG_CLIENT, ConIslandPlayer, this, "Open or close the player on the HUD island");
@@ -147,6 +150,7 @@ CXcHud::SElementConfig CXcHud::Element(int Index) const
 	switch(Index)
 	{
 	case ELEMENT_WATERMARK: return {"Watermark", &g_Config.m_XcHudWatermark, &g_Config.m_XcHudWatermarkX, &g_Config.m_XcHudWatermarkY, &g_Config.m_XcHudWatermarkScale, 110, 32};
+	case ELEMENT_STOPWATCH: return {"Stopwatch", &g_Config.m_XcHudStopwatch, &g_Config.m_XcHudStopwatchX, &g_Config.m_XcHudStopwatchY, &g_Config.m_XcHudStopwatchScale, 500, 205};
 	case ELEMENT_TIMER: return {"Timer", &g_Config.m_XcHudTimer, &g_Config.m_XcHudTimerX, &g_Config.m_XcHudTimerY, &g_Config.m_XcHudTimerScale, 500, 98};
 	case ELEMENT_SPEED: return {"Speed", &g_Config.m_XcHudSpeed, &g_Config.m_XcHudSpeedX, &g_Config.m_XcHudSpeedY, &g_Config.m_XcHudSpeedScale, 455, 905};
 	case ELEMENT_WEAPON: return {"Weapon", &g_Config.m_XcHudWeapon, &g_Config.m_XcHudWeaponX, &g_Config.m_XcHudWeaponY, &g_Config.m_XcHudWeaponScale, 565, 905};
@@ -374,6 +378,44 @@ void CXcHud::RenderWatermark(ImDrawList *pDraw, float Alpha)
 	pDraw->AddCircleFilled(ImVec2(x + 3.0f * U, MidY), 3.0f * U, Col(PingColor, Alpha), 12);
 	x += DotGap;
 	pDraw->AddText(pLabel, TextSize, ImVec2(x, MidY - TextSize * 0.55f), Col(t.m_TextSecondary, Alpha), apTexts[2]);
+}
+
+void CXcHud::ToggleStopwatch()
+{
+	if(StopwatchRunning())
+	{
+		m_StopwatchElapsed += time_get() - m_StopwatchStart;
+		m_StopwatchStart = 0;
+	}
+	else
+		m_StopwatchStart = time_get();
+}
+
+void CXcHud::ResetStopwatch()
+{
+	m_StopwatchElapsed = m_StopwatchStart = 0;
+}
+
+void CXcHud::StopwatchText(char *pBuffer, int Size) const
+{
+	const int64_t Ticks = m_StopwatchElapsed + (StopwatchRunning() ? time_get() - m_StopwatchStart : 0);
+	const int Seconds = (int)(Ticks / time_freq());
+	const int Hundredths = (int)(Ticks % time_freq() * 100 / time_freq());
+	str_format(pBuffer, Size, "%02d:%02d:%02d.%02d", Seconds / 3600, Seconds / 60 % 60, Seconds % 60, Hundredths);
+}
+
+void CXcHud::RenderStopwatch(ImDrawList *pDraw, float Alpha)
+{
+	const float U = Unit(ELEMENT_STOPWATCH);
+	ImFont *pFont = m_Backend.Fonts().m_pLabel;
+	const float Size = std::round(17.0f * U);
+	char aTime[32];
+	StopwatchText(aTime, sizeof(aTime));
+	const float Width = pFont->CalcTextSizeA(Size, FLT_MAX, 0.0f, "88:88:88.88").x + 42.0f * U;
+	const ImVec2 Min = PlaceRect(ELEMENT_STOPWATCH, ImVec2(Width, 36.0f * U));
+	RenderPlate(pDraw, Min, ImVec2(Min.x + Width, Min.y + 36.0f * U), U, Alpha);
+	pDraw->AddCircleFilled(ImVec2(Min.x + 14.0f * U, Min.y + 18.0f * U), 3.0f * U, Col(StopwatchRunning() ? Theme().m_Accent : Theme().m_TextMuted, Alpha));
+	pDraw->AddText(pFont, Size, ImVec2(Min.x + 25.0f * U, Min.y + 18.0f * U - Size * 0.5f), Col(Theme().m_Text, Alpha), aTime);
 }
 
 void CXcHud::RenderTimer(ImDrawList *pDraw, float Alpha)
@@ -1080,6 +1122,7 @@ void CXcHud::OnRender()
 		g_Config.m_XcHudEffects && !Focus,
 		(bool)g_Config.m_XcHudLatency,
 		(bool)g_Config.m_XcHudIsland,
+		(bool)g_Config.m_XcHudStopwatch,
 	};
 	for(int i = 0; i < NUM_ELEMENTS; i++)
 		Approach(m_aShown[i], aWanted[i] ? 1.0f : 0.0f);
@@ -1101,6 +1144,7 @@ void CXcHud::OnRender()
 			TransformElement(pDraw, VtxStart, Element);
 		};
 		Draw(ELEMENT_WATERMARK, [&](float A) { RenderWatermark(pDraw, A); });
+		Draw(ELEMENT_STOPWATCH, [&](float A) { RenderStopwatch(pDraw, A); });
 		Draw(ELEMENT_TIMER, [&](float A) { RenderTimer(pDraw, A); });
 		Draw(ELEMENT_SPEED, [&](float A) { RenderSpeed(pDraw, A); });
 		Draw(ELEMENT_WEAPON, [&](float A) { RenderWeapon(pDraw, A); });

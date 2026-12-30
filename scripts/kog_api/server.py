@@ -38,6 +38,42 @@ def leaderboard(rows):
     return top
 
 
+READ_PLAYER = """() => {
+    const text = el => el?.textContent.trim() || '';
+    const list = sel => [...document.querySelectorAll(sel)].map(text).filter(Boolean);
+    const rows = sel => [...document.querySelectorAll(sel + ' tbody tr')]
+        .map(row => [...row.cells].map(text));
+    const skin = new URL(document.querySelector('#playerSkin')?.src || location.href, 'https://kog.tw/');
+    return {
+        player: text(document.querySelector('.card h2')),
+        scores: list('.card:first-child li').slice(0, 3),
+        skin: skin.searchParams.get('skin'),
+        aliases: list('#recent_names li'),
+        partners: rows('#nav-general table').slice(0, 10),
+        duration: text(document.querySelector('#nav-general h6')),
+        labels: list('#nav-maps > table thead th'),
+        progress: list('#nav-maps > table tbody td'),
+        finished: rows('#pills-finished table'),
+        unfinished: rows('#pills-unfinished table').map(row => row[0]).filter(Boolean)
+    };
+}"""
+
+
+def profile(name, data):
+    if data["player"] != name or len(data["scores"]) != 3:
+        raise SourceError("Unconfirmed player")
+    scores = [re.findall(r"-?[0-9]+", line.replace(",", "")) for line in data.pop("scores")]
+    if not scores[0] or not scores[1] or not scores[2]:
+        raise SourceError("Incomplete player points")
+    if len(data["labels"]) != len(data["progress"]) or not data["labels"]:
+        raise SourceError("Missing completion data")
+    if any(len(row) != 4 for row in data["finished"]):
+        raise SourceError("Invalid finish list")
+    return dict(data, rank=int(scores[0][0]) if len(scores[0]) > 1 else None,
+                points=int(scores[0][-1]), fixed=int(scores[1][0]), season=int(scores[2][0]),
+                fetched_at=datetime.now(timezone.utc).isoformat())
+
+
 class KoG:
     def __init__(self, page):
         self.page = page
@@ -49,17 +85,30 @@ class KoG:
         page = self.page
         try:
             if page.url == url:
-                page.reload(wait_until="domcontentloaded", timeout=15000)
+                page.reload(wait_until="commit", timeout=45000)
             else:
-                page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                page.goto(url, wait_until="commit", timeout=45000)
             page.wait_for_function("""() => {
                 const cards = document.querySelectorAll('.card a[href*="map="]');
                 const name = new URLSearchParams(location.hash.slice(1)).get('map');
                 if (!name) return cards.length > 1;
                 return cards.length === 1 && cards[0].innerText.trim() === name &&
                     /fastest finishers on this map/i.test(document.body.innerText);
-            }""", timeout=15000)
+            }""", timeout=75000)
             return page.evaluate(READ)
+        finally:
+            self.next_request = time.monotonic() + 2
+
+    def player(self, name):
+        time.sleep(max(0, self.next_request - time.monotonic()))
+        try:
+            # Start from an empty document so a prior player's rows cannot leak across requests.
+            self.page.goto("about:blank", wait_until="commit")
+            self.page.goto("https://kog.tw/#p=players&player=" + quote(name, safe=""),
+                           wait_until="commit", timeout=45000)
+            self.page.wait_for_selector("#pills-unfinished table", state="attached", timeout=180000)
+            self.page.wait_for_timeout(600)  # recent names load separately
+            return profile(name, self.page.evaluate(READ_PLAYER))
         finally:
             self.next_request = time.monotonic() + 2
 

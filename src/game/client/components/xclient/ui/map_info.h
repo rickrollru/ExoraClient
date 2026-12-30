@@ -45,4 +45,20 @@ bool ParseMapInfo(const json_value &Json, SMapInfo &Info);
 // 75.3 -> "01:15.30", 3725 -> "1:02:05.00"
 void FormatRaceTime(float Seconds, char *pBuf, int BufSize);
 
+struct SXcPlayerProfile
+{
+	struct SMap
+	{
+		std::string m_Name, m_Time, m_Date;
+		int m_Finishes;
+	};
+	std::string m_Player, m_Duration, m_Skin, m_Aliases, m_Fetched;
+	int m_Points = 0, m_Rank = 0, m_Fixed = 0, m_Season = 0, m_Hours = 0;
+	bool m_Stale = false;
+	std::vector<std::pair<std::string, std::string>> m_vProgress, m_vPartners, m_vRecent;
+	std::vector<SMap> m_vFinished, m_vMissing;
+};
+
+bool ParsePlayerProfile(const json_value &Json, bool Kog, const char *pExpected, SXcPlayerProfile &Out);
+
 #endif

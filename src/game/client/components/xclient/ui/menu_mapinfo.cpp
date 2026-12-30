@@ -28,7 +28,7 @@
 using namespace XcUi;
 
 // Shared HTTPS reader. The bundled catalog remains available offline.
-static std::shared_ptr<IHttpRequest> KogGet(const char *pPath)
+std::shared_ptr<IHttpRequest> CXcMenu::KogGet(const char *pPath)
 {
 	char aUrl[640];
 	str_format(aUrl, sizeof(aUrl), "https://pnvkeyftg.lol/exora/kog/v1/%s", pPath);
