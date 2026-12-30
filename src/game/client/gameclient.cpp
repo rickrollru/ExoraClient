@@ -739,6 +739,7 @@ void CGameClient::OnReset()
 	for(auto &Stats : m_aStats)
 		Stats.Reset();
 
+	std::fill(std::begin(m_aXcInfoPending), std::end(m_aXcInfoPending), false);
 	std::fill(std::begin(m_aNextChangeInfo), std::end(m_aNextChangeInfo), -1);
 	std::fill(std::begin(m_aLocalIds), std::end(m_aLocalIds), -1);
 	m_DummyInput = {};
@@ -915,6 +916,20 @@ void CGameClient::OnRender()
 	if(g_Config.m_ClDummy && !Client()->DummyConnected())
 		g_Config.m_ClDummy = 0;
 
+	// XClient: coalesce changes until the server's advertised tick, even with the menu open.
+	if(WasNewTick && Client()->State() == IClient::STATE_ONLINE)
+	{
+		for(int Conn = 0; Conn < NUM_DUMMIES; ++Conn)
+		{
+			if(!m_aXcInfoPending[Conn] || m_aLocalIds[Conn] < 0 || Client()->GameTick(Conn) < m_aNextChangeInfo[Conn])
+				continue;
+			if(Conn == 0)
+				SendInfo(false);
+			else if(Client()->DummyConnected())
+				SendDummyInfo(false);
+		}
+	}
+
 	// resend player and dummy info if it was filtered by server
 	if(m_aLocalIds[0] >= 0 && Client()->State() == IClient::STATE_ONLINE && !m_Menus.IsActive() && WasNewTick)
 	{
@@ -987,6 +1002,8 @@ void CGameClient::OnRender()
 
 void CGameClient::OnDummyDisconnect()
 {
+	m_aXcInfoPending[1] = false; // XClient
+	m_aNextChangeInfo[1] = m_aCheckInfo[1] = -1;
 	m_aLocalIds[1] = -1;
 	m_aDDRaceMsgSent[1] = false;
 	m_aShowOthers[1] = SHOW_OTHERS_NOT_SET;
@@ -3742,6 +3759,13 @@ bool CGameClient::GotWantedSkin7(bool Dummy)
 
 void CGameClient::SendInfo(bool Start)
 {
+	// XClient: hold the latest configuration instead of repeatedly sending it early.
+	m_aXcInfoPending[0] = !Start && Client()->State() == IClient::STATE_ONLINE && Client()->GameTick(0) < m_aNextChangeInfo[0];
+	if(m_aXcInfoPending[0])
+	{
+		m_aCheckInfo[0] = -1;
+		return;
+	}
 	if(m_pClient->IsSixup())
 	{
 		if(Start)
@@ -3784,6 +3808,13 @@ void CGameClient::SendInfo(bool Start)
 
 void CGameClient::SendDummyInfo(bool Start)
 {
+	// XClient: hold the latest configuration instead of repeatedly sending it early.
+	m_aXcInfoPending[1] = !Start && Client()->State() == IClient::STATE_ONLINE && Client()->GameTick(1) < m_aNextChangeInfo[1];
+	if(m_aXcInfoPending[1])
+	{
+		m_aCheckInfo[1] = -1;
+		return;
+	}
 	if(m_pClient->IsSixup())
 	{
 		if(Start)

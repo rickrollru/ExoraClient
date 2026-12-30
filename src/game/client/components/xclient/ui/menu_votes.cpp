@@ -172,14 +172,37 @@ void CXcMenu::RenderVotes()
 			Description(NumOptions == 0 ? Tr("This server has no votes") : Tr("No votes found"));
 		// Received options are usable even while the server is sending more.
 		const bool CanStart = SelectedIndex >= 0 && !Voting.IsVoting();
-		ImGui::BeginDisabled(!CanStart);
-		if((Button(Tr("Start the vote"), true, AvailWidth()) || Start) && CanStart)
+		const int Wait = Voting.XcVoteWait();
+		if(Wait)
 		{
-			Voting.CallvoteOption(SelectedIndex, m_aVoteReason, Admin && Input()->ModifierIsPressed());
-			m_aVoteReason[0] = '\0';
-			Toast(Tr("Vote started"), TOAST_SUCCESS);
+			char aWait[96];
+			str_format(aWait, sizeof(aWait), "%s: %d", Tr("seconds left"), Wait);
+			Description(aWait);
 		}
-		ImGui::EndDisabled();
+		if(Voting.XcQueuedVote()[0])
+		{
+			Description(Voting.XcQueuedVote());
+			if(Button(Tr("Cancel queued vote"), false, AvailWidth()))
+				Voting.XcCancelVote();
+		}
+		else if(Wait)
+		{
+			ImGui::BeginDisabled(!CanStart);
+			if(Button(Tr("Send after cooldown"), true, AvailWidth()) && CanStart)
+				Voting.XcQueueVote(m_VoteOption.c_str(), m_aVoteReason);
+			ImGui::EndDisabled();
+		}
+		else
+		{
+			ImGui::BeginDisabled(!CanStart);
+			if((Button(Tr("Start the vote"), true, AvailWidth()) || Start) && CanStart)
+			{
+				Voting.CallvoteOption(SelectedIndex, m_aVoteReason, Admin && Input()->ModifierIsPressed());
+				m_aVoteReason[0] = '\0';
+				Toast(Tr("Vote request sent"), TOAST_SUCCESS);
+			}
+			ImGui::EndDisabled();
+		}
 		EndCard();
 	}
 
