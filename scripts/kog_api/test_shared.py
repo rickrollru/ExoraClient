@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from shared import Cache, handle, PLAYER
+from server import point_history
 
 
 class SharedApiTest(unittest.TestCase):
@@ -27,6 +28,23 @@ class SharedApiTest(unittest.TestCase):
         status, data = handle(self.cache, "/v1/player?name=001")
         self.assertEqual((status, data["points"], data["stale"]), (200, 31, False))
         self.assertNotIn("player", handle(self.cache, "/v1/map?name=001")[1])
+
+    def test_player_refresh_without_wait(self):
+        key = PLAYER + "EL"
+        self.cache.save(key, {"player": "EL", "points": 204})
+        with patch("shared.time.time", return_value=10**10):
+            with patch("threading.Event.wait", side_effect=AssertionError):
+                for _ in range(2):
+                    status, data = handle(self.cache, "/v1/player?name=EL")
+                    self.assertEqual((status, data["stale"], data["refreshing"]), (200, True, True))
+            self.assertEqual(self.cache.jobs.qsize(), 1)
+            self.cache.finish(key, False)
+            self.assertFalse(handle(self.cache, "/v1/player?name=EL")[1]["refreshing"])
+
+    def test_monthly_points(self):
+        row = {"data": '{"points":{"Name":"EL"},"points_over_time":[{"label":"2025-03","y":4},{"label":"2025-02","y":0},{"label":"2025-13","y":9}]}'}
+        self.assertEqual(point_history(row, "EL"), [("2025-02", 0), ("2025-03", 4)])
+        self.assertEqual(point_history(row, "Other"), [])
 
     def test_pending_player(self):
         with patch.object(self.cache, "get", return_value=(None, False)):

@@ -77,6 +77,8 @@ class Cache:
         if data is not None and not key and wait:
             return data, True  # background catalog job refreshes stale snapshots
         event = self.schedule(key)
+        if key.startswith(PLAYER) and data is not None:
+            return data, True  # Show the previous profile while the worker refreshes it.
         # Keep the catalog fast when refreshing. For ranks, prefer a fresh
         # response, falling back to the last successful snapshot on failure.
         if event and (key or data is None):
@@ -110,6 +112,9 @@ def browser_worker(cache):
                         reader = KoG(page)
                     if key.startswith(PLAYER):
                         result = reader.player(key[len(PLAYER):])
+                        if data and not result.get("history") and data.get("history"):
+                            result["history"] = data["history"]
+                            result["history_cached"] = True
                     elif key:
                         # Reuse the validated catalog even after an idle browser
                         # restart. Only the hourly job needs the full maps page.
@@ -126,8 +131,11 @@ def browser_worker(cache):
                             raise ValueError("Incomplete KoG catalog")
                     cache.save(key, result)
                 ok = True
-            except Exception:
-                logging.exception("KoG refresh failed")
+            except Exception as exc:
+                if key.startswith(PLAYER):
+                    logging.warning("Player refresh failed (%s)", type(exc).__name__)
+                else:
+                    logging.exception("KoG refresh failed")
                 if browser:
                     try:
                         browser.close()
@@ -146,12 +154,12 @@ def handle(cache, path):
         if len(names) != 1 or not names[0].strip() or len(names[0].encode()) > 16 or not names[0].isprintable():
             return 400, {"error": "Expected a DDNet player name"}
         key = PLAYER + names[0]
-        data, stale = cache.get(key, wait=8)
+        data, stale = cache.get(key, wait=2)
         if not data and cache.is_pending(key):
             return 202, {"pending": True}
         if not data:
             return 503, {"error": "Player unavailable"}
-        return 200, dict(data, stale=stale)
+        return 200, dict(data, stale=stale, refreshing=stale and cache.is_pending(key))
     if url.path not in ("/v1/maps", "/v1/map"):
         return 404, {"error": "Not found"}
     catalog, stale = cache.get("")

@@ -393,6 +393,9 @@ private:
 	char m_aProfileSearch[128] = {};
 	std::shared_ptr<IHttpRequest> m_pProfileTask;
 	SXcPlayerProfile m_Profile;
+	int m_ProfileFilterTab = -1;
+	std::string m_ProfileFilter;
+	std::vector<int> m_vProfileMatches;
 	void OpenPlayerProfile(int Id);
 	void RequestPlayerProfile();
 	void RenderPlayerProfiles();

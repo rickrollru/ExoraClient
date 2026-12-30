@@ -19,12 +19,45 @@
 
 using namespace XcUi;
 
+static void DrawProfileHistory(const SXcPlayerProfile &Profile)
+{
+	const auto &v = Profile.m_vHistory;
+	if(v.empty())
+		return;
+	const auto &T = Theme();
+	const auto Bounds = std::minmax_element(v.begin(), v.end(), [](const auto &A, const auto &B) { return A.second < B.second; });
+	const int Low = Bounds.first->second;
+	const int High = Bounds.second->second;
+	const ImVec2 Min = ImGui::GetCursorScreenPos();
+	const float Width = std::max(S(24), ImGui::GetContentRegionAvail().x);
+	ImGui::Dummy(ImVec2(Width, S(88)));
+	auto *pDraw = ImGui::GetWindowDrawList();
+	pDraw->AddRectFilled(Min, ImGui::GetItemRectMax(), Col(T.m_Track, 0.4f), S(8));
+	const int Last = (int)v.size() - 1;
+	const float Step = (Width - S(20)) / std::max(1, Last);
+	const int Index = ImGui::IsItemHovered() ? std::clamp((int)((ImGui::GetMousePos().x - Min.x - S(10)) / Step + 0.5f), 0, Last) : Last;
+	const auto Point = [&](int i) {
+		const float Fraction = High == Low ? 0.5f : (float)(v[i].second - Low) / (High - Low);
+		return ImVec2(Min.x + (Last ? S(10) + i * Step : Width * 0.5f), Min.y + S(77) - S(44) * Fraction);
+	};
+	for(int i = 1; i <= Last; ++i)
+		pDraw->AddLine(Point(i - 1), Point(i), Col(T.m_Accent), S(1.7f));
+	pDraw->AddCircleFilled(Point(Index), S(3.5f), Col(T.m_Accent));
+	char aLabel[128];
+	str_format(aLabel, sizeof(aLabel), "%s   %s   %d", Tr("Monthly points"), v[Index].first.c_str(), v[Index].second);
+	pDraw->AddText(Fonts().m_pSmall, Fonts().m_pSmall->FontSize, ImVec2(Min.x + S(10), Min.y + S(8)), Col(T.m_Text), aLabel);
+	if(Profile.m_CachedHistory)
+		ImGui::TextDisabled("%s", Tr("Saved chart"));
+}
+
 void CXcMenu::OpenPlayerProfile(int Id)
 {
 	if(m_pProfileTask)
 		m_pProfileTask->Abort();
 	m_pProfileTask.reset();
 	m_Profile = {};
+	m_ProfileFilterTab = -1;
+	m_vProfileMatches.clear();
 	m_ProfileId = -1;
 	m_ProfileRetry = 0;
 	m_VoteProfile = false;
@@ -148,11 +181,19 @@ void CXcMenu::RenderPlayerProfiles()
 		if(m_ProfileKog && pTask->State() == EHttpState::DONE && pTask->StatusCode() == 202 && time_get() < m_ProfileDeadline)
 		{
 			m_ProfileRetry = time_get() + 2 * time_freq();
-			Description(Tr("Loading profile..."));
+			Description(Tr("KoG is preparing the profile. You can close this panel."));
 			return;
 		}
 		json_value *pJson = pTask->State() == EHttpState::DONE && pTask->StatusCode() == 200 ? pTask->ResultJson() : nullptr;
-		m_ProfileStatus = pJson && ParsePlayerProfile(*pJson, m_ProfileKog, m_ProfileName.c_str(), m_Profile) ? STATS_LOADED : STATS_FAILED;
+		if(pJson && ParsePlayerProfile(*pJson, m_ProfileKog, m_ProfileName.c_str(), m_Profile))
+		{
+			m_ProfileFilterTab = -1;
+			m_ProfileStatus = STATS_LOADED;
+			if(m_Profile.m_Refreshing && time_get() < m_ProfileDeadline)
+				m_ProfileRetry = time_get() + 6 * time_freq();
+		}
+		else if(m_ProfileStatus != STATS_LOADED)
+			m_ProfileStatus = STATS_FAILED;
 		if(pJson)
 			json_value_free(pJson);
 	}
@@ -166,7 +207,7 @@ void CXcMenu::RenderPlayerProfiles()
 	const auto &P = m_Profile;
 	if(P.m_Stale)
 	{
-		Description(Tr("Saved profile"));
+		Description(m_ProfileRetry || m_pProfileTask ? Tr("Updating saved profile...") : Tr("Saved profile"));
 		Description(P.m_Fetched.c_str());
 	}
 	const float Gap = ImGui::GetStyle().ItemSpacing.x;
@@ -216,8 +257,18 @@ void CXcMenu::RenderPlayerProfiles()
 				else
 					Row(Tr("Time on finished maps"), P.m_Duration);
 			}
+			DrawProfileHistory(P);
 			if(!P.m_Skin.empty())
-				Row(Tr("Profile skin"), P.m_Skin);
+			{
+				const ImVec2 Min = ImGui::GetCursorScreenPos();
+				ImGui::Dummy(ImVec2(S(42), S(42)));
+				AddTeeSkin(ImGui::GetWindowDrawList(), Min, ImGui::GetItemRectMax(), P.m_Skin.c_str(), P.m_SkinColors, P.m_Body, P.m_Feet);
+				ImGui::SameLine();
+				ImGui::BeginGroup();
+				ImGui::TextColored(T.m_TextMuted, "%s", Tr("Profile skin"));
+				ImGui::TextUnformatted(P.m_Skin.c_str());
+				ImGui::EndGroup();
+			}
 			if(!P.m_Aliases.empty())
 				Row(Tr("Also known as"), P.m_Aliases);
 		}
@@ -258,21 +309,31 @@ void CXcMenu::RenderPlayerProfiles()
 	else
 	{
 		const auto &Maps = m_ProfileTab == 1 ? P.m_vFinished : P.m_vMissing;
-		std::vector<const SXcPlayerProfile::SMap *> vVisible;
-		for(const auto &Map : Maps)
-			if(!m_aProfileSearch[0] || str_utf8_find_nocase(Map.m_Name.c_str(), m_aProfileSearch))
-				vVisible.push_back(&Map);
-		if(vVisible.empty())
+		// Avoid scanning thousands of UTF-8 map names on every frame.
+		if(m_ProfileFilterTab != m_ProfileTab || m_ProfileFilter != m_aProfileSearch)
+		{
+			m_ProfileFilterTab = m_ProfileTab;
+			m_ProfileFilter = m_aProfileSearch;
+			m_vProfileMatches.clear();
+			for(int i = 0; i < (int)Maps.size(); ++i)
+				if(m_ProfileFilter.empty() || str_utf8_find_nocase(Maps[i].m_Name.c_str(), m_aProfileSearch))
+					m_vProfileMatches.push_back(i);
+		}
+		if(m_vProfileMatches.empty())
 			Description(Tr("No maps found"));
 		ImGuiListClipper Clipper;
-		Clipper.Begin((int)vVisible.size());
+		Clipper.Begin((int)m_vProfileMatches.size());
 		while(Clipper.Step())
 			for(int i = Clipper.DisplayStart; i < Clipper.DisplayEnd; ++i)
 			{
-				const auto &Map = *vVisible[i];
+				const auto &Map = Maps[m_vProfileMatches[i]];
 				ImGui::TextUnformatted(Map.m_Name.c_str());
 				if(m_ProfileTab == 1)
+				{
 					ImGui::TextColored(T.m_TextMuted, "%s   ×%d   %s", Map.m_Time.c_str(), Map.m_Finishes, Map.m_Date.c_str());
+					if(ImGui::IsItemHovered())
+						ImGui::SetTooltip("%s   ·   %s   ·   %s", Tr("Best time"), Tr("Finishes"), m_ProfileKog ? Tr("Last finish") : Tr("Map category"));
+				}
 			}
 	}
 	EndInnerScroll();

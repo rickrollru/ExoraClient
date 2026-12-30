@@ -8,6 +8,7 @@
 #include <base/str.h>
 
 #include <engine/font_icons.h>
+#include <engine/shared/config.h>
 
 #include <game/client/components/xclient/ui/lang.h>
 #include <game/client/components/xclient/ui/theme.h>
@@ -403,6 +404,10 @@ void CXcEditorUi::RenderTuneZones()
 	Description(Tr("Paint a zone number on the tune layer, and inside it the physics changes: gravity, jumps, the hook... Zone 0 is the whole map. It is saved in the server settings of the map and works on every DDNet server."), Width - S(40.0f));
 	ImGui::Dummy(ImVec2(0.0f, S(6.0f)));
 
+	bool Colors = g_Config.m_XcEditorTuneColors != 0;
+	if(ImGui::Checkbox(Tr("Color tune zones in the editor"), &Colors))
+		g_Config.m_XcEditorTuneColors = Colors;
+
 	// zones: used on the tune layer or in the settings
 	int aTiles[256] = {};
 	if(pMap->m_pTuneLayer)
@@ -453,9 +458,12 @@ void CXcEditorUi::RenderTuneZones()
 			char aNumber[8];
 			str_format(aNumber, sizeof(aNumber), "%d", z);
 			const ImVec2 Badge(Min.x + S(20.0f), Min.y + RowHeight * 0.5f);
-			pDraw->AddCircleFilled(Badge, S(13.0f), Col(z == 0 ? t.m_Track : t.m_Accent, z == 0 ? 1.0f : 0.85f));
+			const ColorRGBA ZoneColor = CLayerTune::XcZoneColor(z);
+			const bool Colored = z && g_Config.m_XcEditorTuneColors;
+			const ImVec4 BadgeColor = Colored ? ImVec4(ZoneColor.r, ZoneColor.g, ZoneColor.b, 1.0f) : (z == 0 ? t.m_Track : t.m_Accent);
+			pDraw->AddCircleFilled(Badge, S(13.0f), Col(BadgeColor));
 			const ImVec2 NumberSize = pLabel->CalcTextSizeA(pLabel->FontSize * 0.9f, FLT_MAX, 0.0f, aNumber);
-			pDraw->AddText(pLabel, pLabel->FontSize * 0.9f, ImVec2(Badge.x - NumberSize.x * 0.5f, Badge.y - NumberSize.y * 0.5f), Col(z == 0 ? t.m_Text : t.m_OnAccent), aNumber);
+			pDraw->AddText(pLabel, pLabel->FontSize * 0.9f, ImVec2(Badge.x - NumberSize.x * 0.5f, Badge.y - NumberSize.y * 0.5f), Col(Colored ? (ZoneColor.g > 0.56f ? ImVec4(0, 0, 0, 1) : ImVec4(1, 1, 1, 1)) : (z == 0 ? t.m_Text : t.m_OnAccent)), aNumber);
 			char aName[64], aSub[96];
 			if(z == 0)
 			{

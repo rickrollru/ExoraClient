@@ -150,7 +150,6 @@ const SSetting gs_aXcSettings[] = {
 		{"lyrics", SECTION_HUD},
 		{"cursor", SECTION_INTERFACE},
 		{"block_", SECTION_WORLD},
-		{"ambience", SECTION_WORLD},
 		{"chat_", SECTION_CHAT},
 		{"aspect_ratio", SECTION_GRAPHICS},
 		{"low_latency", SECTION_GRAPHICS},

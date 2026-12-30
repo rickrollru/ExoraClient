@@ -231,7 +231,12 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 		if(m_HasSwitch)
 			Editor()->RenderMap()->RenderSwitchOverlay(static_cast<CLayerSwitch *>(this)->m_pSwitchTile, m_Width, m_Height, 32.0f, OverlayRenderFlags);
 		if(m_HasTune)
-			Editor()->RenderMap()->RenderTuneOverlay(static_cast<CLayerTune *>(this)->m_pTuneTile, m_Width, m_Height, 32.0f, OverlayRenderFlags);
+		{
+			auto *pTune = static_cast<CLayerTune *>(this);
+			if(g_Config.m_XcEditorTuneColors && pRenderMap->m_pTuneLayer.get() == pTune)
+				pTune->XcRenderZones(); // XClient: draw beneath the original numbers.
+			Editor()->RenderMap()->RenderTuneOverlay(pTune->m_pTuneTile, m_Width, m_Height, 32.0f, OverlayRenderFlags);
+		}
 	}
 }
 

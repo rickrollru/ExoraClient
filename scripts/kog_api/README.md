@@ -7,7 +7,11 @@ the KoG map card. Opening an individual KoG profile sends the selected nickname
 to the shared service via GET /v1/player?name=EL. DDNet profiles use ddnet.org directly.
 The shared endpoint returns points, ranks, progress, teammates and map lists.
 HTTP 202 means the profile is queued. Retry after a short delay. HTTP 503 means
-no cached profile is available after a failure. Check stale and fetched_at on HTTP 200.
+no cached profile is available after a failure. On HTTP 200, show the snapshot
+immediately. When stale and refreshing are true, request an update after six seconds.
+The optional history array contains [YYYY-MM, points] pairs from the public chart.
+If history_cached is true, this series comes from an earlier successful read.
+The body and feet fields contain optional skin colors in DDNet format.
 
 The bundled catalog contains 1,104 maps as of 2026-12-27 UTC. Open F1 and use
 `xc_kog_maps`, `xc_kog_maps 001` or `xc_kog_maps Hard 2` to search it.

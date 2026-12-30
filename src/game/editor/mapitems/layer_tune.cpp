@@ -2,6 +2,58 @@
 
 #include <game/editor/editor.h>
 
+#include <algorithm>
+#include <cmath>
+
+// XClient: spread consecutive IDs around the hue wheel.
+ColorRGBA CLayerTune::XcZoneColor(int Zone)
+{
+	return color_cast<ColorRGBA>(ColorHSLA(((Zone * 97) % 256) / 256.0f, 0.84f, 0.58f));
+}
+
+void CLayerTune::XcRenderZones()
+{
+	const auto View = Graphics()->GetScreen();
+	const int Left = std::clamp((int)std::floor(View.m_TopLeft.x / 32), 0, m_Width);
+	const int Right = std::clamp((int)std::ceil(View.m_BottomRight.x / 32), 0, m_Width);
+	const int Top = std::clamp((int)std::floor(View.m_TopLeft.y / 32), 0, m_Height);
+	const int Bottom = std::clamp((int)std::ceil(View.m_BottomRight.y / 32), 0, m_Height);
+	if(Left >= Right || Top >= Bottom)
+		return;
+
+	Graphics()->TextureClear();
+	Graphics()->QuadsBegin();
+	int Last = -1;
+	for(int y = Top; y < Bottom; ++y)
+	{
+		const auto ZoneAt = [&](int x) {
+			const int Index = y * m_Width + x;
+			return m_pTiles[Index].m_Index == TILE_TUNE ? (int)m_pTuneTile[Index].m_Number : 0;
+		};
+		for(int x = Left; x < Right;)
+		{
+			const int Start = x;
+			const int Zone = ZoneAt(x++);
+			if(!Zone)
+				continue;
+			while(x < Right && ZoneAt(x) == Zone)
+				++x;
+			if(Last != Zone)
+			{
+				ColorRGBA Tint = XcZoneColor(Zone);
+				Tint.a = Zone == Editor()->m_TuningNumber ? 0.54f : 0.32f;
+				Graphics()->SetColor(Tint);
+				Last = Zone;
+			}
+			IGraphics::CQuadItem Run(Start * 32.0f, y * 32.0f, (x - Start) * 32.0f, 32.0f);
+			Graphics()->QuadsDrawTL(&Run, 1);
+		}
+	}
+	Graphics()->QuadsEnd();
+	Graphics()->SetColor(1, 1, 1, 1);
+}
+
+
 CLayerTune::CLayerTune(CEditorMap *pMap, int w, int h) :
 	CLayerTiles(pMap, w, h)
 {

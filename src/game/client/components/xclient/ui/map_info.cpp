@@ -170,6 +170,21 @@ bool ParsePlayerProfile(const json_value &Json, bool Kog, const char *pExpected,
 		if(Profile.m_Fetched.size() > 10 && Profile.m_Fetched[10] == 'T')
 			Profile.m_Fetched[10] = ' ';
 		Profile.m_Skin = StringOr(Json["skin"]);
+		Profile.m_Refreshing = Profile.m_Stale && Json["refreshing"].type == json_boolean && Json["refreshing"].u.boolean;
+		Profile.m_CachedHistory = Json["history_cached"].type == json_boolean && Json["history_cached"].u.boolean;
+		Profile.m_SkinColors = Json["body"].type == json_integer && Json["feet"].type == json_integer;
+		Profile.m_Body = Int(Json["body"]);
+		Profile.m_Feet = Int(Json["feet"]);
+		for(unsigned i = 0; i < std::min(Count(Json["history"]), 240u); ++i)
+		{
+			const auto &Row = Json["history"][i];
+			if(Count(Row) == 2 && Row[1].type == json_integer)
+			{
+				const std::string Month = StringOr(*Row.u.array.values[0]);
+				if(Month.size() == 7 && Month[4] == '-')
+					Profile.m_vHistory.emplace_back(Month, Int(Row[1]));
+			}
+		}
 		for(unsigned i = 0; i < Count(Json["aliases"]); ++i)
 		{
 			if(i)

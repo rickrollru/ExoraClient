@@ -596,6 +596,7 @@ MACRO_CONFIG_INT(XcLyricsTime, xc_lyrics_time, 26, 10, 80, CFGFLAG_CLIENT | CFGF
 // Map editor
 MACRO_CONFIG_INT(XcEditorStyle, xc_editor_style, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Map editor in the Exora Client style: flat dark panels, accent selection, the menu font")
 MACRO_CONFIG_INT(XcEditorGuideSeen, xc_editor_guide_seen, 0, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "The map editor guide was shown once")
+MACRO_CONFIG_INT(XcEditorTuneColors, xc_editor_tune_colors, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Color tune zones in the editor")
 MACRO_CONFIG_INT(XcEditorMesh, xc_editor_mesh, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Editor: use Rust geometry and GPU buffers for tiles and quads")
 MACRO_CONFIG_INT(XcEditorUi, xc_editor_ui, 1, 0, 1, CFGFLAG_CLIENT | CFGFLAG_SAVE, "The new map editor interface in the Exora Client style (0 = the classic editor)")
 MACRO_CONFIG_INT(XcAspectRatio, xc_aspect_ratio, 0, 0, 300, CFGFLAG_CLIENT | CFGFLAG_SAVE, "Aspect ratio of the game picture in percent of the height (133 = 4:3), stretched to the screen; 0 = the screen's own")

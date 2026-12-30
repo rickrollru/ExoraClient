@@ -21,6 +21,10 @@ public:
 	CLayerTune(const CLayerTune &Other);
 	~CLayerTune() override;
 
+	// XClient: the canvas and zone list share a stable palette.
+	static ColorRGBA XcZoneColor(int Zone);
+	void XcRenderZones();
+
 	CTuneTile *m_pTuneTile;
 	unsigned char m_TuningNumber;
 

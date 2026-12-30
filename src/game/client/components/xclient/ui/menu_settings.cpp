@@ -308,6 +308,11 @@ void CXcMenu::RenderSettingsInterface()
 				SetConfigInt("xc_editor_layout", 0);
 			}
 		}
+		if(Classic)
+			ConfigSlider(Tr("Editor interface size"), "xc_editor_classic_scale", &g_Config.m_XcEditorClassicScale, 70, 125, "%d%%");
+		else
+			ConfigSlider(Tr("Editor interface size"), "xc_editor_scale", &g_Config.m_XcEditorScale, 70, 200, "%d%%");
+		ToggleRow(Tr("Color tune zones in the editor"), "xc_editor_tune_colors", &g_Config.m_XcEditorTuneColors);
 		EndCard();
 	}
 
@@ -1213,24 +1218,7 @@ void CXcMenu::RenderSettingsHud()
 		ToggleRow(Tr("Weapons, jumps and states (ninja, jetpack...)"), "cl_showhud_ddrace", &g_Config.m_ClShowhudDDRace);
 		if(g_Config.m_ClShowhudDDRace)
 			ToggleRow(Tr("Jumps indicator"), "cl_showhud_jumps_indicator", &g_Config.m_ClShowhudJumpsIndicator);
-		ToggleRow(Tr("Stopwatch"), "xc_hud_stopwatch", &g_Config.m_XcHudStopwatch);
-		if(g_Config.m_XcHudStopwatch)
-		{
-			auto &Hud = GameClient()->m_XcHud;
-			char aTime[32];
-			Hud.StopwatchText(aTime, sizeof(aTime));
-			Description(aTime);
-			ImGui::PushID("stopwatch");
-			const float Half = (AvailWidth() - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-			if(Button(Hud.StopwatchRunning() ? Tr("Pause") : Tr("Start / resume"), true, Half))
-				Hud.ToggleStopwatch();
-			ImGui::SameLine();
-			if(Button(Tr("Reset"), false, Half))
-				Hud.ResetStopwatch();
-			ConfigSlider(Tr("Stopwatch size"), "xc_hud_stopwatch_scale", &g_Config.m_XcHudStopwatchScale, 50, 200, "%d%%");
-			ImGui::PopID();
-		}
-		ToggleRow(Tr("Timer"), "cl_showhud_timer", &g_Config.m_ClShowhudTimer);
+		ToggleRow(Tr("Race timer"), "cl_showhud_timer", &g_Config.m_ClShowhudTimer);
 		ToggleRow(Tr("Checkpoint and finish times"), "xc_hud_classic_effects", &g_Config.m_XcHudClassicEffects);
 		if(g_Config.m_XcHudClassicEffects)
 			ToggleRow(Tr("Difference to the best checkpoint"), "cl_showhud_time_cp_diff", &g_Config.m_ClShowhudTimeCpDiff);
@@ -1258,7 +1246,23 @@ void CXcMenu::RenderSettingsHud()
 		Description(Tr("Drag the elements in the game, the mouse wheel changes their size"));
 		ConfigSlider(Tr("HUD rounding"), "xc_hud_rounding", &g_Config.m_XcHudRounding, 0, 100, "%d%%");
 		ToggleRow(Tr("Watermark"), "xc_hud_watermark", &g_Config.m_XcHudWatermark);
-		ToggleRow(Tr("Timer"), "xc_hud_timer", &g_Config.m_XcHudTimer);
+		ToggleRow(Tr("Race timer"), "xc_hud_timer", &g_Config.m_XcHudTimer);
+		ToggleRow(Tr("Stopwatch"), "xc_hud_stopwatch", &g_Config.m_XcHudStopwatch);
+		if(g_Config.m_XcHudStopwatch)
+		{
+			auto &Hud = GameClient()->m_XcHud;
+			char aTime[32];
+			Hud.StopwatchText(aTime, sizeof(aTime));
+			Description(aTime);
+			ImGui::PushID("stopwatch");
+			const float Half = (AvailWidth() - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+			if(Button(Hud.StopwatchRunning() ? Tr("Pause") : Tr("Start / resume"), true, Half))
+				Hud.ToggleStopwatch();
+			ImGui::SameLine();
+			if(Button(Tr("Reset"), false, Half))
+				Hud.ResetStopwatch();
+			ImGui::PopID();
+		}
 		ToggleRow(Tr("Speed"), "xc_hud_speed", &g_Config.m_XcHudSpeed);
 		ToggleRow(Tr("Weapon"), "xc_hud_weapon", &g_Config.m_XcHudWeapon);
 		if(g_Config.m_XcHudWeapon)
@@ -1280,7 +1284,8 @@ void CXcMenu::RenderSettingsHud()
 	if(BeginCard("##hud_sizes", Tr("Sizes"), Tr("Size of every element in percent")))
 	{
 		ConfigSlider(Tr("Watermark"), "xc_hud_watermark_scale", &g_Config.m_XcHudWatermarkScale, 50, 200, "%d%%");
-		ConfigSlider(Tr("Timer"), "xc_hud_timer_scale", &g_Config.m_XcHudTimerScale, 50, 200, "%d%%");
+		ConfigSlider(Tr("Stopwatch"), "xc_hud_stopwatch_scale", &g_Config.m_XcHudStopwatchScale, 50, 200, "%d%%");
+		ConfigSlider(Tr("Race timer"), "xc_hud_timer_scale", &g_Config.m_XcHudTimerScale, 50, 200, "%d%%");
 		ConfigSlider(Tr("Speed"), "xc_hud_speed_scale", &g_Config.m_XcHudSpeedScale, 50, 200, "%d%%");
 		ConfigSlider(Tr("Weapon"), "xc_hud_weapon_scale", &g_Config.m_XcHudWeaponScale, 50, 200, "%d%%");
 		ConfigSlider(Tr("Music"), "xc_hud_music_scale", &g_Config.m_XcHudMusicScale, 50, 200, "%d%%");
@@ -1313,8 +1318,9 @@ void CXcMenu::RenderSettingsHud()
 			Description(Tr("Not supported on this system"));
 		ToggleRow(Tr("Hide in the HUD when paused"), "xc_hud_music_autohide", &g_Config.m_XcHudMusicAutohide);
 		ToggleRow(Tr("Share track title and artist with other players"), "xc_share_track", &g_Config.m_XcShareTrack);
-		Description(Tr("Requires cosmetics sharing. The current track is public in the server roster."));
-		ToggleRow(Tr("Show the next track"), "xc_music_toasts", &g_Config.m_XcMusicToasts);
+		if(g_Config.m_XcShareTrack)
+			Description(g_Config.m_XcCosmeticsShare ? Tr("Your track is public in the server roster.") : Tr("Enable cosmetics sharing to publish your track."));
+		ToggleRow(Tr("Notify when the track changes"), "xc_music_toasts", &g_Config.m_XcMusicToasts);
 		Description(Tr("Keys for play, next and previous are in Controls > Key binds"));
 		EndCard();
 	}

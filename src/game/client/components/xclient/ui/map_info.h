@@ -54,7 +54,9 @@ struct SXcPlayerProfile
 	};
 	std::string m_Player, m_Duration, m_Skin, m_Aliases, m_Fetched;
 	int m_Points = 0, m_Rank = 0, m_Fixed = 0, m_Season = 0, m_Hours = 0;
-	bool m_Stale = false;
+	int m_Body = 0, m_Feet = 0;
+	bool m_Stale = false, m_Refreshing = false, m_SkinColors = false, m_CachedHistory = false;
+	std::vector<std::pair<std::string, int>> m_vHistory;
 	std::vector<std::pair<std::string, std::string>> m_vProgress, m_vPartners, m_vRecent;
 	std::vector<SMap> m_vFinished, m_vMissing;
 };

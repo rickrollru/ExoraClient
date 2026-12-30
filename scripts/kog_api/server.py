@@ -48,6 +48,8 @@ READ_PLAYER = """() => {
         player: text(document.querySelector('.card h2')),
         scores: list('.card:first-child li').slice(0, 3),
         skin: skin.searchParams.get('skin'),
+        body: skin.searchParams.get('body_color'),
+        feet: skin.searchParams.get('feet_color'),
         aliases: list('#recent_names li'),
         partners: rows('#nav-general table').slice(0, 10),
         duration: text(document.querySelector('#nav-general h6')),
@@ -59,9 +61,27 @@ READ_PLAYER = """() => {
 }"""
 
 
+def point_history(response, name):
+    """Use only the public monthly series the profile page draws."""
+    if not isinstance(response, dict) or not isinstance(response.get("data"), str):
+        return []
+    info = json.loads(response["data"])
+    if info.get("points", {}).get("Name") != name:
+        return []
+    months = {}
+    for entry in info.get("points_over_time") or []:
+        label, value = entry.get("label"), entry.get("y")
+        if isinstance(label, str) and re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", label) and type(value) is int:
+            months[label] = value
+    return sorted(months.items())[-240:]
+
+
 def profile(name, data):
     if data["player"] != name or len(data["scores"]) != 3:
         raise SourceError("Unconfirmed player")
+    for key in ("body", "feet"):
+        raw = data.get(key)
+        data[key] = int(raw) if raw and re.fullmatch(r"[0-9]{1,8}", raw) and int(raw) <= 0xffffff else None
     scores = [re.findall(r"-?[0-9]+", line.replace(",", "")) for line in data.pop("scores")]
     if not scores[0] or not scores[1] or not scores[2]:
         raise SourceError("Incomplete player points")
@@ -101,15 +121,34 @@ class KoG:
 
     def player(self, name):
         time.sleep(max(0, self.next_request - time.monotonic()))
+        history = []
+
+        def capture(request):
+            if request.method != "POST" or request.url != "https://kog.tw/api.php":
+                return
+            try:
+                query = request.post_data_json
+                if query.get("type") == "players" and query.get("player") == name:
+                    history[:] = point_history(request.response().json(), name)
+            except (Error, ValueError, TypeError, AttributeError):
+                pass  # The graph is optional, even when the site changes.
+
+        self.page.on("requestfinished", capture)
         try:
             # Start from an empty document so a prior player's rows cannot leak across requests.
             self.page.goto("about:blank", wait_until="commit")
             self.page.goto("https://kog.tw/#p=players&player=" + quote(name, safe=""),
                            wait_until="commit", timeout=45000)
             self.page.wait_for_selector("#pills-unfinished table", state="attached", timeout=180000)
-            self.page.wait_for_timeout(600)  # recent names load separately
-            return profile(name, self.page.evaluate(READ_PLAYER))
+            # Names and the chart load separately. Do not wait on graphical assets.
+            for _ in range(12):
+                self.page.wait_for_timeout(100)
+                if history and self.page.query_selector("#recent_names li"):
+                    break
+            result = profile(name, self.page.evaluate(READ_PLAYER))
+            return dict(result, history=history)
         finally:
+            self.page.remove_listener("requestfinished", capture)
             self.next_request = time.monotonic() + 2
 
     def catalog(self):
