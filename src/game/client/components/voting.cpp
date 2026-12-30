@@ -2,8 +2,6 @@
 /* If you are missing that file, acquire a complete release at teeworlds.com.                */
 #include "voting.h"
 
-#include <charconv>
-
 #include <base/str.h>
 #include <base/time.h>
 
@@ -34,7 +32,6 @@ void CVoting::ConVote(IConsole::IResult *pResult, void *pUserData)
 
 void CVoting::Callvote(const char *pType, const char *pValue, const char *pReason)
 {
-	XcCancelVote(); // XClient: a manual vote supersedes a scheduled one.
 	if(Client()->IsSixup())
 	{
 		protocol7::CNetMsg_Cl_CallVote Msg;
@@ -196,8 +193,6 @@ void CVoting::AddOption(const char *pDescription)
 
 void CVoting::RemoveOption(const char *pDescription)
 {
-	if(str_comp(pDescription, m_aXcOption) == 0)
-		XcCancelVote(); // XClient
 	for(CVoteOptionClient *pOption = m_pFirst; pOption; pOption = pOption->m_pNext)
 	{
 		if(str_comp(pOption->m_aDescription, pDescription) == 0)
@@ -240,79 +235,7 @@ void CVoting::ClearOptions()
 	m_pRecycleLast = nullptr;
 }
 
-// XClient: accept only server notices with a complete, bounded wait time.
-static int XcVoteDelay(const char *pText)
-{
-	const char *pSeconds = str_startswith(pText, "You must wait ");
-	const bool Map = !pSeconds;
-	if(Map)
-	{
-		const char *pDelay = str_startswith(pText, "There's a ");
-		if(!pDelay)
-			return 0;
-		int Delay;
-		const auto Parsed = std::from_chars(pDelay, pDelay + str_length(pDelay), Delay);
-		if(Parsed.ec != std::errc{} || Delay < 1)
-			return 0;
-		pSeconds = str_startswith(Parsed.ptr, " second delay between map-votes, please wait ");
-		if(!pSeconds)
-			return 0;
-	}
-	int Seconds;
-	const auto Parsed = std::from_chars(pSeconds, pSeconds + str_length(pSeconds), Seconds);
-	if(Parsed.ec != std::errc{} || Seconds < (Map ? 0 : 1) || Seconds > 3600)
-		return 0;
-	if(Map)
-		return str_comp(Parsed.ptr, " seconds.") == 0 ? Seconds + 1 : 0; // Map notices round down.
-	return (str_comp(Parsed.ptr, " seconds before making your first vote.") == 0 ||
-		str_comp(Parsed.ptr, " seconds before making another vote.") == 0) ? Seconds : 0;
-}
-
-int CVoting::XcVoteWait() const
-{
-	const int64_t Left = m_XcVoteUntil - time_get();
-	return Left > 0 && m_XcVoteConn == g_Config.m_ClDummy ? (int)((Left + time_freq() - 1) / time_freq()) : 0;
-}
-
-void CVoting::XcQueueVote(const char *pOption, const char *pReason)
-{
-	if(!XcVoteWait() || IsVoting())
-		return;
-	str_copy(m_aXcOption, pOption);
-	str_copy(m_aXcReason, pReason);
-}
-
-void CVoting::OnUpdate()
-{
-	if(!m_XcVoteUntil)
-		return;
-	if(Client()->State() != IClient::STATE_ONLINE || m_XcVoteConn != g_Config.m_ClDummy)
-	{
-		m_XcVoteUntil = 0;
-		XcCancelVote();
-		return;
-	}
-	if(XcVoteWait())
-		return;
-	m_XcVoteUntil = 0;
-	if(!m_aXcOption[0])
-		return;
-	const CVoteOptionClient *pOption = FirstOption();
-	while(pOption && str_comp(pOption->m_aDescription, m_aXcOption))
-		pOption = pOption->m_pNext;
-	XcCancelVote();
-	if(pOption && !IsVoting())
-		Callvote("option", pOption->m_aDescription, m_aXcReason);
-}
-
 void CVoting::OnReset()
-{
-	m_XcVoteUntil = 0;
-	XcCancelVote();
-	ResetCurrentVote();
-}
-
-void CVoting::ResetCurrentVote()
 {
 	m_Opentime = m_Closetime = 0;
 	m_aDescription[0] = '\0';
@@ -333,28 +256,12 @@ void CVoting::OnMessage(int MsgType, void *pRawMsg)
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 		return;
 
-	// XClient: player chat must never control the countdown.
-	if(MsgType == NETMSGTYPE_SV_CHAT)
-	{
-		const auto *pChat = (const CNetMsg_Sv_Chat *)pRawMsg;
-		if(pChat->m_ClientId == -1)
-		{
-			const int Seconds = XcVoteDelay(pChat->m_pMessage);
-			if(Seconds)
-			{
-				m_XcVoteConn = g_Config.m_ClDummy;
-				m_XcVoteUntil = time_get() + Seconds * time_freq();
-			}
-		}
-		return;
-	}
 	if(MsgType == NETMSGTYPE_SV_VOTESET)
 	{
 		CNetMsg_Sv_VoteSet *pMsg = (CNetMsg_Sv_VoteSet *)pRawMsg;
-		ResetCurrentVote();
+		OnReset();
 		if(pMsg->m_Timeout)
 		{
-			XcCancelVote();
 			str_copy(m_aDescription, pMsg->m_pDescription);
 			str_copy(m_aReason, pMsg->m_pReason);
 			m_Opentime = time();
@@ -379,7 +286,6 @@ void CVoting::OnMessage(int MsgType, void *pRawMsg)
 	}
 	else if(MsgType == NETMSGTYPE_SV_VOTECLEAROPTIONS)
 	{
-		XcCancelVote();
 		ClearOptions();
 	}
 	else if(MsgType == NETMSGTYPE_SV_VOTEOPTIONLISTADD)
@@ -440,7 +346,7 @@ void CVoting::Render()
 	const int Seconds = SecondsLeft();
 	if(Seconds < 0)
 	{
-		ResetCurrentVote();
+		OnReset();
 		return;
 	}
 

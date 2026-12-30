@@ -405,17 +405,6 @@ void CXcMenu::RenderSettingsPlayer()
 
 	if(BeginCard("##skins", Tr("Skins"), Dummy ? Tr("Click a skin to put it on the dummy") : Tr("Click a skin to put it on")))
 	{
-		if(Client()->State() == IClient::STATE_ONLINE && (!Dummy || Client()->DummyConnected()))
-		{
-			const int Left = GameClient()->m_aNextChangeInfo[Dummy] - Client()->GameTick(Dummy);
-			if(Left > 0)
-			{
-				const int Rate = Client()->GameTickSpeed();
-				char aWait[128];
-				str_format(aWait, sizeof(aWait), GameClient()->m_aXcInfoPending[Dummy] ? Tr("Applying skin in %d s") : Tr("Skin change available in %d s"), (Left + Rate - 1) / Rate);
-				Description(aWait);
-			}
-		}
 		// search in the skin names, the list filters itself
 		// the search is the DDNet filter itself (it is saved), cleared every time the page opens again
 		static int s_LastFrame = -10;

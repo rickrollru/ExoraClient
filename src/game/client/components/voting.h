@@ -25,13 +25,6 @@ class CVoting : public CComponent
 	int m_Yes, m_No, m_Pass, m_Total;
 	int64_t m_ReceivingOptionsUntil; // XClient: tolerate missing group-end messages
 
-	// XClient: one explicitly scheduled option for the current connection.
-	int64_t m_XcVoteUntil = 0;
-	int m_XcVoteConn = -1;
-	char m_aXcOption[VOTE_DESC_LENGTH] = {};
-	char m_aXcReason[VOTE_REASON_LENGTH] = {};
-	void ResetCurrentVote();
-
 	int m_NumVoteOptions;
 	CVoteOptionClient *m_pFirst;
 	CVoteOptionClient *m_pLast;
@@ -51,11 +44,6 @@ public:
 	CVoting();
 	int Sizeof() const override { return sizeof(*this); }
 	void OnReset() override;
-	void OnUpdate() override;
-	int XcVoteWait() const;
-	const char *XcQueuedVote() const { return m_aXcOption; }
-	void XcCancelVote() { m_aXcOption[0] = 0; }
-	void XcQueueVote(const char *pOption, const char *pReason);
 	void OnConsoleInit() override;
 	void OnMessage(int MsgType, void *pRawMsg) override;
 
