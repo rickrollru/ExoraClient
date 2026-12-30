@@ -142,14 +142,15 @@ const unsigned char *CImGuiBackend::ReadFont(const char *pPath, int *pSize)
 	return Buffer.data();
 }
 
-void CImGuiBackend::LoadFonts(int Family, float Scale, EFontSet Set)
+void CImGuiBackend::LoadFonts(int Family, float Scale, EFontSet Set, int ChatPixels)
 {
 	Family = std::clamp(Family, 0, (int)std::size(s_apFontFamilies) - 1);
-	if(Family == m_FontFamily && Scale == m_FontScale && Set == m_FontSet)
+	if(Family == m_FontFamily && Scale == m_FontScale && Set == m_FontSet && ChatPixels == m_ChatPixels)
 		return;
 	m_FontFamily = Family;
 	m_FontScale = Scale;
 	m_FontSet = Set;
+	m_ChatPixels = ChatPixels;
 	const bool Hud = Set == EFontSet::HUD;
 
 	ImGui::SetCurrentContext(m_pContext);
@@ -180,20 +181,21 @@ void CImGuiBackend::LoadFonts(int Family, float Scale, EFontSet Set)
 	static const ImWchar s_aTextRanges[] = {0x0020, 0x00ff, 0x0400, 0x052f, 0x2000, 0x206f, 0x2116, 0x2116, 0};
 	const ImWchar *pTextRanges = s_aTextRanges;
 
-	const auto AddFont = [&](const unsigned char *pData, int Size, float Pixels) -> ImFont * {
+	const auto AddFont = [&](const unsigned char *pData, int Size, float Pixels, bool IncludeIcons = true) -> ImFont * {
 		if(!pData)
 			return pAtlas->AddFontDefault();
 		// ImGui truncates fractional sizes. Match layout rounding before FreeType hints the glyphs.
 		const float Height = std::max(1.0f, std::round(Pixels * Scale));
 		ImFontConfig Config;
-		Config.RasterizerMultiply = Height < 18.0f ? 1.10f : 1.0f;
+		Config.PixelSnapH = true;
+		Config.RasterizerMultiply = Height <= 14.0f ? 1.16f : (Height < 18.0f ? 1.10f : 1.0f);
 		Config.FontDataOwnedByAtlas = false;
 		// FreeType with light hinting: the letters sit on the pixel grid, sharp like the rest of the system
 		Config.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
 		Config.OversampleH = 1;
 		Config.OversampleV = 1;
 		ImFont *pFont = pAtlas->AddFontFromMemoryTTF((void *)pData, Size, Height, &Config, pTextRanges);
-		if(pIcons)
+		if(pIcons && IncludeIcons)
 		{
 			// icons inside the same font, so text and icons mix in one string
 			ImFontConfig IconConfig;
@@ -213,6 +215,7 @@ void CImGuiBackend::LoadFonts(int Family, float Scale, EFontSet Set)
 			ImFontConfig FallbackConfig;
 			FallbackConfig.FontDataOwnedByAtlas = false;
 			FallbackConfig.MergeMode = true;
+			FallbackConfig.PixelSnapH = true;
 			FallbackConfig.FontBuilderFlags = ImGuiFreeTypeBuilderFlags_LightHinting;
 			FallbackConfig.OversampleH = 1;
 			FallbackConfig.OversampleV = 1;
@@ -222,8 +225,12 @@ void CImGuiBackend::LoadFonts(int Family, float Scale, EFontSet Set)
 	};
 
 	// first font is the default one
-	m_Fonts.m_pBody = AddFont(pRegular, RegularSize, Hud ? 14.5f : 15.0f);
+	// Only chat uses the regular body in the HUD. Share the label at matching sizes.
+	const float BodySize = Hud && ChatPixels > 0 ? ChatPixels / Scale : (Hud ? 14.5f : 15.0f);
+	m_Fonts.m_pBody = AddFont(pRegular, RegularSize, BodySize, !Hud);
 	m_Fonts.m_pLabel = AddFont(pSemiBold, SemiBoldSize, Hud ? 14.5f : 14.0f);
+	m_Fonts.m_pChatName = Hud && ChatPixels > 0 && ChatPixels != std::round(14.5f * Scale) ?
+		AddFont(pSemiBold, SemiBoldSize, BodySize, false) : m_Fonts.m_pLabel;
 	m_Fonts.m_pTitle = AddFont(pBold, BoldSize, 16.0f);
 	m_Fonts.m_pHeader = AddFont(pBold, BoldSize, 24.0f);
 	m_Fonts.m_pSmall = AddFont(pRegular, RegularSize, Hud ? 12.0f : 13.0f);

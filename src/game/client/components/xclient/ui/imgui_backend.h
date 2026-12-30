@@ -28,9 +28,10 @@ public:
 
 	enum class EFontSet { MENU, HUD, EDITOR };
 	// Rebuilds the font atlas: Family 0 Manrope, 1 Onest, 2 Unbounded; Scale is the UI scale.
-	void LoadFonts(int Family, float Scale, EFontSet Set = EFontSet::MENU);
+	void LoadFonts(int Family, float Scale, EFontSet Set = EFontSet::MENU, int ChatPixels = 0);
 	const XcUi::SFonts &Fonts() const { return m_Fonts; }
 	int FontFamily() const { return m_FontFamily; }
+	int ChatPixels() const { return m_ChatPixels; }
 	float FontScale() const { return m_FontScale; }
 
 	// Input. MousePos is in window coordinates.
@@ -53,6 +54,7 @@ private:
 
 	XcUi::SFonts m_Fonts;
 	int m_FontFamily = -1;
+	int m_ChatPixels = 0;
 	float m_FontScale = 0.0f;
 	EFontSet m_FontSet = EFontSet::MENU;
 	std::vector<std::vector<unsigned char>> m_vFontData; // the atlas keeps pointers into these

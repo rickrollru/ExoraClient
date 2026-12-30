@@ -7,6 +7,7 @@ namespace XcUi
 {
 	struct SFonts
 	{
+		ImFont *m_pChatName = nullptr; // HUD nickname at the chosen chat size
 		ImFont *m_pBody = nullptr; // regular, main text
 		ImFont *m_pLabel = nullptr; // semi bold, parameter names and buttons
 		ImFont *m_pTitle = nullptr; // bold, card titles

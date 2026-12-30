@@ -486,7 +486,10 @@ void CEditor::XcEditorActions(CUIRect Row)
 	Row.VSplitLeft(42.0f, &Button, &Row);
 	char aLabel[16];
 	str_format(aLabel, sizeof(aLabel), "%d%%", std::min(g_Config.m_XcEditorClassicScale, XcClassicScaleLimit()));
-	if(DoButton_Editor(&s_Size, aLabel, 0, &Button, BUTTONFLAG_LEFT, XcUi::Tr("Interface size")))
+	const int SizeClick = DoButton_Editor(&s_Size, aLabel, 0, &Button, BUTTONFLAG_LEFT | BUTTONFLAG_RIGHT, XcUi::Tr("Interface size. Right-click to reset to 100%."));
+	if(SizeClick == 2)
+		g_Config.m_XcEditorClassicScale = 100;
+	else if(SizeClick == 1)
 		Ui()->DoPopupMenu(&s_Popup, Button.x, Button.y + Button.h, 56.0f, 14.0f * std::size(s_aClassicScales) + 10.0f, this, XcPopupScale);
 	Row.VSplitLeft(3.0f, nullptr, &Row);
 	Row.VSplitLeft(24.0f, &Button, &Row);
@@ -494,7 +497,8 @@ void CEditor::XcEditorActions(CUIRect Row)
 	if(DoButton_FontIcon(&s_Play, FontIcon::PLAY, CanPlay ? 0 : -1, &Button, BUTTONFLAG_LEFT, m_QuickActionTestMapLocally.Description(), IGraphics::CORNER_ALL) && CanPlay)
 		m_XcUi.TestMap();
 	Row.VSplitLeft(3.0f, nullptr, &Row);
-	if(DoButton_Editor(&s_Save, XcUi::Tr("Save"), Map()->m_Modified, &Row, BUTTONFLAG_LEFT, m_QuickActionSave.Description()) && !m_QuickActionSave.Disabled())
+	const bool CanSave = !m_QuickActionSave.Disabled();
+	if(DoButton_Editor(&s_Save, XcUi::Tr("Save"), CanSave ? int(Map()->m_Modified) : -1, &Row, BUTTONFLAG_LEFT, m_QuickActionSave.Description()) && CanSave)
 		m_QuickActionSave.Call();
 }
 
@@ -851,7 +855,8 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 			static int s_Gores, s_Pen;
 			if(ToolbarBottom.w >= 135.0f)
 			{
-				ToolbarBottom.VSplitLeft(60.0f, &Button, &ToolbarBottom);
+				const float GoresWidth = XcPhotoshopLayout() ? 60.0f : std::min(60.0f, ToolbarBottom.w - 101.0f);
+				ToolbarBottom.VSplitLeft(GoresWidth, &Button, &ToolbarBottom);
 				if(DoButton_Editor(&s_Gores, "Gores", m_XcGoresBrush, &Button, BUTTONFLAG_LEFT, XcUi::Tr("Gores brush")))
 					m_XcUi.ToggleGoresBrush();
 				ToolbarBottom.VSplitLeft(5.0f, nullptr, &ToolbarBottom);
@@ -874,6 +879,17 @@ void CEditor::DoToolbarLayers(CUIRect ToolBar)
 					if(DoButton_FontIcon(&s_aTools[Tool], pIcon, Selected, &Button, BUTTONFLAG_LEFT, XcUi::Tr(pName), IGraphics::CORNER_ALL, 10.0f))
 						m_XcUi.SelectTool(Tool);
 				}
+			}
+			else if(!XcPhotoshopLayout() && ToolbarBottom.w >= 22.0f)
+			{
+				// XClient: keep the current tool accessible when the full strip cannot fit.
+				static int s_Tools;
+				const char *pIcon, *pName, *pHint;
+				XcToolInfo(m_XcTool, &pIcon, &pName, &pHint);
+				ToolbarBottom.VSplitLeft(std::min(5.0f, (ToolbarBottom.w - 21.0f) * 0.5f), nullptr, &ToolbarBottom);
+				ToolbarBottom.VSplitLeft(21.0f, &Button, &ToolbarBottom);
+				if(DoButton_FontIcon(&s_Tools, pIcon, !m_XcUi.QuadPenActive(), &Button, BUTTONFLAG_LEFT, XcUi::Tr("Tools"), IGraphics::CORNER_ALL, 10.0f))
+					m_XcUi.OpenClassicTools(Button.x, Button.y + Button.h);
 			}
 		}
 	}

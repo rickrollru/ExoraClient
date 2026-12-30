@@ -88,6 +88,7 @@ public:
 	void Render();
 	// Classic DDNet keeps its own panels and only opens requested Exora tools.
 	void OpenClassicMenu(bool Kog, const CUIRect &Button);
+	void OpenClassicTools(float X, float Y);
 	void OpenCoop() { m_CoopRequest = true; }
 	bool CoopActive() const { return m_Coop.Role() != CXcCoop::ROLE_NONE; }
 	void RenderClassicOverlay(CUIRect View);

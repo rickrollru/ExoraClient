@@ -1941,6 +1941,7 @@ namespace XcUi
 			{"Curve", "Кривая"},
 			{"Curves like in After Effects (experimental): one graph, keys move in time and value, bezier handles", "Кривые как в After Effects (эксперимент): один график, ключи двигаются по времени и значению, ручки-«усы»"},
 			{"Interface size", "Размер интерфейса"},
+			{"Interface size. Right-click to reset to 100%.", "Размер интерфейса. Правая кнопка мыши вернёт 100%."},
 			{"Smart fill", "Умная заливка"},
 			{"[U] Smart fill: drag a rectangle, it fills with blocks and the automapper of the layer makes the edges and corners. Shift erases the rectangle.", "[U] Умная заливка: протяни рамку — она зальётся блоками, а автомаппер слоя сам поставит края и углы. С Shift рамка стирается."},
 			{"Smart fill: drag a rectangle. The automapper of the layer makes the edges. Shift erases", "Умная заливка: протяни рамку. Края поставит автомаппер слоя. Shift — стереть"},

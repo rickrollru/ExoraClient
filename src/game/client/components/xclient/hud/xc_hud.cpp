@@ -511,7 +511,7 @@ void CXcHud::RenderWeapon(ImDrawList *pDraw, float Alpha)
 	}
 	static const char *const s_apNames[NUM_WEAPONS] = {"Hammer", "Gun", "Shotgun", "Grenade", "Laser", "Ninja"};
 	ImFont *pLabel = m_Backend.Fonts().m_pLabel;
-	const float TextSize = 13.0f * U;
+	const float TextSize = std::round(13.0f * U);
 
 	const CDataSprite *pSprite = g_pData->m_Weapons.m_aId[Weapon].m_pSpriteBody;
 	const float Aspect = pSprite && pSprite->m_H > 0 ? (float)pSprite->m_W / pSprite->m_H : 2.0f;
@@ -665,7 +665,7 @@ void CXcHud::RenderKeys(ImDrawList *pDraw, float Alpha)
 		const ImVec2 KeyMin(aMin[i].x, aMin[i].y + Sink);
 		const ImVec2 KeyMax(aMin[i].x + aSize[i].x, aMin[i].y + aSize[i].y + Sink * 0.5f);
 		pDraw->AddRectFilled(KeyMin, KeyMax, Col(Mix(t.m_Track, t.m_Accent, Press), Alpha), PlateRadius(KeyMax.y - KeyMin.y, U));
-		const float TextSize = (i < 3 ? 15.0f : 12.5f) * U;
+		const float TextSize = std::round((i < 3 ? 15.0f : 12.5f) * U);
 		const ImVec2 TextDim = pLabel->CalcTextSizeA(TextSize, FLT_MAX, 0.0f, apLabels[i]);
 		pDraw->AddText(pLabel, TextSize, ImVec2((KeyMin.x + KeyMax.x - TextDim.x) * 0.5f, (KeyMin.y + KeyMax.y - TextDim.y) * 0.5f), Col(Mix(t.m_TextSecondary, t.m_OnAccent, Press), Alpha), apLabels[i]);
 	}
@@ -693,7 +693,7 @@ void CXcHud::RenderLatency(ImDrawList *pDraw, float Alpha)
 
 	ImFont *pLabel = m_Backend.Fonts().m_pLabel;
 	ImFont *pSmall = m_Backend.Fonts().m_pSmall;
-	const float ValueSize = 15.0f * U;
+	const float ValueSize = std::round(15.0f * U);
 	const float CaptionSize = 10.5f * U;
 	struct SCell
 	{
@@ -747,7 +747,7 @@ void CXcHud::RenderLatency(ImDrawList *pDraw, float Alpha)
 			Color = Cell.m_Ms < 25.0f ? Orange : Red;
 		else if(Cell.m_Kind == 2 && Cell.m_Ms >= 0.3f)
 			Color = Cell.m_Ms < 2.0f ? Orange : Red;
-		const float CapSize = CaptionSize * 1.1f, ValSize = CaptionSize * 1.15f;
+		const float CapSize = std::round(CaptionSize * 1.1f), ValSize = std::round(CaptionSize * 1.15f);
 		pDraw->AddText(pSmall, CapSize, ImVec2(x, MidY - CapSize * 0.55f), Col(t.m_TextMuted, Alpha), Cell.m_pCaption);
 		const float CapW = pSmall->CalcTextSizeA(CapSize, FLT_MAX, 0.0f, Cell.m_pCaption).x;
 		pDraw->AddText(pLabel, ValSize, ImVec2(x + CapW + CaptionGap, MidY - ValSize * 0.55f), Col(Color, Alpha), aaText[i]);
@@ -1043,11 +1043,14 @@ void CXcHud::OnRender()
 	const bool Lyrics = Online && GameClient()->m_XcLyrics.WantsHud();
 	if(!HudVisible && !Scoreboard && !ChatVisible && !Lyrics)
 		return;
-	// Cache by the actual chat and label pixel height instead of resampling both every frame.
-	const float Scale = std::max(1.0f, std::round(Graphics()->ScreenHeight() / 1080.0f * 14.5f)) / 14.5f;
-	if(m_Backend.FontFamily() != g_Config.m_XcUiFont || m_Backend.FontScale() != Scale)
+	// Keep labels and chat at their native pixel sizes. Defer atlas rebuilds during slider drags.
+	const float UnitHeight = Graphics()->ScreenHeight() / 1080.0f;
+	const float Scale = std::max(1.0f, std::round(UnitHeight * 14.5f)) / 14.5f;
+	const int ChatPixels = std::max(1, round_to_int(14.5f * (UnitHeight * (DrawsChat() ? g_Config.m_XcChatScale : 100) / 100.0f)));
+	if(m_Backend.FontFamily() != g_Config.m_XcUiFont || m_Backend.FontScale() != Scale ||
+		(m_Backend.ChatPixels() != ChatPixels && !Input()->KeyIsPressed(KEY_MOUSE_1)))
 	{
-		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale, CImGuiBackend::EFontSet::HUD);
+		m_Backend.LoadFonts(g_Config.m_XcUiFont, Scale, CImGuiBackend::EFontSet::HUD, ChatPixels);
 		m_Backend.MakeCurrent();
 		ApplyStyle();
 	}

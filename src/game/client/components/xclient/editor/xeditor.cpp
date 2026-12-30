@@ -358,6 +358,28 @@ void CXcEditorUi::SelectTool(int Tool)
 	m_pEditor->m_XcTool = Tool;
 }
 
+void CXcEditorUi::OpenClassicTools(float X, float Y)
+{
+	static SPopupMenuId s_Tools;
+	const auto Popup = [](void *pContext, CUIRect List, bool Active) {
+		auto &Ui = *static_cast<CXcEditorUi *>(pContext);
+		for(int Tool = 0; Tool < CEditor::XC_NUM_TOOLS; ++Tool)
+		{
+			CUIRect Row;
+			List.HSplitTop(14.0f, &Row, &List);
+			const char *pIcon, *pName, *pHint;
+			CEditor::XcToolInfo(Tool, &pIcon, &pName, &pHint);
+			if(Ui.m_pEditor->DoButton_MenuItem(pName, Tr(pName), !Ui.m_QuadPen && Ui.m_pEditor->m_XcTool == Tool, &Row, BUTTONFLAG_LEFT, Tr(pName)))
+			{
+				Ui.SelectTool(Tool);
+				return CUi::POPUP_CLOSE_CURRENT;
+			}
+		}
+		return CUi::POPUP_KEEP_OPEN;
+	};
+	m_pEditor->Ui()->DoPopupMenu(&s_Tools, X, Y, 150.0f, 14.0f * CEditor::XC_NUM_TOOLS + 10.0f, this, Popup);
+}
+
 bool CXcEditorUi::ClassicExora(CUIRect View)
 {
 	CEditor &E = *m_pEditor;
@@ -371,24 +393,7 @@ bool CXcEditorUi::ClassicExora(CUIRect View)
 	};
 	if(Item("Tools"))
 	{
-		static SPopupMenuId s_Tools;
-		const auto Popup = [](void *pContext, CUIRect List, bool Active) {
-			auto &Ui = *static_cast<CXcEditorUi *>(pContext);
-			for(int Tool = 0; Tool < CEditor::XC_NUM_TOOLS; ++Tool)
-			{
-				CUIRect Row;
-				List.HSplitTop(14.0f, &Row, &List);
-				const char *pIcon, *pName, *pHint;
-				CEditor::XcToolInfo(Tool, &pIcon, &pName, &pHint);
-				if(Ui.m_pEditor->DoButton_MenuItem(pName, Tr(pName), !Ui.m_QuadPen && Ui.m_pEditor->m_XcTool == Tool, &Row, BUTTONFLAG_LEFT, Tr(pHint)))
-				{
-					Ui.SelectTool(Tool);
-					return CUi::POPUP_CLOSE_CURRENT;
-				}
-			}
-			return CUi::POPUP_KEEP_OPEN;
-		};
-		E.Ui()->DoPopupMenu(&s_Tools, View.x, View.y - 14.0f, 150.0f, 14.0f * CEditor::XC_NUM_TOOLS + 10.0f, this, Popup);
+		OpenClassicTools(View.x, View.y - 14.0f);
 		return true;
 	}
 	if(Item("Tile picker", E.m_ShowPicker, !E.m_QuickActionBrushPicker.Disabled()))

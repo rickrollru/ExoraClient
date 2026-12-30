@@ -1649,7 +1649,9 @@ public:
 		const vec2 FakeToScreen = Graphics()->ScreenSize() / ScreenRect.Size();
 		const float CursorX = round_to_int(pCursor->m_X * FakeToScreen.x) / FakeToScreen.x;
 		const float CursorY = round_to_int(pCursor->m_Y * FakeToScreen.y) / FakeToScreen.y;
-		const int ActualSize = round_truncate(pCursor->m_FontSize * FakeToScreen.y);
+		// XClient: use the nearest physical size for pixel-aligned UI text.
+		const float PixelSize = pCursor->m_FontSize * FakeToScreen.y;
+		const int ActualSize = (TextContainer.m_RenderFlags & TEXT_RENDER_FLAG_NO_PIXEL_ALIGNMENT) ? round_truncate(PixelSize) : round_to_int(PixelSize);
 		pCursor->m_AlignedFontSize = ActualSize / FakeToScreen.y;
 		pCursor->m_AlignedLineSpacing = round_truncate(pCursor->m_LineSpacing * FakeToScreen.y) / FakeToScreen.y;
 

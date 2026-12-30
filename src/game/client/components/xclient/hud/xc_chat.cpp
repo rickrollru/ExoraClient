@@ -120,7 +120,7 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 	const float MessagesBottom = mix(InputBottom, InputTop - 8.0f * U, m_ChatOpen);
 	const float TopLimit = MessagesBottom - H * (ShowAll ? 0.5f : 0.3f);
 
-	ImFont *pName = m_Backend.Fonts().m_pLabel;
+	ImFont *pName = m_Backend.Fonts().m_pChatName;
 	ImFont *pBody = m_Backend.Fonts().m_pBody;
 	ImFont *pSmall = m_Backend.Fonts().m_pSmall;
 	const float TextSize = std::max(1.0f, std::round(14.5f * U));
@@ -349,7 +349,7 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 			else
 			{
 				const char *pIcon = XC_ICON_SERVER;
-				DrawIcon(pDraw, pName, Avatar * 0.5f, Center, Col(t.m_TextMuted, a), pIcon);
+				DrawIcon(pDraw, m_Backend.Fonts().m_pLabel, Avatar * 0.5f, Center, Col(t.m_TextMuted, a), pIcon);
 			}
 		}
 
@@ -428,7 +428,7 @@ void CXcHud::RenderChatInput(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float U,
 	CChat &Chat = GameClient()->m_Chat;
 	const STheme &t = Theme();
 	const int Look = g_Config.m_XcChatLook;
-	ImFont *pName = m_Backend.Fonts().m_pLabel;
+	ImFont *pName = m_Backend.Fonts().m_pChatName;
 	ImFont *pBody = m_Backend.Fonts().m_pBody;
 	const float TextSize = std::max(1.0f, std::round(14.5f * U));
 	const float Height = Max.y - Min.y;
