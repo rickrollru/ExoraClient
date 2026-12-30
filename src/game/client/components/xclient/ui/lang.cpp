@@ -53,6 +53,7 @@ namespace XcUi
 			{"Recent finishes", "Последние финиши"},
 			{"No maps found", "Карты не найдены"},
 			{"Stopwatch", "Секундомер"},
+			{"Works with the standard DDNet HUD", "Работает и со стандартным HUD DDNet"},
 			{"Pause", "Пауза"},
 			{"Start / resume", "Старт / продолжить"},
 			{"Stopwatch size", "Размер секундомера"},

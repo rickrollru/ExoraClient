@@ -445,6 +445,13 @@ bool CXcHud::RenderEditorMenu(float U)
 			g_Config.m_XcHudMusicAutohide ^= 1;
 		if(i == ELEMENT_LATENCY && Row("##latency_pred", Tr("Prediction"), nullptr, g_Config.m_XcHudLatencyPred, 0))
 			g_Config.m_XcHudLatencyPred ^= 1;
+		if(i == ELEMENT_STOPWATCH)
+		{
+			if(Row("##stopwatch_toggle", StopwatchRunning() ? Tr("Pause") : Tr("Start / resume"), StopwatchRunning() ? XC_ICON_PAUSE : XC_ICON_PLAY, false, 0))
+				ToggleStopwatch();
+			if(Row("##stopwatch_reset", Tr("Reset"), XC_ICON_ROTATE, false, 0))
+				ResetStopwatch();
+		}
 		if(i == ELEMENT_ISLAND)
 			RenderIslandMenu(pDraw, Inner, RowH, U, a);
 		ImGui::Dummy(ImVec2(0.0f, 2.0f * U));

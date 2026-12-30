@@ -388,7 +388,10 @@ void CXcHud::ToggleStopwatch()
 		m_StopwatchStart = 0;
 	}
 	else
+	{
+		g_Config.m_XcHudStopwatch = 1;
 		m_StopwatchStart = time_get();
+	}
 }
 
 void CXcHud::ResetStopwatch()
@@ -411,11 +414,27 @@ void CXcHud::RenderStopwatch(ImDrawList *pDraw, float Alpha)
 	const float Size = std::round(17.0f * U);
 	char aTime[32];
 	StopwatchText(aTime, sizeof(aTime));
-	const float Width = pFont->CalcTextSizeA(Size, FLT_MAX, 0.0f, "88:88:88.88").x + 42.0f * U;
+	const auto &T = Theme();
+	const float Digit = std::ceil(pFont->CalcTextSizeA(Size, FLT_MAX, 0.0f, "8").x);
+	const float Sep = std::ceil(pFont->CalcTextSizeA(Size, FLT_MAX, 0.0f, ":").x);
+	const float Width = (str_length(aTime) - 3) * Digit + 3 * Sep + 47.0f * U;
 	const ImVec2 Min = PlaceRect(ELEMENT_STOPWATCH, ImVec2(Width, 36.0f * U));
 	RenderPlate(pDraw, Min, ImVec2(Min.x + Width, Min.y + 36.0f * U), U, Alpha);
-	pDraw->AddCircleFilled(ImVec2(Min.x + 14.0f * U, Min.y + 18.0f * U), 3.0f * U, Col(StopwatchRunning() ? Theme().m_Accent : Theme().m_TextMuted, Alpha));
-	pDraw->AddText(pFont, Size, ImVec2(Min.x + 25.0f * U, Min.y + 18.0f * U - Size * 0.5f), Col(Theme().m_Text, Alpha), aTime);
+	const bool Running = StopwatchRunning();
+	DrawIcon(pDraw, pFont, 14.0f * U, ImVec2(Min.x + 17.0f * U, Min.y + 18.0f * U),
+		Col(Running ? T.m_Accent : T.m_TextMuted, Alpha), Running || !m_StopwatchElapsed ? XC_ICON_CLOCK : XC_ICON_PAUSE);
+	// Fixed cells keep proportional digits from shifting the time as it ticks.
+	float X = Min.x + 33.0f * U;
+	bool Fraction = false;
+	for(const char *p = aTime; *p; ++p)
+	{
+		Fraction |= *p == '.';
+		const float Cell = *p == ':' || *p == '.' ? Sep : Digit;
+		const float Glyph = pFont->CalcTextSizeA(Size, FLT_MAX, 0.0f, p, p + 1).x;
+		const ImVec2 Pos(std::round(X + (Cell - Glyph) * 0.5f), std::round(Min.y + 18.0f * U - Size * 0.5f));
+		pDraw->AddText(pFont, Size, Pos, Col(Fraction ? (Running ? T.m_Accent : T.m_TextMuted) : T.m_Text, Alpha), p, p + 1);
+		X += Cell;
+	}
 }
 
 void CXcHud::RenderTimer(ImDrawList *pDraw, float Alpha)
@@ -1079,11 +1098,13 @@ void CXcHud::OnRender()
 	// the own scoreboard shows even with the HUD turned off, like the classic one
 	const bool Scoreboard = Online && (m_ScoreboardOpen > 0.0f || (GameClient()->m_Scoreboard.IsActive() && DrawsScoreboard()));
 	const bool HudVisible = Visible();
+	// The stopwatch also works alongside the stock DDNet HUD.
+	const bool StopwatchOnly = Online && !HudVisible && g_Config.m_ClShowhud && g_Config.m_XcHudStopwatch;
 	// the new chat shows even with the HUD turned off, like the classic one (cl_showchat decides)
 	const bool ChatVisible = DrawsChat() && (g_Config.m_ClShowChat || GameClient()->m_Chat.IsActive()) && !m_Editing && (!g_Config.m_XcFocusMode || GameClient()->m_Chat.IsActive());
 	// XClient lyrics: the song words on the map and the plate, in the HUD fonts
 	const bool Lyrics = Online && GameClient()->m_XcLyrics.WantsHud();
-	if(!HudVisible && !Scoreboard && !ChatVisible && !Lyrics)
+	if(!HudVisible && !StopwatchOnly && !Scoreboard && !ChatVisible && !Lyrics)
 		return;
 	// Keep labels and chat at their native pixel sizes. Defer atlas rebuilds during slider drags.
 	const float UnitHeight = Graphics()->ScreenHeight() / 1080.0f;
@@ -1128,6 +1149,8 @@ void CXcHud::OnRender()
 		Approach(m_aShown[i], aWanted[i] ? 1.0f : 0.0f);
 	if(Lyrics && !m_Editing)
 		GameClient()->m_XcLyrics.RenderHud(pDraw, m_Backend.Fonts().m_pHeader, m_Backend.Fonts().m_pLabel, Alpha);
+	if(StopwatchOnly && Alpha > 0.0f)
+		RenderStopwatch(pDraw, Alpha * m_aShown[ELEMENT_STOPWATCH]);
 	if(HudVisible && (Alpha > 0.0f || m_Editing))
 	{
 		const float a = m_Editing ? 1.0f : Alpha;

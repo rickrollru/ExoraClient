@@ -1239,6 +1239,26 @@ void CXcMenu::RenderSettingsHud()
 		EndCard();
 	}
 
+	if(BeginCard("##hud_stopwatch", Tr("Stopwatch"), Tr("Works with the standard DDNet HUD"), &g_Config.m_XcHudStopwatch))
+	{
+		auto &Hud = GameClient()->m_XcHud;
+		char aTime[32];
+		Hud.StopwatchText(aTime, sizeof(aTime));
+		Description(aTime);
+		ImGui::PushID("stopwatch");
+		const float Half = (AvailWidth() - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+		if(Button(Hud.StopwatchRunning() ? Tr("Pause") : Tr("Start / resume"), true, Half))
+			Hud.ToggleStopwatch();
+		ImGui::SameLine();
+		if(Button(Tr("Reset"), false, Half))
+			Hud.ResetStopwatch();
+		ImGui::PopID();
+		ConfigSlider(Tr("Stopwatch size"), "xc_hud_stopwatch_scale", &g_Config.m_XcHudStopwatchScale, 50, 200, "%d%%");
+		if(Button(Tr("Open the HUD editor"), false, -1.0f))
+			GameClient()->m_XcHud.SetEditing(true);
+		EndCard();
+	}
+
 	if(BeginCard("##hud_main", Tr("New HUD"), Tr("Watermark, timer, speed and weapon in the style of the menu"), &g_Config.m_XcHud))
 	{
 		if(Button(Tr("Open the HUD editor"), true, -1.0f))
@@ -1247,22 +1267,6 @@ void CXcMenu::RenderSettingsHud()
 		ConfigSlider(Tr("HUD rounding"), "xc_hud_rounding", &g_Config.m_XcHudRounding, 0, 100, "%d%%");
 		ToggleRow(Tr("Watermark"), "xc_hud_watermark", &g_Config.m_XcHudWatermark);
 		ToggleRow(Tr("Race timer"), "xc_hud_timer", &g_Config.m_XcHudTimer);
-		ToggleRow(Tr("Stopwatch"), "xc_hud_stopwatch", &g_Config.m_XcHudStopwatch);
-		if(g_Config.m_XcHudStopwatch)
-		{
-			auto &Hud = GameClient()->m_XcHud;
-			char aTime[32];
-			Hud.StopwatchText(aTime, sizeof(aTime));
-			Description(aTime);
-			ImGui::PushID("stopwatch");
-			const float Half = (AvailWidth() - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-			if(Button(Hud.StopwatchRunning() ? Tr("Pause") : Tr("Start / resume"), true, Half))
-				Hud.ToggleStopwatch();
-			ImGui::SameLine();
-			if(Button(Tr("Reset"), false, Half))
-				Hud.ResetStopwatch();
-			ImGui::PopID();
-		}
 		ToggleRow(Tr("Speed"), "xc_hud_speed", &g_Config.m_XcHudSpeed);
 		ToggleRow(Tr("Weapon"), "xc_hud_weapon", &g_Config.m_XcHudWeapon);
 		if(g_Config.m_XcHudWeapon)
@@ -1284,7 +1288,6 @@ void CXcMenu::RenderSettingsHud()
 	if(BeginCard("##hud_sizes", Tr("Sizes"), Tr("Size of every element in percent")))
 	{
 		ConfigSlider(Tr("Watermark"), "xc_hud_watermark_scale", &g_Config.m_XcHudWatermarkScale, 50, 200, "%d%%");
-		ConfigSlider(Tr("Stopwatch"), "xc_hud_stopwatch_scale", &g_Config.m_XcHudStopwatchScale, 50, 200, "%d%%");
 		ConfigSlider(Tr("Race timer"), "xc_hud_timer_scale", &g_Config.m_XcHudTimerScale, 50, 200, "%d%%");
 		ConfigSlider(Tr("Speed"), "xc_hud_speed_scale", &g_Config.m_XcHudSpeedScale, 50, 200, "%d%%");
 		ConfigSlider(Tr("Weapon"), "xc_hud_weapon_scale", &g_Config.m_XcHudWeaponScale, 50, 200, "%d%%");
