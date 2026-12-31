@@ -1,5 +1,6 @@
 // Widgets for the visuals page: effect color picker and "mine / dummy / others" chips.
 #include "feedback.h"
+#include "icons.h"
 #include "lang.h"
 #include "theme.h"
 #include "widgets.h"
@@ -219,22 +220,48 @@ namespace XcUi
 				ImGui::SetTooltip("%s", Summary.c_str());
 		}
 		bool Changed = false;
-		ImGui::SetNextWindowSizeConstraints(ImVec2(Width, 0), ImVec2(Width, FLT_MAX));
+		// Anchor the list to the value, independent of the click position.
+		const float Pad = std::ceil(S(5.0f));
+		const float Gap = std::ceil(S(2.0f));
+		const float Row = std::ceil(S(30.0f));
+		const ImVec2 Screen = ImGui::GetIO().DisplaySize;
+		const float PopupW = std::min(S(164.0f), std::max(S(110.0f), Screen.x - 2 * Pad));
+		const float PopupH = 2 * Pad + 3 * Row + 2 * Gap;
+		const float Below = Pos.y + S(30.0f) + Pad;
+		const float Top = Below + PopupH <= Screen.y - Pad ? Below : Pos.y - Pad - PopupH;
+		const float Left = std::clamp(Pos.x + Width - PopupW, Pad, std::max(Pad, Screen.x - PopupW - Pad));
+		ImGui::SetNextWindowPos(ImVec2(Left, std::max(Pad, Top)));
+		ImGui::SetNextWindowSize(ImVec2(PopupW, PopupH));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Pad, Pad));
+		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, Gap));
+		ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, S(10.0f));
 		if(BeginMenuPopup("##choose_targets"))
 		{
-			ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.04f, 0.5f));
+			ImDrawList *pDraw = ImGui::GetWindowDrawList();
+			ImFont *pFont = Fonts().m_pLabel ? Fonts().m_pLabel : ImGui::GetFont();
+			ImFont *pIcon = Fonts().m_pSmall ? Fonts().m_pSmall : pFont;
 			for(int i = 0; i < 3; ++i)
 			{
-				if(ImGui::Selectable(apLabels[i], *apValues[i] != 0, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(0.0f, S(26.0f))))
+				ImGui::PushID(i);
+				if(ImGui::InvisibleButton("##target", ImVec2(ImGui::GetContentRegionAvail().x, Row), ImGuiButtonFlags_EnableNav))
 				{
 					*apValues[i] ^= 1;
 					Changed = true;
-					PlayUiSound(SOUND_CLICK);
+					PlayUiSound(*apValues[i] ? SOUND_TOGGLE_ON : SOUND_TOGGLE_OFF);
 				}
+				const ImRect Rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+				const bool Selected = *apValues[i] != 0;
+				const float Hover = Animate(ImGui::GetID("##hover"), ImGui::IsItemHovered() ? 1.0f : 0.0f, 20.0f);
+				pDraw->AddRectFilled(Rect.Min, Rect.Max, Col(t.m_Accent, (Selected ? 0.075f : 0.0f) + Hover * 0.07f), S(6.0f));
+				const float Y = std::round(Rect.GetCenter().y - TextMiddle(pFont, pFont->FontSize));
+				pDraw->AddText(pFont, pFont->FontSize, ImVec2(Rect.Min.x + S(10.0f), Y), Col(Selected ? t.m_Text : Mix(t.m_TextSecondary, t.m_Text, Hover)), apLabels[i]);
+				if(Selected)
+					DrawIcon(pDraw, pIcon, pIcon->FontSize, ImVec2(Rect.Max.x - S(16.0f), Rect.GetCenter().y), Col(t.m_Accent), XC_ICON_CHECK);
+				ImGui::PopID();
 			}
-			ImGui::PopStyleVar();
 			EndMenuPopup();
 		}
+		ImGui::PopStyleVar(3);
 		ImGui::PopID();
 		return Changed;
 	}
