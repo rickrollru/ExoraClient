@@ -86,6 +86,191 @@ void CXcMenu::UpdateKogCatalog()
 	}
 }
 
+// Compare names loosely only in the catalog. A vote always requires the
+// complete map name from a current server option, never a partial match.
+static std::string KogSearchKey(const char *pText)
+{
+	std::string Key;
+	for(; *pText; ++pText)
+	{
+		const char C = *pText;
+		if(C != ' ' && C != '_' && C != '-' && C != '.')
+			Key += C >= 'A' && C <= 'Z' ? (char)(C + 'a' - 'A') : C;
+	}
+	return Key;
+}
+
+static std::vector<std::string> KogMatches(const TKogCatalog &Catalog, const char *pQuery)
+{
+	const std::string Query = KogSearchKey(pQuery);
+	std::vector<std::string> vMatches;
+	if(Query.empty())
+		return vMatches;
+	int Best = 100;
+	for(const auto &Entry : Catalog)
+	{
+		const auto &Name = Entry.first;
+		if(str_comp_nocase(Name.c_str(), pQuery) == 0)
+			return {Name};
+		const std::string Key = KogSearchKey(Name.c_str());
+		int Score;
+		if(Key == Query)
+			Score = 0;
+		else if(Query.size() >= 3 && Key.find(Query) == 0)
+			Score = 1;
+		else if(Query.size() >= 3 && Key.find(Query) != std::string::npos)
+			Score = 2;
+		else
+		{
+			const int Limit = Query.size() >= 8 ? 2 : 1;
+			if(Best < 3 || Query.size() < 4 || std::abs((int)Key.size() - (int)Query.size()) > Limit)
+				continue;
+			const int Distance = str_utf8_dist(Query.c_str(), Key.c_str());
+			if(Distance > Limit)
+				continue;
+			Score = 3 + Distance;
+		}
+		if(Score < Best)
+		{
+			Best = Score;
+			vMatches.clear();
+		}
+		if(Score == Best && vMatches.size() < 3)
+			vMatches.push_back(Name);
+	}
+	return vMatches;
+}
+
+static int KogMapOption(const CVoting &Voting, const char *pName)
+{
+	int Index = 0;
+	for(auto *p = Voting.FirstOption(); p; p = p->m_pNext, ++Index)
+	{
+		const char *pEnd = str_startswith_nocase(str_skip_whitespaces_const(p->m_aDescription), pName);
+		if(!pEnd)
+			continue;
+		pEnd = str_skip_whitespaces_const(pEnd);
+		if(!*pEnd || *pEnd == '|' || str_startswith(pEnd, "│") || str_startswith(pEnd, "┃") || str_startswith(pEnd, "★"))
+			return Index;
+	}
+	return -1;
+}
+
+static int KogCategoryOption(const CVoting &Voting, const std::string &Type)
+{
+	std::string Label;
+	for(const char *pCategory : {"Solo", "Easy", "Main", "Hard", "Insane", "Extreme", "Mod", "Mods"})
+	{
+		if(str_comp_nocase(Type.c_str(), pCategory) == 0)
+		{
+			Label = str_startswith(pCategory, "Mod") ? "MODS maps with modifications" : Type + " maps";
+			break;
+		}
+	}
+	if(Label.empty())
+		return -1;
+	int Index = 0;
+	for(auto *p = Voting.FirstOption(); p; p = p->m_pNext, ++Index)
+	{
+		const char *pLabel = str_skip_whitespaces_const(p->m_aDescription);
+		// Only unchecked boxes. The checked category must not be toggled off.
+		const char *pAfter = str_startswith(pLabel, "\xe2\x98\x90");
+		if(!pAfter)
+			pAfter = str_startswith(pLabel, "\xe2\x96\xa1");
+		if(pAfter)
+			pLabel = str_skip_whitespaces_const(pAfter);
+		if(str_comp_nocase(pLabel, Label.c_str()) == 0)
+			return Index;
+	}
+	return -1;
+}
+
+bool CXcMenu::HandleKogMap(const char *pLine)
+{
+	const char *pQuery = str_startswith_nocase(pLine, "/map");
+	if(!pQuery || (*pQuery && *pQuery != ' ') || Client()->State() != IClient::STATE_ONLINE || !IsKogServer(Client()->ServerInfo()))
+		return false;
+	m_KogWantedMap.clear();
+	pQuery = str_skip_whitespaces_const(pQuery);
+	auto &Chat = GameClient()->m_Chat;
+	auto &Voting = GameClient()->m_Voting;
+	if(!*pQuery)
+		Chat.Echo(Tr("Usage: /map <map name>"));
+	else if(Voting.IsVoting() || Voting.IsReceivingOptions())
+		Chat.Echo(Tr("Wait for the vote or the map list to finish."));
+	else
+	{
+		UpdateKogCatalog();
+		const auto vNames = KogMatches(m_KogCatalog, pQuery);
+		if(vNames.empty())
+			Chat.Echo(Tr("No matching KoG map found."));
+		else if(vNames.size() > 1)
+		{
+			std::string Message = Tr("Be more specific: ");
+			for(size_t i = 0; i < vNames.size(); ++i)
+				Message += (i ? ", " : "") + vNames[i];
+			Chat.Echo(Message.c_str());
+		}
+		else
+		{
+			const auto &Name = vNames.front();
+			const int Map = KogMapOption(Voting, Name.c_str());
+			const int Category = KogCategoryOption(Voting, m_KogCatalog.at(Name).m_Type);
+			if(Map >= 0)
+			{
+				Voting.CallvoteOption(Map, "", false);
+				Chat.Echo((Tr("Map vote requested: ") + Name).c_str());
+			}
+			else if(m_KogCatalog.at(Name).m_Type == "Unknown")
+				Chat.Echo((Tr("Unknown category. Select it in the server votes first: ") + Name).c_str());
+			else if(Category >= 0)
+			{
+				m_KogWantedMap = Name;
+				m_KogVoteConn = g_Config.m_ClDummy;
+				m_KogCheckAfter = 0;
+				m_KogVoteDeadline = time_get() + 30 * time_freq();
+				Voting.CallvoteOption(Category, "", false);
+				Chat.Echo((Tr("Requesting the map category for ") + Name).c_str());
+			}
+			else
+				Chat.Echo(Tr("The server does not list this map or category."));
+		}
+	}
+	return true;
+}
+
+void CXcMenu::OnUpdate()
+{
+	if(m_KogWantedMap.empty())
+		return;
+	if(Client()->State() != IClient::STATE_ONLINE || g_Config.m_ClDummy != m_KogVoteConn || !IsKogServer(Client()->ServerInfo()))
+	{
+		m_KogWantedMap.clear();
+		return;
+	}
+	const int64_t Now = time_get();
+	if(Now < m_KogCheckAfter)
+		return;
+	m_KogCheckAfter = Now + time_freq() / 10;
+	if(Now >= m_KogVoteDeadline)
+	{
+		m_KogWantedMap.clear();
+		GameClient()->m_Chat.Echo(Tr("Map vote cancelled. The server did not make the map available."));
+		return;
+	}
+	auto &Voting = GameClient()->m_Voting;
+	if(Voting.IsVoting() || Voting.IsReceivingOptions())
+		return;
+	const int Index = KogMapOption(Voting, m_KogWantedMap.c_str());
+	if(Index >= 0)
+	{
+		const std::string Message = Tr("Map vote requested: ") + m_KogWantedMap;
+		m_KogWantedMap.clear();
+		Voting.CallvoteOption(Index, "", false);
+		GameClient()->m_Chat.Echo(Message.c_str());
+	}
+}
+
 void CXcMenu::ConKogMaps(IConsole::IResult *pResult, void *pUserData)
 {
 	auto *pMenu = static_cast<CXcMenu *>(pUserData);

@@ -4494,37 +4494,16 @@ void CEditor::RenderIngameEntities(const CLayerGroup &Group, const CLayerTiles &
 											   str_comp_nocase(pEntitiesName, "ddnet") != 0; }) == std::end(gs_apModEntitiesNames);
 
 	const bool IsSwitch = TilesLayer.m_HasSwitch;
-	std::function<std::tuple<unsigned char, unsigned char>(int, int)> GetTile;
-	std::function<unsigned char(int, int)> GetIndexChecked;
-	if(IsSwitch)
-	{
-		const CLayerSwitch &SwitchLayer = static_cast<const CLayerSwitch &>(TilesLayer);
-		GetTile = [&](int x, int y) -> std::tuple<unsigned char, unsigned char> {
-			const CSwitchTile Tile = SwitchLayer.m_pSwitchTile[y * SwitchLayer.m_Width + x];
-			return {Tile.m_Type - ENTITY_OFFSET, Tile.m_Flags};
-		};
-		GetIndexChecked = [&](int x, int y) -> unsigned char {
-			if(x < 0 || y < 0 || x >= SwitchLayer.m_Width || y >= SwitchLayer.m_Height)
-			{
-				return 0;
-			}
-			return SwitchLayer.m_pSwitchTile[y * SwitchLayer.m_Width + x].m_Type - ENTITY_OFFSET;
-		};
-	}
-	else
-	{
-		GetTile = [&](int x, int y) -> std::tuple<unsigned char, unsigned char> {
-			const CTile Tile = TilesLayer.m_pTiles[y * TilesLayer.m_Width + x];
-			return {Tile.m_Index - ENTITY_OFFSET, Tile.m_Flags};
-		};
-		GetIndexChecked = [&](int x, int y) -> unsigned char {
-			if(x < 0 || y < 0 || x >= TilesLayer.m_Width || y >= TilesLayer.m_Height)
-			{
-				return 0;
-			}
-			return TilesLayer.m_pTiles[y * TilesLayer.m_Width + x].m_Index - ENTITY_OFFSET;
-		};
-	}
+	// XClient: read the actual entity array directly, including switch tiles.
+	const auto *pSwitchTiles = IsSwitch ? static_cast<const CLayerSwitch &>(TilesLayer).m_pSwitchTile : nullptr;
+	const auto IndexAt = [&](int Offset) {
+		return IsSwitch ? pSwitchTiles[Offset].m_Type : TilesLayer.m_pTiles[Offset].m_Index;
+	};
+	const auto GetIndexChecked = [&](int x, int y) -> int {
+		if(x < 0 || y < 0 || x >= TilesLayer.m_Width || y >= TilesLayer.m_Height)
+			return 0;
+		return IndexAt(y * TilesLayer.m_Width + x) - ENTITY_OFFSET;
+	};
 
 	static const ivec2 DOOR_OFFSETS[] = {{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
 	const ColorRGBA DoorOuterColor = color_cast<ColorRGBA>(ColorHSLA(g_Config.m_ClLaserDoorOutlineColor));
@@ -4540,13 +4519,17 @@ void CEditor::RenderIngameEntities(const CLayerGroup &Group, const CLayerTiles &
 	{
 		for(int x = StartX; x < EndX; x++)
 		{
-			const auto [Index, Flags] = GetTile(x, y);
+			const int TileOffset = y * TilesLayer.m_Width + x;
+			const int Index = IndexAt(TileOffset) - ENTITY_OFFSET;
+			if(Index <= 0)
+				continue;
+			const unsigned char Flags = IsSwitch ? pSwitchTiles[TileOffset].m_Flags : TilesLayer.m_pTiles[TileOffset].m_Flags;
 
 			if(Index == ENTITY_DOOR)
 			{
 				for(const ivec2 Offset : DOOR_OFFSETS)
 				{
-					const unsigned char IndexDoorLength = GetIndexChecked(x + Offset.x, y + Offset.y);
+					const int IndexDoorLength = GetIndexChecked(x + Offset.x, y + Offset.y);
 					if(IndexDoorLength >= ENTITY_LASER_SHORT && IndexDoorLength <= ENTITY_LASER_LONG)
 					{
 						const int Length = (IndexDoorLength - ENTITY_LASER_SHORT + 1) * 3;

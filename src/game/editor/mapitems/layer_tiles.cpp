@@ -158,6 +158,25 @@ void CLayerTiles::MakePalette() const
 			m_pTiles[y * m_Width + x].m_Index = y * 16 + x;
 }
 
+// XClient: limit geometry by occupied tiles on large, mostly empty art layers.
+static constexpr size_t XC_TILE_BUDGET = 512 * 1024;
+
+bool CLayerTiles::XcCanBufferOverview()
+{
+	const size_t Cells = (size_t)m_Width * m_Height;
+	if(Cells > 8 * 1024 * 1024 || m_HasGame || m_HasFront || m_HasTele || m_HasSpeedup || m_HasSwitch || m_HasTune)
+		return false;
+	if(m_XcOverviewRevision != XcTileRevision())
+	{
+		size_t Occupied = 0;
+		for(size_t i = 0; i < Cells && Occupied <= XC_TILE_BUDGET; ++i)
+			Occupied += m_pTiles[i].m_Index != 0;
+		m_XcSparseOverview = Occupied <= XC_TILE_BUDGET;
+		m_XcOverviewRevision = XcTileRevision();
+	}
+	return m_XcSparseOverview;
+}
+
 void CLayerTiles::Render(const CEditorMap *pRenderMap)
 {
 	IGraphics::CTextureHandle Texture;
@@ -207,7 +226,8 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 	const float VisibleH = std::min((float)m_Height, View.Height() / 32.0f);
 	const bool Buffered = g_Config.m_XcEditorMesh && Texture.IsValid() &&
 		Graphics()->IsTileBufferingEnabled() && Graphics()->HasTextureArraysSupport() &&
-		VisibleW > 0 && VisibleH > 0 && VisibleW * VisibleH <= 512.0f * 1024.0f && m_pTiles;
+		VisibleW > 0 && VisibleH > 0 && m_pTiles &&
+		(VisibleW * VisibleH <= XC_TILE_BUDGET || XcCanBufferOverview());
 	if(Buffered)
 	{
 		if(!m_pXcMesh)

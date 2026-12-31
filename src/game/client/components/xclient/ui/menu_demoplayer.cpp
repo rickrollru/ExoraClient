@@ -416,6 +416,6 @@ void CXcMenu::RenderDemoBar(float Alpha)
 	}
 	// the HUD steps back under the bar, so its messages (the cut saved) are shown here
 	if(HasToasts())
-		RenderToasts(ImGui::GetForegroundDrawList(), ImVec2(Io.DisplaySize.x, BarPos.y - S(40.0f)), Client()->GlobalTime(), 1.0f);
+		RenderToasts(ImGui::GetForegroundDrawList(), ImVec2(Io.DisplaySize.x, BarPos.y - S(40.0f)), 1.0f);
 	ImGui::GetStyle().Alpha = 1.0f;
 }

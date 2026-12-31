@@ -25,6 +25,15 @@ namespace XcUi
 			return "";
 		static const std::unordered_map<std::string_view, const char *> s_Russian = {
 			// Player profiles and classic settings
+			{"Unknown category. Select it in the server votes first: ", "Сложность неизвестна. Сначала выбери её в голосованиях сервера: "},
+			{"Usage: /map <map name>", "Использование: /map <название карты>"},
+			{"Wait for the vote or the map list to finish.", "Дождись завершения голосования или загрузки списка карт."},
+			{"No matching KoG map found.", "Похожих карт KoG не найдено."},
+			{"Be more specific: ", "Уточни название: "},
+			{"Map vote requested: ", "Запрошено голосование за карту: "},
+			{"Requesting the map category for ", "Запрашиваю сложность для карты "},
+			{"The server does not list this map or category.", "На сервере нет этой карты или сложности в списке голосований."},
+			{"Map vote cancelled. The server did not make the map available.", "Голосование за карту отменено. Сервер не открыл карту для выбора."},
 			{"Stopwatch: start / pause", "Секундомер · старт / пауза"},
 			{"Stopwatch: reset", "Секундомер · сброс"},
 			{"mo", "мес."},

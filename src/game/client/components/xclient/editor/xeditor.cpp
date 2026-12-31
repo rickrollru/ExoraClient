@@ -577,7 +577,7 @@ void CXcEditorUi::RenderPanels(bool Gui, bool Dock, bool Classic)
 		// the notices (the bot, saving...) over the editor: the game HUD that shows them is not drawn here, so they
 		// came up only after leaving the editor
 		if(XcUi::HasToasts())
-			XcUi::RenderToasts(ImGui::GetForegroundDrawList(), ImGui::GetIO().DisplaySize, E.Client()->GlobalTime(), 1.0f, m_Gui.Fonts().m_pLabel, m_Gui.Fonts().m_pSmall);
+			XcUi::RenderToasts(ImGui::GetForegroundDrawList(), ImGui::GetIO().DisplaySize, 1.0f, m_Gui.Fonts().m_pLabel, m_Gui.Fonts().m_pSmall);
 		m_Gui.Render();
 		SetFonts(OldFonts);
 		SetScale(OldScale);

@@ -199,6 +199,7 @@ void CXcMenu::OpenClassicMenu()
 
 void CXcMenu::OnStateChange(int NewState, int OldState)
 {
+	m_KogWantedMap.clear();
 	if(NewState == IClient::STATE_OFFLINE || NewState == IClient::STATE_CONNECTING)
 	{
 		OpenPlayerProfile(-1);
@@ -761,7 +762,7 @@ void CXcMenu::RenderFrame()
 			RenderStartScreen(FrameDt);
 		RenderSearch();
 		RenderConnectionPopup();
-		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Open);
+		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Open);
 		return;
 	}
 	// a page opened from the minimal home fades in and rises a little
@@ -782,7 +783,7 @@ void CXcMenu::RenderFrame()
 			RenderVisualsWindow(FrameDt);
 		RenderSearch();
 		RenderConnectionPopup();
-		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Open);
+		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Open);
 		return;
 	}
 	m_VisWinOpen = 0.0f;
@@ -805,7 +806,7 @@ void CXcMenu::RenderFrame()
 		ImGui::End();
 		RenderSearch();
 		RenderConnectionPopup();
-		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Open);
+		RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Open);
 		return;
 	}
 
@@ -868,7 +869,7 @@ void CXcMenu::RenderFrame()
 
 	RenderSearch();
 	RenderConnectionPopup();
-	RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Client()->GlobalTime(), Shown);
+	RenderToasts(ImGui::GetForegroundDrawList(), Io.DisplaySize, Shown);
 }
 
 void CXcMenu::EndCardScroll()

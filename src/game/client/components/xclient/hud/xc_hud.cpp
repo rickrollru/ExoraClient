@@ -1186,7 +1186,7 @@ void CXcHud::OnRender()
 		if(m_Editing)
 			RenderEditor(ImGui::GetForegroundDrawList());
 		else if(g_Config.m_XcHudToasts && HasToasts())
-			RenderToasts(ImGui::GetForegroundDrawList(), ImGui::GetIO().DisplaySize, Client()->GlobalTime(), a, m_Backend.Fonts().m_pLabel, m_Backend.Fonts().m_pSmall);
+			RenderToasts(ImGui::GetForegroundDrawList(), ImGui::GetIO().DisplaySize, a, m_Backend.Fonts().m_pLabel, m_Backend.Fonts().m_pSmall);
 	}
 	if(ChatVisible)
 		RenderChat(ImGui::GetBackgroundDrawList(), Dt, Alpha);

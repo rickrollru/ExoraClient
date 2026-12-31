@@ -87,6 +87,8 @@ public:
 	bool OnInput(const IInput::CEvent &Event) override;
 	bool OnCursorMove(float x, float y, IInput::ECursorType CursorType) override;
 	void OnRender() override;
+	void OnUpdate() override;
+	bool HandleKogMap(const char *pLine);
 	void OnStateChange(int NewState, int OldState) override;
 
 	bool IsActive() const { return m_Active && g_Config.m_XcNewMenu; }
@@ -429,6 +431,10 @@ private:
 	bool m_KogCatalogInitialized = false;
 	int64_t m_KogCatalogNext = 0;
 	TKogCatalog m_KogCatalog;
+	std::string m_KogWantedMap;
+	int64_t m_KogVoteDeadline = 0;
+	int64_t m_KogCheckAfter = 0;
+	int m_KogVoteConn = 0;
 	std::shared_ptr<IHttpRequest> m_pKogCatalogTask;
 	static bool IsKogServer(const CServerInfo &Info);
 	static void ConKogMaps(IConsole::IResult *pResult, void *pUserData);

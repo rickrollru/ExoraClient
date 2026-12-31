@@ -183,6 +183,14 @@ fn draw_tiles(mesh: &mut Mesh, f: &Frame, tiles: &[Tile], w: usize, h: usize, re
                 let i = (y + j) * w + x;
                 &tiles[i..i + cw]
             };
+            // Tracked empty chunks need only a revision, not a 4 KiB copy.
+            // Recheck on edits, including deletion of the last occupied tile.
+            if revision != 0 && (0..ch).all(|j| row(j).iter().all(|t| t[0] == 0)) {
+                c.detach(f.ctx, f.release);
+                c.snapshot = Vec::new();
+                c.count = 0;
+                continue;
+            }
             // Compare only visible rows, even during a drag before OnModify, undo,
             // or a remote edit. A timestamp alone can miss edits in the same frame.
             if c.width != cw
@@ -701,6 +709,22 @@ mod tests {
             xc_mesh_free(mesh, f.ctx, drop_buffer);
         }
         assert_eq!(log.released, [1, 2]);
+    }
+
+    #[test]
+    fn empty_chunk_tracks_edits_without_a_snapshot() {
+        let mut mesh = Mesh::default();
+        let mut log = Log::default();
+        let f = frame(&mut log);
+        for (revision, index) in [(1, 0), (2, 5), (3, 0), (4, 7)] {
+            draw_tiles(&mut mesh, &f, &[[index, 0, 0, 0]], 1, 1, revision);
+            if index == 0 {
+                assert!(mesh.draws.is_empty());
+                assert_eq!(mesh.chunks[&(0, 0)].snapshot.capacity(), 0);
+            }
+        }
+        assert_eq!(log.tiles, 2);
+        assert_eq!(log.released, [1]);
     }
 
     #[test]

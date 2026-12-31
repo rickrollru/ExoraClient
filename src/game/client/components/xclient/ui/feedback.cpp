@@ -4,6 +4,8 @@
 #include "theme.h"
 #include "widgets.h"
 
+#include <base/time.h>
+
 #include <engine/external/imgui/imgui.h>
 
 #include <algorithm>
@@ -32,7 +34,8 @@ namespace XcUi
 	{
 		std::string m_Text;
 		int m_Kind;
-		float m_Start = -1.0f; // set on the first render, so toasts made while hidden still show fully
+		double m_Start;
+		bool m_Displayed = false;
 		float m_Slot = 0.0f; // animated stack position
 	};
 	static std::deque<SToast> s_Toasts;
@@ -40,14 +43,31 @@ namespace XcUi
 	static constexpr float TOAST_FADE = 0.3f;
 	static constexpr size_t MAX_TOASTS = 4;
 
+	static double ToastTime()
+	{
+		return (double)time_get() / time_freq();
+	}
+
+	static void PruneToasts(double Now)
+	{
+		while(!s_Toasts.empty() && Now - s_Toasts.front().m_Start >= TOAST_LIFE + TOAST_FADE)
+			s_Toasts.pop_front();
+	}
+
 	void Toast(const char *pText, int Kind)
 	{
+		const double Now = ToastTime();
+		PruneToasts(Now);
+		// Keep only the latest unseen notification while the HUD is hidden.
+		if(!s_Toasts.empty() && !s_Toasts.back().m_Displayed && s_Toasts.back().m_Start != Now)
+			s_Toasts.pop_back();
 		// the same message twice in a row just restarts the timer
 		if(!s_Toasts.empty() && s_Toasts.back().m_Text == pText && s_Toasts.back().m_Kind == Kind)
-			s_Toasts.back().m_Start = -1.0f;
+			s_Toasts.back().m_Start = Now;
 		else
 		{
 			SToast New;
+			New.m_Start = Now;
 			New.m_Text = pText;
 			New.m_Kind = Kind;
 			New.m_Slot = -1.0f; // comes in from below
@@ -62,10 +82,11 @@ namespace XcUi
 
 	bool HasToasts()
 	{
+		PruneToasts(ToastTime());
 		return !s_Toasts.empty();
 	}
 
-	void RenderToasts(ImDrawList *pDraw, const ImVec2 &DisplaySize, float Time, float Alpha, ImFont *pTextFont, ImFont *pIconFont)
+	void RenderToasts(ImDrawList *pDraw, const ImVec2 &DisplaySize, float Alpha, ImFont *pTextFont, ImFont *pIconFont)
 	{
 		const STheme &t = Theme();
 		ImFont *pFont = pTextFont ? pTextFont : (Fonts().m_pLabel ? Fonts().m_pLabel : ImGui::GetFont());
@@ -76,16 +97,8 @@ namespace XcUi
 		const float Bottom = DisplaySize.y - S(36.0f);
 		const float Dt = ImGui::GetIO().DeltaTime;
 
-		for(auto It = s_Toasts.begin(); It != s_Toasts.end();)
-		{
-			if(It->m_Start < 0.0f)
-				It->m_Start = Time;
-			if(Time - It->m_Start > TOAST_LIFE + TOAST_FADE)
-				It = s_Toasts.erase(It);
-			else
-				++It;
-		}
-
+		const double Time = ToastTime();
+		PruneToasts(Time);
 		const int Count = (int)s_Toasts.size();
 		for(int i = 0; i < Count; i++)
 		{
@@ -93,7 +106,7 @@ namespace XcUi
 			// newest at the bottom, older ones slide up
 			const float Target = (float)(Count - 1 - i);
 			Toast.m_Slot += (Target - Toast.m_Slot) * (1.0f - std::exp(-14.0f * Dt));
-			const float Age = Time - Toast.m_Start;
+			const float Age = (float)(Time - Toast.m_Start);
 			const float In = std::clamp(Age / 0.25f, 0.0f, 1.0f);
 			const float Out = std::clamp((TOAST_LIFE + TOAST_FADE - Age) / TOAST_FADE, 0.0f, 1.0f);
 			const float Ease = 1.0f - (1.0f - In) * (1.0f - In) * (1.0f - In);
@@ -101,6 +114,7 @@ namespace XcUi
 			if(a <= 0.0f)
 				continue;
 
+			Toast.m_Displayed = true;
 			const char *pIcon = Toast.m_Kind == TOAST_ERROR ? XC_ICON_XMARK : (Toast.m_Kind == TOAST_INFO ? XC_ICON_BOLT : (Toast.m_Kind == TOAST_MUSIC ? XC_ICON_MUSIC : XC_ICON_CHECK));
 			const ImVec4 IconColor = Toast.m_Kind == TOAST_ERROR ? ImVec4(1.0f, 0.36f, 0.36f, 1.0f) : t.m_Accent;
 			const ImVec2 TextSize = pFont->CalcTextSizeA(pFont->FontSize, FLT_MAX, 0.0f, Toast.m_Text.c_str());

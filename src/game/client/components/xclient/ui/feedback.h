@@ -33,9 +33,8 @@ namespace XcUi
 	};
 	// shows a short message at the bottom of the screen for a few seconds
 	void Toast(const char *pText, int Kind = TOAST_SUCCESS);
-	// Time: seconds from a clock shared by everyone who draws toasts (the client's global time).
 	// The fonts default to the menu fonts; the HUD passes its own (it has another ImGui context).
-	void RenderToasts(ImDrawList *pDraw, const ImVec2 &DisplaySize, float Time, float Alpha, ImFont *pTextFont = nullptr, ImFont *pIconFont = nullptr);
+	void RenderToasts(ImDrawList *pDraw, const ImVec2 &DisplaySize, float Alpha, ImFont *pTextFont = nullptr, ImFont *pIconFont = nullptr);
 	bool HasToasts();
 } // namespace XcUi
 

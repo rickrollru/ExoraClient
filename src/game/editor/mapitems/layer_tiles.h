@@ -52,6 +52,9 @@ class CLayerTiles : public CLayer
 {
 	std::unique_ptr<class CXcEditorMesh> m_pXcMesh; // XClient
 	mutable uint64_t m_XcTileRevision = 1;
+	uint64_t m_XcOverviewRevision = 0;
+	bool m_XcSparseOverview = false;
+	bool XcCanBufferOverview();
 
 protected:
 	// XClient: all tile grids, including the metadata of special layers,
