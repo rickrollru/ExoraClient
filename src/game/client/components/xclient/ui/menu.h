@@ -432,6 +432,10 @@ private:
 	int64_t m_KogCatalogNext = 0;
 	TKogCatalog m_KogCatalog;
 	std::string m_KogWantedMap;
+	std::string m_KogWantedType;
+	bool m_KogCategorySent = false;
+	bool m_KogListNotice = false;
+	int m_KogOptionCount = -1;
 	int64_t m_KogVoteDeadline = 0;
 	int64_t m_KogCheckAfter = 0;
 	int m_KogVoteConn = 0;
