@@ -135,7 +135,7 @@ void CXcMenu::RenderHomeStage(float Width, float Height)
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	const ImVec2 Min = ImGui::GetCursorScreenPos();
 	const ImVec2 Max(Min.x + Width, Min.y + Height);
-	PanelRect(pDraw, Min, Max, S(14.0f), t.m_Card);
+	IslandPanel(pDraw, Min, Max, S(14.0f));
 
 	const float Pad = S(22.0f);
 	const auto OpenLook = [&]() {
@@ -437,7 +437,7 @@ void CXcMenu::RenderHomeFriends(float Width, float Height)
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	const ImVec2 Min = ImGui::GetCursorScreenPos();
 	const ImVec2 Max(Min.x + Width, Min.y + Height);
-	PanelRect(pDraw, Min, Max, S(14.0f), t.m_Card);
+	IslandPanel(pDraw, Min, Max, S(14.0f));
 	struct SFriend
 	{
 		const char *m_pName;
@@ -598,7 +598,7 @@ void CXcMenu::RenderWhatsNew(float Width, float Height)
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	const ImVec2 Min = ImGui::GetCursorScreenPos();
 	const ImVec2 Max(Min.x + Width, Min.y + Height);
-	PanelRect(pDraw, Min, Max, S(14.0f), t.m_Card);
+	IslandPanel(pDraw, Min, Max, S(14.0f));
 	const float Pad = S(20.0f);
 	ImFont *pTitle = Fonts().m_pTitle;
 	ImFont *pLabel = Fonts().m_pLabel;

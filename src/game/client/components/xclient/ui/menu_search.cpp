@@ -333,7 +333,7 @@ void CXcMenu::RenderSearch()
 	const float Height = InputHeight + S(20.0f) + std::max(NumShown, 1) * RowHeight;
 	const ImVec2 Max(Min.x + Width, Min.y + Height);
 	pDraw->ChannelsSetCurrent(0);
-	PanelRect(pDraw, Min, Max, S(16.0f), ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, 1.0f));
+	IslandPanel(pDraw, Min, Max, S(14.0f), 0.97f);
 	pDraw->AddLine(ImVec2(Min.x, Min.y + InputHeight), ImVec2(Max.x, Min.y + InputHeight), Col(t.m_Border));
 	pDraw->ChannelsMerge();
 	if(ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(Min, Max))

@@ -273,7 +273,7 @@ void CXcHud::RenderIsland(ImDrawList *pDraw, float Alpha, float Dt, bool OverMen
 		// the bigger it grows, the less shows through (the player lies over other elements)
 		const float Solid = std::clamp((H - CompactH) / (60.0f * U), 0.0f, 1.0f);
 		const float Base = GameClient()->m_FxRenderer.ModuleActive() ? 0.74f : 0.9f;
-		pDraw->AddRectFilled(Min, Max, Col(IslandSurface(t, Base + (0.97f - Base) * Solid), Alpha * Shell), Rounding);
+		IslandPanel(pDraw, Min, Max, Rounding, Base + (0.97f - Base) * Solid, Alpha * Shell);
 	}
 	pDraw->PushClipRect(Min, Max, true);
 	const float Time = Now;

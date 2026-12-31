@@ -110,7 +110,7 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 	const float H = (float)Graphics()->ScreenHeight();
 	const float U0 = H / 1080.0f;
 	const float U = U0 * g_Config.m_XcChatScale / 100.0f;
-	const float Width = g_Config.m_XcChatWidth * U0;
+	const float Width = std::min(g_Config.m_XcChatWidth * U0, Graphics()->ScreenWidth() - 32.0f * U0);
 	const float Left = 16.0f * U0;
 	const float StatusBar = g_Config.m_TcStatusBar ? g_Config.m_TcStatusBarHeight / 300.0f * H : 0.0f;
 	const float InputHeight = 34.0f * U;
@@ -232,23 +232,15 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 	// the panel look: one panel behind all messages, a little higher when the chat is open
 	if(Look == XC_CHAT_PANEL && (!vItems.empty() || m_ChatOpen > 0.0f))
 	{
-		float Top = vItems.empty() ? MessagesBottom - 30.0f * U : vItems.back().m_Y;
+		float Top = vItems.empty() ? MessagesBottom : vItems.back().m_Y;
 		float PanelAlpha = 0.0f;
 		for(const SItem &Item : vItems)
 			PanelAlpha = std::max(PanelAlpha, Item.m_Alpha);
 		PanelAlpha = std::max(PanelAlpha, m_ChatOpen) * LinesAlpha;
-		const float HeaderH = 24.0f * U * m_ChatOpen;
-		Top -= 8.0f * U + HeaderH;
+		Top -= 8.0f * U;
 		const ImVec2 Min(Left - 6.0f * U, Top);
 		const ImVec2 Max(Left + Width + 6.0f * U, mix(MessagesBottom + 6.0f * U, InputBottom + 6.0f * U, m_ChatOpen));
-		pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, g_Config.m_XcChatOpacity / 100.0f), PanelAlpha), 14.0f * U);
-		pDraw->AddRect(Min, Max, Col(t.m_Border, PanelAlpha), 14.0f * U, 0, 1.0f);
-		if(HeaderH > 1.0f)
-		{
-			const float a = PanelAlpha * m_ChatOpen;
-			pDraw->AddText(pName, 12.5f * U, ImVec2(Min.x + 12.0f * U, Min.y + 7.0f * U), Col(t.m_Text, a), Tr("Chat"));
-			pDraw->AddLine(ImVec2(Min.x + 10.0f * U, Min.y + HeaderH + 2.0f * U), ImVec2(Max.x - 10.0f * U, Min.y + HeaderH + 2.0f * U), Col(t.m_Border, a), 1.0f);
-		}
+		IslandPanel(pDraw, Min, Max, 14.0f * U, g_Config.m_XcChatOpacity / 100.0f, PanelAlpha);
 	}
 
 	for(const SItem &Item : vItems)
@@ -298,22 +290,13 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 		switch(Look)
 		{
 		case XC_CHAT_PLATES:
-			// a card of the menu: card color, 1 px border
-			pDraw->AddRectFilled(BoxMin, BoxMax, Col(ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, g_Config.m_XcChatOpacity / 100.0f), a), Rounding);
-			pDraw->AddRect(BoxMin, BoxMax, Col(t.m_Border, a), Rounding, 0, 1.0f);
+			IslandPanel(pDraw, BoxMin, BoxMax, Rounding, g_Config.m_XcChatOpacity / 100.0f, a);
 			break;
 		case XC_CHAT_GLASS:
-		{
-			// glass: the game blurred behind it (render module), a light film and a bright top edge
-			if(a > 0.25f)
-				m_vChatBlurRects.push_back({BoxMin.x, BoxMin.y, BoxMax.x, BoxMax.y, 0.0f});
-			pDraw->AddRectFilled(BoxMin, BoxMax, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, g_Config.m_XcChatOpacity / 100.0f * 0.55f), a), Rounding);
-			pDraw->AddRectFilled(BoxMin, BoxMax, Col(ImVec4(1, 1, 1, 1), 0.04f * a), Rounding);
-			pDraw->AddRectFilledMultiColor(ImVec2(BoxMin.x + Rounding * 0.5f, BoxMin.y + 1.0f), ImVec2(BoxMax.x - Rounding * 0.5f, BoxMin.y + (BoxMax.y - BoxMin.y) * 0.45f),
-				Col(ImVec4(1, 1, 1, 1), 0.07f * a), Col(ImVec4(1, 1, 1, 1), 0.07f * a), Col(ImVec4(1, 1, 1, 1), 0.0f), Col(ImVec4(1, 1, 1, 1), 0.0f));
-			pDraw->AddRect(BoxMin, BoxMax, Col(ImVec4(1, 1, 1, 1), 0.16f * a), Rounding, 0, 1.0f);
+			if(a > 0.25f && g_Config.m_XcChatOpacity > 0 && GameClient()->m_FxRenderer.ModuleActive())
+				m_vChatBlurRects.push_back({BoxMin.x, BoxMin.y, BoxMax.x, BoxMax.y, Rounding});
+			IslandPanel(pDraw, BoxMin, BoxMax, Rounding, g_Config.m_XcChatOpacity / 100.0f * 0.84f, a);
 			break;
-		}
 		case XC_CHAT_BUBBLES:
 		{
 			const ImVec4 Fill = RightSide ? t.m_Accent : ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, std::max(g_Config.m_XcChatOpacity / 100.0f, 0.35f));
@@ -327,10 +310,6 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 			}
 			break;
 		}
-		case XC_CHAT_MINIMAL:
-			if(Item.m_Kind == 1)
-				pDraw->AddRectFilledMultiColor(BoxMin, ImVec2(BoxMin.x + Width * 0.6f, BoxMax.y), Col(Mark, 0.16f * a), Col(Mark, 0.0f), Col(Mark, 0.0f), Col(Mark, 0.16f * a));
-			break;
 		default:
 			break;
 		}
@@ -342,7 +321,7 @@ void CXcHud::RenderChat(ImDrawList *pDraw, float Dt, float HudAlpha)
 		if(Avatars && Item.m_Header && !RightSide)
 		{
 			const ImVec2 Center(Left + Item.m_Slide + Avatar * 0.5f, Item.m_Y + PadY + Avatar * 0.5f);
-			if(Look != XC_CHAT_MINIMAL)
+			if(Look != XC_CHAT_MINIMAL && Look != XC_CHAT_PANEL)
 				pDraw->AddCircleFilled(Center, Avatar * 0.58f, Col(ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, 0.9f), a), 24);
 			if(Line.m_pManagedTeeRenderInfo && Line.m_ClientId >= 0)
 				AddTee(pDraw, ETeeSource::CHAT, Item.m_Index, Center, Avatar * 0.95f, a);
@@ -432,7 +411,7 @@ void CXcHud::RenderChatInput(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float U,
 	ImFont *pBody = m_Backend.Fonts().m_pBody;
 	const float TextSize = std::max(1.0f, std::round(14.5f * U));
 	const float Height = Max.y - Min.y;
-	const float Rounding = Look == XC_CHAT_MINIMAL ? 8.0f * U : Height * 0.5f;
+	const float Rounding = PlateRadius(Height, U);
 	// it rises a little when it opens
 	const float Rise = (1.0f - Alpha) * 10.0f * U;
 	Min.y += Rise;
@@ -440,27 +419,22 @@ void CXcHud::RenderChatInput(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float U,
 	const bool Team = Chat.m_Mode == CChat::MODE_TEAM;
 	const ImVec4 ModeColor = ToImVec(ChatMarkColor(Team ? 2 : 1));
 
-	if(Look == XC_CHAT_GLASS)
-	{
-		if(Alpha > 0.25f)
-			m_vChatBlurRects.push_back({Min.x, Min.y, Max.x, Max.y, 0.0f});
-		pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, 0.55f), Alpha), Rounding);
-		pDraw->AddRectFilled(Min, Max, Col(ImVec4(1, 1, 1, 1), 0.06f * Alpha), Rounding);
-	}
+	if(Look == XC_CHAT_PANEL)
+		pDraw->AddLine(ImVec2(Min.x + 6.0f * U, Min.y), ImVec2(Max.x - 6.0f * U, Min.y), Col(t.m_Border, Alpha));
 	else
 	{
-		pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, 0.92f), Alpha), Rounding);
+		const bool Glass = Look == XC_CHAT_GLASS && GameClient()->m_FxRenderer.ModuleActive();
+		if(Glass && Alpha > 0.25f)
+			m_vChatBlurRects.push_back({Min.x, Min.y, Max.x, Max.y, Rounding});
+		IslandPanel(pDraw, Min, Max, Rounding, Glass ? 0.74f : 0.9f, Alpha);
 	}
-	// the border of the menu panels, the accent glows softly around it while typing
-	pDraw->AddRect(ImVec2(Min.x - 1.5f * U, Min.y - 1.5f * U), ImVec2(Max.x + 1.5f * U, Max.y + 1.5f * U), Col(ModeColor, 0.18f * Alpha), Rounding + 1.5f * U, 0, 2.0f * U);
-	pDraw->AddRect(Min, Max, Col(t.m_Border, Alpha), Rounding, 0, 1.0f);
 
 	// the chip of the channel: all or team
 	const char *pMode = Team ? Tr("Team") : Tr("All");
 	const float ChipText = pName->CalcTextSizeA(12.0f * U, FLT_MAX, 0.0f, pMode).x;
 	const ImVec2 ChipMin(Min.x + 6.0f * U, Min.y + 6.0f * U);
 	const ImVec2 ChipMax(ChipMin.x + ChipText + 18.0f * U, Max.y - 6.0f * U);
-	pDraw->AddRectFilled(ChipMin, ChipMax, Col(ModeColor, 0.2f * Alpha), Look == XC_CHAT_MINIMAL ? 6.0f * U : (ChipMax.y - ChipMin.y) * 0.5f);
+	pDraw->AddLine(ImVec2(ChipMax.x, ChipMin.y + 3.0f * U), ImVec2(ChipMax.x, ChipMax.y - 3.0f * U), Col(t.m_Border, Alpha));
 	pDraw->AddText(pName, 12.0f * U, ImVec2(ChipMin.x + 9.0f * U, (ChipMin.y + ChipMax.y - 12.0f * U) * 0.5f), Col(ModeColor, Alpha), pMode);
 
 	// the text, scrolled so the caret stays visible

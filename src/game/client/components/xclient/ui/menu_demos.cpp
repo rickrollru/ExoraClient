@@ -238,7 +238,7 @@ void CXcMenu::RenderDemoDetails(SDemoEntry *pEntry, float Height)
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	const ImVec2 Min = ImGui::GetCursorScreenPos();
 	const float Width = ImGui::GetContentRegionAvail().x;
-	PanelRect(pDraw, Min, ImVec2(Min.x + Width, Min.y + Height), S(14.0f), t.m_Card);
+	IslandPanel(pDraw, Min, ImVec2(Min.x + Width, Min.y + Height), S(14.0f));
 	const float Pad = S(18.0f);
 	ImGui::SetCursorScreenPos(ImVec2(Min.x + Pad, Min.y + Pad));
 	ImGui::BeginChild("##demo_details", ImVec2(Width - Pad * 2.0f, Height - Pad * 2.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);

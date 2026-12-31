@@ -257,7 +257,7 @@ void CXcMenu::RenderSettingsInterface()
 			ConfigSegmented("##cursor_color_mode", "xc_cursor_color_mode", &g_Config.m_XcCursorColorMode, apColors, 3);
 			if(g_Config.m_XcCursorColorMode == 1)
 				ConfigColorRow(Tr("Own color"), &g_Config.m_XcCursorColor, false);
-			ToggleRow(Tr("Dark outline"), "xc_cursor_outline", &g_Config.m_XcCursorOutline);
+			ToggleRow(Tr("Contrast outline"), "xc_cursor_outline", &g_Config.m_XcCursorOutline);
 			ToggleRow(Tr("Glow"), "xc_cursor_glow", &g_Config.m_XcCursorGlow);
 		}
 		if(g_Config.m_XcCursor != 0)
@@ -763,7 +763,7 @@ void CXcMenu::RenderSettingsChat()
 		const char *apLooks[] = {Tr("Minimal"), Tr("Plates"), Tr("Glass"), Tr("Bubbles"), Tr("Panel")};
 		ConfigSegmented("##chat_look_new", "xc_chat_look", &g_Config.m_XcChatLook, apLooks, 5);
 		static const char *const s_apLookHints[] = {
-			"Only text with a soft shadow, nothing around it",
+			"Text and channel markers without message panels",
 			"Every message on its own plate",
 			"Frosted glass: the game blurred behind the messages",
 			"Messenger bubbles, your messages on the right",

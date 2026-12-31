@@ -480,7 +480,7 @@ void CXcMenu::RenderConfigs(bool VisualsOnly)
 	ImGui::SetCursorScreenPos(Stack ? ImVec2(ListPos.x, ListPos.y + PaneHeight + S(16.0f)) : ImVec2(ListPos.x + ListWidth + S(16.0f), ListPos.y));
 	ImGui::BeginChild("##config_details_area", ImVec2(DetailsWidth, PaneHeight), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 	const ImVec2 PanelMin = ImGui::GetCursorScreenPos();
-	PanelRect(ImGui::GetWindowDrawList(), PanelMin, ImVec2(PanelMin.x + DetailsWidth, PanelMin.y + PaneHeight), S(14.0f), t.m_Card);
+	IslandPanel(ImGui::GetWindowDrawList(), PanelMin, ImVec2(PanelMin.x + DetailsWidth, PanelMin.y + PaneHeight), S(14.0f));
 	const float Pad = S(18.0f);
 	ImGui::SetCursorScreenPos(ImVec2(PanelMin.x + Pad, PanelMin.y + Pad));
 	ImGui::BeginChild("##config_details", ImVec2(DetailsWidth - Pad * 2.0f, PaneHeight - Pad * 2.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);

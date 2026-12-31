@@ -608,7 +608,7 @@ void CXcMenu::RenderGameHome(float Dt)
 			const float Top = Origin.y + S(56.0f), Bottom = Origin.y + Avail.y - S(54.0f);
 			const ImVec2 Min(Origin.x + Avail.x - W + (1.0f - Open) * (W + S(40.0f)), Top);
 			const ImVec2 Max(Min.x + W, Bottom);
-			PanelRect(pDraw, Min, Max, S(18.0f), t.m_Panel);
+			IslandPanel(pDraw, Min, Max, S(14.0f), 0.93f);
 			ImGui::SetCursorScreenPos(ImVec2(Min.x + S(12.0f), Min.y + S(12.0f)));
 			ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * Open);
 			ImGui::BeginChild(m_PlayerPanel ? "##profiles" : "##gh_card", ImVec2(W - S(24.0f), Bottom - Top - S(24.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);

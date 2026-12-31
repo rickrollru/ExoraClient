@@ -1025,8 +1025,7 @@ void CXcMenu::RenderServers()
 		ImGui::SetCursorScreenPos(DMin);
 		ImGui::BeginChild("##browser_drawer", ImVec2(DrawerW, DMax.y - DMin.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
 		ImDrawList *pDraw = ImGui::GetWindowDrawList();
-		pDraw->AddRectFilled(DMin, DMax, Col(IslandSurface(t, 0.99f)), S(12.0f));
-		pDraw->AddRect(DMin, DMax, Col(t.m_Border), S(12.0f), 0, 1.0f);
+		IslandPanel(pDraw, DMin, DMax, S(14.0f), 0.97f);
 		const float Pad = S(14.0f);
 		ImGui::SetCursorScreenPos(ImVec2(DMin.x + Pad, DMin.y + Pad));
 		ImGui::BeginChild("##drawer_tabs", ImVec2(DrawerW - Pad * 2.0f - S(42.0f), S(34.0f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);

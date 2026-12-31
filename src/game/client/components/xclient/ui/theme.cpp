@@ -139,6 +139,13 @@ namespace XcUi
 		return ImVec4(Style.m_Panel.x, Style.m_Panel.y, Style.m_Panel.z, Opacity);
 	}
 
+	void IslandPanel(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float Radius, float Opacity, float Alpha)
+	{
+		const auto &t = Theme();
+		pDraw->AddRectFilled(Min, Max, Col(IslandSurface(t, Opacity), Alpha), Radius);
+		pDraw->AddRect(Min, Max, Col(t.m_Border, Alpha * 1.35f), Radius, 0, 1.0f);
+	}
+
 	float SmoothStep01(float x)
 	{
 		x = std::clamp(x, 0.0f, 1.0f);

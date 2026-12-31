@@ -139,8 +139,6 @@ void CXcHud::RenderScoreboard(ImDrawList *pDraw, float Dt)
 {
 	const bool Want = GameClient()->m_Scoreboard.IsActive() && DrawsScoreboard() && !GameClient()->m_XcMenu.IsActive() && !m_Editing;
 	const float Speed = AnimationSpeed() > 0.0f ? 9.0f * AnimationSpeed() : 1000.0f;
-	if(Want && m_ScoreboardOpen <= 0.0f)
-		m_ScoreboardOpenTime = Client()->GlobalTime();
 	m_ScoreboardOpen = Want ? std::min(m_ScoreboardOpen + Dt * Speed, 1.0f) : std::max(m_ScoreboardOpen - Dt * Speed, 0.0f);
 	const bool Mouse = Want && ScoreboardMouse();
 	if(!Mouse)
@@ -153,10 +151,8 @@ void CXcHud::RenderScoreboard(ImDrawList *pDraw, float Dt)
 		return;
 	const float Ease = 1.0f - (1.0f - m_ScoreboardOpen) * (1.0f - m_ScoreboardOpen) * (1.0f - m_ScoreboardOpen);
 	const float Alpha = Ease;
-	const float Since = Client()->GlobalTime() - m_ScoreboardOpenTime;
 
 	const STheme &t = Theme();
-	const float U = Graphics()->ScreenHeight() / 1080.0f * g_Config.m_XcScoreboardScale / 100.0f;
 	ImFont *pTitle = m_Backend.Fonts().m_pTitle;
 	ImFont *pLabel = m_Backend.Fonts().m_pLabel;
 	ImFont *pSmall = m_Backend.Fonts().m_pSmall;
@@ -188,50 +184,60 @@ void CXcHud::RenderScoreboard(ImDrawList *pDraw, float Dt)
 		aRank[vFinished[i].second] = i > 0 && vFinished[i].first == vFinished[i - 1].first ? aRank[vFinished[i - 1].second] : (int)i + 1;
 
 	const int Num = (int)vPlayers.size();
-	const int Columns = Num > 16 ? 2 : 1;
-	const int PerColumn = std::max((Num + Columns - 1) / Columns, 1);
-	const float RowHeight = (PerColumn <= 8 ? 42.0f : (PerColumn <= 16 ? 34.0f : 26.0f)) * U;
-	const float RowGap = 3.0f * U;
-	const float ColumnWidth = 660.0f * U;
-	const float Pad = 18.0f * U;
-	const float HeaderHeight = 70.0f * U;
-	const float LabelsHeight = 24.0f * U;
-	const float SpecHeight = vSpectators.empty() ? 0.0f : 34.0f * U;
-	const float Width = Pad * 2.0f + ColumnWidth * Columns + (Columns - 1) * 16.0f * U;
-	const float Height = Pad + HeaderHeight + LabelsHeight + PerColumn * (RowHeight + RowGap) + SpecHeight + Pad;
+	// Fit every row, including spectators, even with 128 players or a large UI scale.
 	const ImVec2 Display = ImGui::GetIO().DisplaySize;
-	// grows from 96 % and slides down a little while it fades in
-	const float Scale = 0.96f + 0.04f * Ease;
-	const ImVec2 Center(Display.x * 0.5f, std::max(Display.y * 0.42f, Height * 0.5f + 20.0f * U) - (1.0f - Ease) * 14.0f * U);
+	const int Columns = Num > 72 ? 3 : (Num > 16 ? 2 : 1);
+	const int PerColumn = std::max((Num + Columns - 1) / Columns, 1);
+	const float Row = PerColumn <= 8 ? 38.0f : (PerColumn <= 16 ? 32.0f : 25.0f);
+	const float Column = Columns == 3 ? 548.0f : 604.0f;
+	const float Spec = vSpectators.empty() ? 0.0f : 30.0f;
+	const float WidthUnits = 32.0f + Column * Columns + (Columns - 1) * 16.0f;
+	const float HeightUnits = 32.0f + 58.0f + 23.0f + PerColumn * (Row + 2.0f) + Spec;
+	const float U = std::min({Display.y / 1080.0f * g_Config.m_XcScoreboardScale / 100.0f,
+		Display.x / (WidthUnits + 32.0f), Display.y / (HeightUnits + 32.0f)});
+	const float RowHeight = Row * U;
+	const float RowGap = 2.0f * U;
+	const float ColumnWidth = Column * U;
+	const float Pad = 16.0f * U;
+	const float HeaderHeight = 58.0f * U;
+	const float LabelsHeight = 23.0f * U;
+	const float Width = WidthUnits * U;
+	const float Height = HeightUnits * U;
+	const float Scale = 0.985f + 0.015f * Ease;
+	const ImVec2 Center(Display.x * 0.5f, std::max(Display.y * 0.44f, Height * 0.5f + 16.0f * U) - (1.0f - Ease) * 8.0f * U);
 	const ImVec2 Min(Center.x - Width * 0.5f * Scale, Center.y - Height * 0.5f * Scale);
 	const ImVec2 Max(Center.x + Width * 0.5f * Scale, Center.y + Height * 0.5f * Scale);
 	const float S = Scale; // everything below is placed in unscaled units and multiplied by S
 	const auto P = [&](float x, float y) { return ImVec2(Min.x + x * S, Min.y + y * S); };
 
-	// panel with an accent line on top (no dark shadow around it)
-	pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Panel.x, t.m_Panel.y, t.m_Panel.z, 0.97f), Alpha), 18.0f * U);
-	pDraw->AddRect(Min, Max, Col(t.m_Border, Alpha), 18.0f * U, 0, 1.0f);
-	pDraw->AddRectFilledMultiColor(ImVec2(Min.x + 40.0f * U, Min.y), ImVec2(Max.x - 40.0f * U, Min.y + 2.0f * U), Col(t.m_Accent, 0.0f), Col(t.m_Accent, Alpha), Col(t.m_Accent, Alpha), Col(t.m_Accent, 0.0f));
+	IslandPanel(pDraw, Min, Max, 16.0f * U * S, 0.91f, Alpha);
+	for(int c = 1; c < Columns; ++c)
+	{
+		const float X = Pad + c * (ColumnWidth + 16.0f * U) - 8.0f * U;
+		pDraw->AddLine(P(X, Pad + HeaderHeight), P(X, Height - Pad - Spec * U), Col(t.m_Border, Alpha));
+	}
 
 	// header: server name, then map, players and game type
 	const CServerInfo &ServerInfo = Client()->ServerInfo();
 	const char *pServerName = Client()->State() == IClient::STATE_DEMOPLAYBACK ? "Demo" : ServerInfo.m_aName;
-	pDraw->AddText(pTitle, 22.0f * U * S, P(Pad, Pad + 2.0f * U), Col(t.m_Text, Alpha), pServerName);
+	const int Local = GameClient()->m_Snap.m_LocalClientId;
+	const bool Ranked = Local >= 0 && aRank[Local] > 0;
+	const float HeaderEnd = Max.x - (Pad + (Ranked ? 108.0f * U : 0.0f)) * S;
+	DrawFit(pDraw, pTitle, 20.0f * U * S, P(Pad, Pad), HeaderEnd, Col(t.m_Text, Alpha), pServerName);
 	char aSub[256];
 	str_format(aSub, sizeof(aSub), XC_ICON_MAP "  %s      " XC_ICON_USERS "  %d / %d      " XC_ICON_SERVER "  %s", ServerInfo.m_aMap, GameClient()->m_Snap.m_NumPlayers, std::max(ServerInfo.m_MaxClients, GameClient()->m_Snap.m_NumPlayers), ServerInfo.m_aGameType);
-	pDraw->AddText(pLabel, 14.0f * U * S, P(Pad, Pad + 36.0f * U), Col(t.m_TextSecondary, Alpha), aSub);
-	// your place on the right
-	const int Local = GameClient()->m_Snap.m_LocalClientId;
-	if(Local >= 0 && aRank[Local] > 0)
+	DrawFit(pDraw, pLabel, 13.0f * U * S, P(Pad, Pad + 27.0f * U), HeaderEnd, Col(t.m_TextSecondary, Alpha), aSub);
+	pDraw->AddLine(P(Pad, Pad + 49.0f * U), P(Width - Pad, Pad + 49.0f * U), Col(t.m_Border, Alpha));
+	if(Ranked)
 	{
 		char aPlace[64];
 		str_format(aPlace, sizeof(aPlace), "#%d", aRank[Local]);
-		const float PlaceSize = 30.0f * U * S;
+		const float PlaceSize = 23.0f * U * S;
 		const ImVec2 PlaceDim = pTitle->CalcTextSizeA(PlaceSize, FLT_MAX, 0.0f, aPlace);
 		pDraw->AddText(pTitle, PlaceSize, ImVec2(Max.x - Pad * S - PlaceDim.x, Min.y + Pad * S), Col(t.m_Accent, Alpha), aPlace);
 		const char *pHint = Tr("your place");
 		const ImVec2 HintDim = pSmall->CalcTextSizeA(12.0f * U * S, FLT_MAX, 0.0f, pHint);
-		pDraw->AddText(pSmall, 12.0f * U * S, ImVec2(Max.x - Pad * S - HintDim.x, Min.y + (Pad + 40.0f * U) * S), Col(t.m_TextMuted, Alpha), pHint);
+		pDraw->AddText(pSmall, 12.0f * U * S, ImVec2(Max.x - Pad * S - HintDim.x, Min.y + (Pad + 27.0f * U) * S), Col(t.m_TextMuted, Alpha), pHint);
 	}
 
 	bool Centis;
@@ -258,30 +264,28 @@ void CXcHud::RenderScoreboard(ImDrawList *pDraw, float Dt)
 			const CNetObj_PlayerInfo *pInfo = vPlayers[Index];
 			const int Id = pInfo->m_ClientId;
 			const auto &ClientData = GameClient()->m_aClients[Id];
-			// rows slide in one after another
-			const float RowAnim = std::clamp((Since - Index * 0.018f) * 9.0f, 0.0f, 1.0f);
-			const float RowEase = AnimationSpeed() > 0.0f ? 1.0f - (1.0f - RowAnim) * (1.0f - RowAnim) : 1.0f;
-			const float RowAlpha = Alpha * RowEase;
-			const float Slide = (1.0f - RowEase) * 18.0f * U;
-			const ImVec2 RowMin = P(x0 + Slide, y);
-			const ImVec2 RowMax = P(x0 + ColumnWidth + Slide, y + RowHeight);
+			const float RowAlpha = Alpha;
+			const ImVec2 RowMin = P(x0, y);
+			const ImVec2 RowMax = P(x0 + ColumnWidth, y + RowHeight);
 			const float MidY = (RowMin.y + RowMax.y) * 0.5f;
 
 			const bool Own = pInfo->m_Local || (GameClient()->m_Snap.m_SpecInfo.m_Active && GameClient()->m_Snap.m_SpecInfo.m_SpectatorId == Id);
 			const int DDTeam = GameClient()->m_Teams.Team(Id);
-			ImU32 Fill = Col(ImVec4(1, 1, 1, 1), (r % 2 ? 0.025f : 0.045f) * RowAlpha);
+			const float Radius = 7.0f * U * S;
 			if(Own)
-				Fill = Col(t.m_Accent, 0.18f * RowAlpha);
-			pDraw->AddRectFilled(RowMin, RowMax, Fill, 10.0f * U * S);
-			if(Own)
-				pDraw->AddRect(RowMin, RowMax, Col(t.m_Accent, 0.55f * RowAlpha), 10.0f * U * S, 0, 1.0f);
+			{
+				pDraw->AddRectFilled(RowMin, RowMax, Col(t.m_Accent, 0.16f * RowAlpha), Radius);
+				pDraw->AddRect(RowMin, RowMax, Col(t.m_Accent, 0.42f * RowAlpha), Radius);
+			}
+			else if(r % 2)
+				pDraw->AddRectFilled(RowMin, RowMax, Col(t.m_Text, 0.028f * RowAlpha), Radius);
 			if(Mouse)
 			{
 				// with the mouse: the row under it lights up, a click opens the actions of the player
 				const bool Hovered = !OverPopup && MousePos.x >= RowMin.x && MousePos.x <= RowMax.x && MousePos.y >= RowMin.y && MousePos.y <= RowMax.y;
 				const bool Selected = m_ScoreboardPopupId == Id;
 				if(Hovered || Selected)
-					pDraw->AddRect(RowMin, RowMax, Col(t.m_Accent, (Selected ? 0.9f : 0.5f) * RowAlpha), 10.0f * U * S, 0, 1.5f * U);
+					pDraw->AddRectFilled(RowMin, RowMax, Col(t.m_Accent, (Selected ? 0.15f : 0.08f) * RowAlpha), Radius);
 				if(Hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 				{
 					RowClicked = true;
@@ -304,12 +308,12 @@ void CXcHud::RenderScoreboard(ImDrawList *pDraw, float Dt)
 				str_format(aRank, sizeof(aRank), "%d", Rank);
 			else
 				str_copy(aRank, "-");
-			const float Radius = RowHeight * 0.32f * S;
+			const float MedalRadius = RowHeight * 0.32f * S;
 			const ImVec2 RankCenter(RowMin.x + (14.0f * U + RowHeight * 0.32f) * S, MidY);
 			static const ImVec4 s_aMedals[3] = {ImVec4(1.00f, 0.80f, 0.25f, 1.0f), ImVec4(0.78f, 0.80f, 0.85f, 1.0f), ImVec4(0.85f, 0.55f, 0.32f, 1.0f)};
 			const bool Medal = Rank >= 1 && Rank <= 3;
 			if(Medal)
-				pDraw->AddCircleFilled(RankCenter, Radius, Col(s_aMedals[Rank - 1], 0.9f * RowAlpha), 24);
+				pDraw->AddCircleFilled(RankCenter, MedalRadius, Col(s_aMedals[Rank - 1], 0.9f * RowAlpha), 24);
 			const float RankSize = std::min(13.0f * U, RowHeight * 0.42f) * S;
 			const ImVec2 RankDim = pLabel->CalcTextSizeA(RankSize, FLT_MAX, 0.0f, aRank);
 			pDraw->AddText(pLabel, RankSize, ImVec2(RankCenter.x - RankDim.x * 0.5f, MidY - RankDim.y * 0.5f), Medal ? IM_COL32(20, 20, 24, (int)(255 * RowAlpha)) : Col(t.m_TextMuted, RowAlpha), aRank);
@@ -322,12 +326,14 @@ void CXcHud::RenderScoreboard(ImDrawList *pDraw, float Dt)
 			float NameX = RowMin.x + (50.0f * U + RowHeight) * S;
 			const float NameSize = std::min(15.0f * U, RowHeight * 0.45f) * S;
 			const ImVec4 NameColor = Own ? t.m_Accent : (ClientData.m_Afk ? t.m_TextMuted : t.m_Text);
-			const float NameEnd = RowMax.x - 190.0f * U * S;
+			const bool Exora = GameClient()->m_XcCosmetics.IsExora(Id);
+			const float Badges = (Exora ? NameSize + 6.0f * U * S : 0.0f) + (ClientData.m_Friend ? NameSize + 4.0f * U * S : 0.0f) + (ClientData.m_Afk ? 42.0f * U * S : 0.0f);
+			const float NameEnd = RowMax.x - 190.0f * U * S - Badges;
 			const char *pShownName = XcStreamer::Name(GameClient(), pInfo->m_ClientId, ClientData.m_aName);
 			const ImVec2 NameDim = pLabel->CalcTextSizeA(NameSize, FLT_MAX, 0.0f, pShownName);
 			DrawFit(pDraw, pLabel, NameSize, ImVec2(NameX, MidY - NameDim.y * 0.5f), NameEnd, Col(NameColor, RowAlpha), pShownName);
 			NameX += std::min(NameDim.x, NameEnd - NameX) + 8.0f * U * S;
-			if(GameClient()->m_XcCosmetics.IsExora(Id))
+			if(Exora)
 			{
 				// plays Exora Client
 				DrawLogo(pDraw, ImVec2(NameX + NameSize * 0.5f, MidY), NameSize * 1.05f, t.m_Accent, RowAlpha, false);
@@ -461,8 +467,7 @@ void CXcHud::RenderScoreboardPopup(ImDrawList *pDraw, float U, float Alpha)
 	m_aScoreboardPopupRect[2] = Max.x;
 	m_aScoreboardPopupRect[3] = Max.y;
 
-	pDraw->AddRectFilled(Min, Max, Col(ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, 1.0f), Alpha), 12.0f * U);
-	pDraw->AddRect(Min, Max, Col(t.m_Border, Alpha), 12.0f * U);
+	IslandPanel(pDraw, Min, Max, 12.0f * U, 0.98f, Alpha);
 	char aName[64];
 	XcFitText(pLabel, 15.0f * U, pShownName, Width - Pad * 2.0f, aName, sizeof(aName));
 	pDraw->AddText(pLabel, 15.0f * U, ImVec2(Min.x + Pad, Min.y + Pad), Col(t.m_Text, Alpha), aName);

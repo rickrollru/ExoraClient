@@ -403,7 +403,7 @@ void CXcMenu::RenderSideRail(ImVec2 Min, float Height)
 	const STheme &t = Theme();
 	ImDrawList *pDraw = ImGui::GetWindowDrawList();
 	const float Width = SideRailWidth();
-	PanelRect(pDraw, Min, ImVec2(Min.x + Width, Min.y + Height), S(18.0f), t.m_Panel);
+	IslandPanel(pDraw, Min, ImVec2(Min.x + Width, Min.y + Height), S(14.0f));
 	const float CenterX = Min.x + Width * 0.5f;
 	DrawLogo(pDraw, ImVec2(CenterX, Min.y + S(34.0f)), S(34.0f), t.m_Accent);
 

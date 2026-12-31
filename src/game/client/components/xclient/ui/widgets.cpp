@@ -1242,9 +1242,8 @@ namespace XcUi
 		const float Round = S(s_PanelColumns ? 10.0f : 12.0f);
 		if(Visible && s_PanelColumns)
 		{
-			pDraw->AddRectFilled(Min, Max, Col(IslandSurface(t, 1.0f)), Round);
+			IslandPanel(pDraw, Min, Max, Round, 0.90f);
 			pDraw->AddRectFilled(Min, Max, Col(t.m_Text, 0.026f + Hover * 0.026f), Round);
-			pDraw->AddRect(Min, Max, Col(t.m_Border), Round);
 		}
 		else if(Visible)
 			PanelRect(pDraw, Min, Max, Round, Mix(t.m_Card, t.m_CardHover, Hover));

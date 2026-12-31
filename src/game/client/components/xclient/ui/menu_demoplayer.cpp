@@ -371,8 +371,7 @@ void CXcMenu::RenderDemoBar(float Alpha)
 		ImGui::Begin("##demo_cut", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground | (m_DemoSliceOpen ? 0 : ImGuiWindowFlags_NoInputs));
 		ImDrawList *pCut = ImGui::GetWindowDrawList();
 		const ImVec2 Min = ImGui::GetWindowPos(), Max(Min.x + Width, Min.y + S(176.0f));
-		pCut->AddRectFilled(Min, Max, Col(IslandSurface(t, 0.97f)), S(14.0f));
-		pCut->AddRect(Min, Max, Col(t.m_Border), S(14.0f));
+		IslandPanel(pCut, Min, Max, S(14.0f), 0.97f);
 		const int Begin = g_Config.m_ClDemoSliceBegin == -1 ? 0 : g_Config.m_ClDemoSliceBegin - pInfo->m_FirstTick;
 		const int End = g_Config.m_ClDemoSliceEnd == -1 ? TotalTicks : g_Config.m_ClDemoSliceEnd - pInfo->m_FirstTick;
 		char aBegin[32], aEnd[32], aLength[32], aLine[128];

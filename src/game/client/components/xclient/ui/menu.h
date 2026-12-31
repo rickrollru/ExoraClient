@@ -342,7 +342,7 @@ private:
 	void RenderUpdateCard();
 	// menu_status.cpp: the "disconnected" and "password" windows over the menu
 	void RenderConnectionPopup();
-	float m_StatusTime = 0.0f;
+	double m_StatusTime = 0.0;
 	bool m_PasswordFocus = true;
 	// the tee is drawn by DDNet in the middle of the ImGui frame through a draw callback
 	struct STeeDraw

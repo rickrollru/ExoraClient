@@ -34,8 +34,8 @@ int CXcMenu::RenderStatusScreen(const char *pTitle, const char *pText, const cha
 		return STATUS_NOT_DRAWN;
 
 	// the loading screens are drawn outside the normal frames, so the time is our own
-	const float Now = (float)(time_get() / (double)time_freq());
-	const float Dt = std::clamp(Now - m_StatusTime, 0.0f, 0.1f);
+	const double Now = time_get() / (double)time_freq();
+	const float Dt = (float)std::clamp(Now - m_StatusTime, 0.0, 0.1);
 	m_StatusTime = Now;
 
 	UpdateStyle();
@@ -71,47 +71,55 @@ int CXcMenu::RenderStatusScreen(const char *pTitle, const char *pText, const cha
 	ImFont *pBody = Fonts().m_pBody;
 	ImFont *pSmall = Fonts().m_pSmall;
 	ImFont *pLabel = Fonts().m_pLabel;
-	const float Pad = S(28.0f);
-	const float CardWidth = std::min(S(540.0f), Io.DisplaySize.x - S(40.0f));
+	const float Pad = S(22.0f);
+	const float CardWidth = std::min(S(480.0f), Io.DisplaySize.x - S(32.0f));
 	const float Inner = CardWidth - Pad * 2.0f;
 
 	// measure first: the card grows with the text
-	const float LogoRow = S(30.0f);
+	const float LogoRow = S(22.0f);
 	const ImVec2 TitleSize = pHeader->CalcTextSizeA(pHeader->FontSize, FLT_MAX, Inner, pTitle);
 	const bool HasText = pText && pText[0];
+	const float TextHeight = HasText ? pBody->CalcTextSizeA(pBody->FontSize, FLT_MAX, Inner, pText).y : 0.0f;
 	const bool HasExtra = pExtra && pExtra[0];
 	const ImVec2 ExtraSize = HasExtra ? pSmall->CalcTextSizeA(pSmall->FontSize, FLT_MAX, Inner, pExtra) : ImVec2(0, 0);
-	const bool HasBar = Progress > -1.5f;
+	const bool HasBar = Progress > -1.5f || !pButton;
+	const float BarHeight = std::max(2.0f, std::round(S(3.0f)));
 	const float ButtonHeight = S(40.0f);
-	float ContentHeight = LogoRow + S(22.0f) + TitleSize.y;
+	float ContentHeight = LogoRow + S(16.0f) + TitleSize.y;
 	if(HasText)
-		ContentHeight += S(8.0f) + pBody->FontSize;
+		ContentHeight += S(8.0f) + TextHeight;
 	if(HasExtra)
 		ContentHeight += S(10.0f) + ExtraSize.y;
 	if(HasBar)
-		ContentHeight += S(22.0f) + S(6.0f);
+		ContentHeight += S(18.0f) + BarHeight;
 	if(pButton)
 		ContentHeight += S(24.0f) + ButtonHeight;
 	const ImVec2 CardMin((Io.DisplaySize.x - CardWidth) * 0.5f, (Io.DisplaySize.y - ContentHeight - Pad * 2.0f) * 0.5f);
 	const ImVec2 CardMax(CardMin.x + CardWidth, CardMin.y + ContentHeight + Pad * 2.0f);
 	pDraw = ImGui::GetForegroundDrawList();
-	PanelRect(pDraw, CardMin, CardMax, S(18.0f), t.m_Panel);
+	IslandPanel(pDraw, CardMin, CardMax, S(14.0f), 0.92f);
 
 	float y = CardMin.y + Pad;
 	const float x = CardMin.x + Pad;
 	// the logo and the name
 	DrawLogo(pDraw, ImVec2(x + LogoRow * 0.5f, y + LogoRow * 0.5f), LogoRow, t.m_Accent);
 	pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x + LogoRow + S(10.0f), y + (LogoRow - pLabel->FontSize) * 0.5f), Col(t.m_TextSecondary), "Exora Client");
-	y += LogoRow + S(22.0f);
+	if(Progress >= 0.0f)
+	{
+		char aPercent[16];
+		str_format(aPercent, sizeof(aPercent), "%d%%", (int)(std::clamp(Progress, 0.0f, 1.0f) * 100.0f));
+		const float W = pLabel->CalcTextSizeA(pLabel->FontSize, FLT_MAX, 0.0f, aPercent).x;
+		pDraw->AddText(pLabel, pLabel->FontSize, ImVec2(x + Inner - W, y + (LogoRow - pLabel->FontSize) * 0.5f), Col(t.m_Accent), aPercent);
+	}
+	y += LogoRow + S(16.0f);
 
 	pDraw->AddText(pHeader, pHeader->FontSize, ImVec2(x, y), Col(t.m_Text), pTitle, nullptr, Inner);
 	y += TitleSize.y;
 	if(HasText)
 	{
 		y += S(8.0f);
-		const ImVec4 Clip(x, y, x + Inner, y + pBody->FontSize + S(4.0f));
-		pDraw->AddText(pBody, pBody->FontSize, ImVec2(x, y), Col(t.m_TextSecondary), pText, nullptr, 0.0f, &Clip);
-		y += pBody->FontSize;
+		pDraw->AddText(pBody, pBody->FontSize, ImVec2(x, y), Col(t.m_TextSecondary), pText, nullptr, Inner);
+		y += TextHeight;
 	}
 	if(HasExtra)
 	{
@@ -121,8 +129,7 @@ int CXcMenu::RenderStatusScreen(const char *pTitle, const char *pText, const cha
 	}
 	if(HasBar)
 	{
-		y += S(22.0f);
-		const float BarHeight = S(6.0f);
+		y += S(18.0f);
 		pDraw->AddRectFilled(ImVec2(x, y), ImVec2(x + Inner, y + BarHeight), Col(t.m_Track), BarHeight);
 		if(Progress >= 0.0f)
 		{
@@ -132,12 +139,10 @@ int CXcMenu::RenderStatusScreen(const char *pTitle, const char *pText, const cha
 		}
 		else
 		{
-			// no known amount: a piece of the bar runs from left to right
-			const float Phase = std::fmod(Now * 0.7f, 1.4f) - 0.4f;
-			const float Start = std::clamp(Phase, 0.0f, 1.0f);
-			const float End = std::clamp(Phase + 0.4f, 0.0f, 1.0f);
-			if(End > Start)
-				pDraw->AddRectFilled(ImVec2(x + Inner * Start, y), ImVec2(x + Inner * End, y + BarHeight), Col(t.m_Accent), BarHeight);
+			// A moving segment indicates activity without inventing a percentage.
+			const double Phase = std::fmod(Now, 1.8) * (2.0 * pi / 1.8);
+			const float Start = AnimationSpeed() > 0.0f ? 0.36f * (1.0f - (float)std::cos(Phase)) : 0.36f;
+			pDraw->AddRectFilled(ImVec2(x + Inner * Start, y), ImVec2(x + Inner * (Start + 0.28f), y + BarHeight), Col(t.m_Accent), BarHeight);
 		}
 		y += BarHeight;
 	}
@@ -191,9 +196,9 @@ void CXcMenu::RenderConnectionPopup()
 	ImGui::SetNextWindowPos(ImVec2(Io.DisplaySize.x * 0.5f, Io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 	ImGui::SetNextWindowSize(ImVec2(Width, 0.0f));
 	ImGui::SetNextWindowFocus();
-	ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(t.m_Card.x, t.m_Card.y, t.m_Card.z, 1.0f));
+	ImGui::PushStyleColor(ImGuiCol_WindowBg, IslandSurface(t, 0.97f));
 	ImGui::PushStyleColor(ImGuiCol_Border, t.m_Border);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, S(16.0f));
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, S(14.0f));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(24.0f), S(22.0f)));
 	ImGui::Begin("##xc_status", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);

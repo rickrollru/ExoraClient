@@ -836,7 +836,7 @@ void CXcMenu::RenderFrame()
 	ImGui::SetCursorPosY(ImGui::GetCursorPosY() + S(6.0f));
 	const ImVec2 PanelMin = ImGui::GetCursorScreenPos();
 	const ImVec2 PanelMax(Io.DisplaySize.x - Margin, Io.DisplaySize.y - Margin + Slide);
-	PanelRect(ImGui::GetWindowDrawList(), PanelMin, PanelMax, S(18.0f), t.m_Panel);
+	IslandPanel(ImGui::GetWindowDrawList(), PanelMin, PanelMax, S(14.0f), 0.92f);
 	ImGui::SetCursorScreenPos(ImVec2(PanelMin.x + S(20.0f), PanelMin.y + S(20.0f)));
 	// a new page or section: its cards appear one after another
 	const int PageKey = m_Page * 1000 + (m_Page == PAGE_SETTINGS ? m_SettingsSection : m_Page == PAGE_VISUALS ? m_VisualsSection : 0);

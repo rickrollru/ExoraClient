@@ -271,8 +271,9 @@ void CXcHud::RenderPlate(ImDrawList *pDraw, ImVec2 Min, ImVec2 Max, float Unit, 
 	const bool Glass = !m_Editing && GameClient()->m_FxRenderer.ModuleActive() && Alpha > 0.5f;
 	if(Glass)
 		m_vChatBlurRects.push_back({Min.x, Min.y, Max.x, Max.y, Rounding});
-	pDraw->AddRectFilled(Min, Max, Col(IslandSurface(t, Glass ? 0.62f : 0.82f), Alpha), Rounding);
-	pDraw->AddRectFilled(Min, Max, Col(Accent ? t.m_Accent : ImVec4(1, 1, 1, 1), Alpha * (Accent ? 0.18f : 0.05f)), Rounding);
+	IslandPanel(pDraw, Min, Max, Rounding, Glass ? 0.74f : 0.90f, Alpha);
+	if(Accent)
+		pDraw->AddRectFilled(Min, Max, Col(t.m_Accent, Alpha * 0.14f), Rounding);
 }
 
 void CXcHud::RenderMusicCover(ImDrawList *pDraw, ImVec2 Min, float Size, float Alpha)
