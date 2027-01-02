@@ -186,6 +186,7 @@ void CVoting::AddOption(const char *pDescription)
 
 	str_copy(pOption->m_aDescription, pDescription);
 	++m_NumVoteOptions;
+	++m_XcOptionsRevision; // XClient
 	// XClient: keep the indicator alive only while the list is growing.
 	if(IsReceivingOptions())
 		m_ReceivingOptionsUntil = time() + 3 * time_freq();
@@ -207,6 +208,7 @@ void CVoting::RemoveOption(const char *pDescription)
 			if(pOption->m_pNext)
 				pOption->m_pNext->m_pPrev = pOption->m_pPrev;
 			--m_NumVoteOptions;
+			++m_XcOptionsRevision; // XClient
 
 			// add it to recycle list
 			pOption->m_pNext = nullptr;
@@ -224,6 +226,7 @@ void CVoting::RemoveOption(const char *pDescription)
 
 void CVoting::ClearOptions()
 {
+	++m_XcOptionsRevision; // XClient
 	m_ReceivingOptionsUntil = 0;
 	m_Heap.Reset();
 

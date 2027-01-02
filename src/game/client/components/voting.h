@@ -26,6 +26,7 @@ class CVoting : public CComponent
 	int64_t m_ReceivingOptionsUntil; // XClient: tolerate missing group-end messages
 
 	int m_NumVoteOptions;
+	uint64_t m_XcOptionsRevision = 0; // XClient: lists can change without changing size.
 	CVoteOptionClient *m_pFirst;
 	CVoteOptionClient *m_pLast;
 
@@ -68,6 +69,7 @@ public:
 	const char *VoteDescription() const { return m_aDescription; }
 	const char *VoteReason() const { return m_aReason; }
 	bool IsReceivingOptions() const { return m_ReceivingOptionsUntil > time(); }
+	uint64_t XcOptionsRevision() const { return m_XcOptionsRevision; }
 	int NumOptions() const { return m_NumVoteOptions; }
 	const CVoteOptionClient *FirstOption() const { return m_pFirst; }
 };

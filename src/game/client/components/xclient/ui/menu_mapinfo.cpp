@@ -185,17 +185,6 @@ static int KogCategoryOption(const CVoting &Voting, const std::string &Type)
 	return -1;
 }
 
-// KoG can send the category checkboxes well before the map options.
-static bool KogHasMapList(const CVoting &Voting)
-{
-	for(auto *p = Voting.FirstOption(); p; p = p->m_pNext)
-	{
-		if(str_find(p->m_aDescription, "CHANGE MAP") || str_find(p->m_aDescription, "★") || str_find(p->m_aDescription, "✰"))
-			return true;
-	}
-	return false;
-}
-
 bool CXcMenu::HandleKogMap(const char *pLine)
 {
 	const char *pQuery = str_startswith_nocase(pLine, "/map");
@@ -228,11 +217,9 @@ bool CXcMenu::HandleKogMap(const char *pLine)
 			m_KogWantedType = m_KogCatalog.at(m_KogWantedMap).m_Type;
 			m_KogVoteConn = g_Config.m_ClDummy;
 			m_KogCategorySent = false;
-			m_KogListNotice = false;
-			m_KogOptionCount = Voting.NumOptions();
-			// Dispatch after chat closes. Never retain an index across a list refresh.
-			m_KogCheckAfter = time_get() + time_freq() / 4;
-			m_KogVoteDeadline = time_get() + 45 * time_freq();
+			// Inspect already received options on the first update after chat closes.
+			m_KogOptionsRevision = Voting.XcOptionsRevision() - 1;
+			m_KogVoteDeadline = time_get() + 6 * time_freq();
 		}
 	}
 	return true;
@@ -248,9 +235,6 @@ void CXcMenu::OnUpdate()
 		return;
 	}
 	const int64_t Now = time_get();
-	if(Now < m_KogCheckAfter)
-		return;
-	m_KogCheckAfter = Now + time_freq() / 10;
 	auto &Voting = GameClient()->m_Voting;
 	auto &Chat = GameClient()->m_Chat;
 	const auto Finish = [&](const char *pMessage) {
@@ -258,63 +242,41 @@ void CXcMenu::OnUpdate()
 		m_KogWantedMap.clear();
 		Chat.Echo(Message.c_str());
 	};
-	const bool HasMaps = KogHasMapList(Voting);
 	if(Now >= m_KogVoteDeadline)
 	{
 		if(Voting.IsVoting())
 			Finish("Another vote is still active: ");
-		else if(!HasMaps || Voting.IsReceivingOptions())
-			Finish("KoG has not finished sending the map list: ");
 		else if(m_KogCategorySent && KogCategoryOption(Voting, m_KogWantedType) >= 0)
 			Finish("KoG did not switch categories for ");
+		else if(m_KogWantedType == "Unknown")
+			Finish("Unknown category. Select it in the server votes first: ");
+		else if(!Voting.FirstOption() || Voting.IsReceivingOptions())
+			Finish("KoG has not finished sending the map list: ");
 		else
 			Finish("Map missing from this server's list: ");
 		return;
 	}
-	if(Voting.IsVoting() || Chat.IsActive())
+	if(Voting.IsVoting() || Chat.IsActive() || m_KogOptionsRevision == Voting.XcOptionsRevision())
 		return;
-	if(m_KogOptionCount != Voting.NumOptions())
-	{
-		m_KogOptionCount = Voting.NumOptions();
-		m_KogCheckAfter = Now + time_freq() / 4;
-		return;
-	}
+	m_KogOptionsRevision = Voting.XcOptionsRevision();
+
+	// Use the same live options as the vote menu, even during a partial refresh.
+	// Never cache an index or wait for unrelated maps to finish loading.
 	const int Index = KogMapOption(Voting, m_KogWantedMap.c_str());
 	if(Index >= 0)
 	{
-		// A received option is usable even on servers that omit group-end.
 		Voting.CallvoteOption(Index, "", false);
 		Finish("Map vote requested: ");
 		return;
 	}
-	if(!HasMaps || Voting.IsReceivingOptions())
-	{
-		if(!m_KogListNotice)
-		{
-			Chat.Echo(Tr("Waiting for KoG to send the map list..."));
-			m_KogListNotice = true;
-		}
-		return;
-	}
 	if(m_KogCategorySent)
 		return;
-	if(m_KogWantedType == "Unknown")
-	{
-		Finish("Unknown category. Select it in the server votes first: ");
-		return;
-	}
 	const int Category = KogCategoryOption(Voting, m_KogWantedType);
 	if(Category >= 0)
 	{
 		m_KogCategorySent = true;
-		m_KogVoteDeadline = Now + 30 * time_freq();
+		m_KogVoteDeadline = Now + 6 * time_freq();
 		Voting.CallvoteOption(Category, "", false);
-		Chat.Echo((Tr("Requesting the map category for ") + m_KogWantedMap).c_str());
-	}
-	else if(!m_KogListNotice)
-	{
-		Chat.Echo(Tr("Waiting for KoG to send the map list..."));
-		m_KogListNotice = true;
 	}
 }
 
