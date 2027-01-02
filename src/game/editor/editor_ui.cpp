@@ -85,6 +85,35 @@ int CEditor::DoButtonLogic(const void *pId, int Checked, const CUIRect *pRect, i
 	return Ui()->DoButtonLogic(pId, Checked, pRect, Flags);
 }
 
+// XClient: retain geometry and glyph buffers across frames. Slot identity
+// may change when the layer list scrolls, so check style as well as text.
+void CEditor::XcButtonVisual(const CUIRect &Box, const CUIRect &Label, const char *pText, ColorRGBA Color, int Corners, float Size, int Align, const SLabelProperties &Props, bool Icon)
+{
+	if(m_XcButtonSlot >= XC_BUTTON_SLOTS || !m_pXcButtons)
+	{
+		Box.Draw(Color, Corners, 3.0f);
+		Ui()->DoLabel(&Label, pText, Size, Align, Props);
+		return;
+	}
+	const int Slot = m_XcButtonSlot++ * 2;
+	auto &Background = *m_pXcButtons->Rect(Slot);
+	auto &Text = *m_pXcButtons->Rect(Slot + 1);
+	if(Background.m_Corners != Corners)
+	{
+		Background.m_Width = -1;
+		Background.m_Corners = Corners;
+	}
+	Background.Draw(&Box, Color, Corners, 3.0f);
+	const int Style = (Icon ? 1 : 0) | (Props.m_EllipsisAtEnd ? 2 : 0);
+	if(Text.m_Rounding != Size || Text.m_Corners != Style)
+	{
+		Text.m_Width = -1;
+		Text.m_Rounding = Size;
+		Text.m_Corners = Style;
+	}
+	Ui()->DoLabelStreamed(Text, &Label, pText, Size, Align, Props);
+}
+
 int CEditor::DoButton_Editor(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip)
 {
 	// XClient: buttons of the property popups become buttons of the new properties panel
@@ -98,9 +127,7 @@ int CEditor::DoButton_Editor(const void *pId, const char *pText, int Checked, co
 		}
 		return 0;
 	}
-	pRect->Draw(GetButtonColor(pId, Checked), IGraphics::CORNER_ALL, 3.0f);
-	CUIRect NewRect = *pRect;
-	Ui()->DoLabel(&NewRect, pText, 10.0f, TEXTALIGN_MC);
+	XcButtonVisual(*pRect, *pRect, pText, GetButtonColor(pId, Checked), IGraphics::CORNER_ALL, 10.0f, TEXTALIGN_MC, {});
 	Checked %= 2;
 	return DoButtonLogic(pId, Checked, pRect, Flags, pToolTip);
 }
@@ -119,26 +146,22 @@ int CEditor::DoButton_Env(const void *pId, const char *pText, int Checked, const
 
 int CEditor::DoButton_Ex(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize, int Align)
 {
-	pRect->Draw(GetButtonColor(pId, Checked), Corners, 3.0f);
-
 	CUIRect Rect;
 	pRect->VMargin(((Align & TEXTALIGN_MASK_HORIZONTAL) == TEXTALIGN_CENTER) ? 1.0f : 5.0f, &Rect);
 
 	SLabelProperties Props;
 	Props.m_MaxWidth = Rect.w;
 	Props.m_EllipsisAtEnd = true;
-	Ui()->DoLabel(&Rect, pText, FontSize, Align, Props);
+	XcButtonVisual(*pRect, Rect, pText, GetButtonColor(pId, Checked), Corners, FontSize, Align, Props);
 
 	return DoButtonLogic(pId, Checked, pRect, Flags, pToolTip);
 }
 
 int CEditor::DoButton_FontIcon(const void *pId, const char *pText, int Checked, const CUIRect *pRect, int Flags, const char *pToolTip, int Corners, float FontSize)
 {
-	pRect->Draw(GetButtonColor(pId, Checked), Corners, 3.0f);
-
 	TextRender()->SetFontPreset(EFontPreset::ICON_FONT);
 	TextRender()->SetRenderFlags(ETextRenderFlags::TEXT_RENDER_FLAG_ONLY_ADVANCE_WIDTH | ETextRenderFlags::TEXT_RENDER_FLAG_NO_X_BEARING | ETextRenderFlags::TEXT_RENDER_FLAG_NO_Y_BEARING);
-	Ui()->DoLabel(pRect, pText, FontSize, TEXTALIGN_MC);
+	XcButtonVisual(*pRect, *pRect, pText, GetButtonColor(pId, Checked), Corners, FontSize, TEXTALIGN_MC, {}, true);
 	TextRender()->SetRenderFlags(0);
 	TextRender()->SetFontPreset(EFontPreset::DEFAULT_FONT);
 
@@ -167,15 +190,13 @@ int CEditor::DoButton_MenuItem(const void *pId, const char *pText, int Checked, 
 
 int CEditor::DoButton_DraggableEx(const void *pId, const char *pText, int Checked, const CUIRect *pRect, bool *pClicked, bool *pAbrupted, int Flags, const char *pToolTip, int Corners, float FontSize)
 {
-	pRect->Draw(GetButtonColor(pId, Checked), Corners, 3.0f);
-
 	CUIRect Rect;
 	pRect->VMargin(pRect->w > 20.0f ? 5.0f : 0.0f, &Rect);
 
 	SLabelProperties Props;
 	Props.m_MaxWidth = Rect.w;
 	Props.m_EllipsisAtEnd = true;
-	Ui()->DoLabel(&Rect, pText, FontSize, TEXTALIGN_MC, Props);
+	XcButtonVisual(*pRect, Rect, pText, GetButtonColor(pId, Checked), Corners, FontSize, TEXTALIGN_MC, Props);
 
 	if(Ui()->MouseInside(pRect))
 	{

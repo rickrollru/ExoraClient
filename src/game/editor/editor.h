@@ -820,6 +820,13 @@ private:
 	CEditorHistory &ActiveHistory();
 
 	std::map<int, CPoint[5]> m_QuadDragOriginalPoints;
+
+	// XClient: bounded by visible controls, never by the number of layers.
+	static constexpr int XC_BUTTON_SLOTS = 192;
+	CUIElement *m_pXcButtons = nullptr;
+	int m_XcButtonSlot = XC_BUTTON_SLOTS;
+	float m_XcButtonScale = 0;
+	void XcButtonVisual(const CUIRect &Box, const CUIRect &Label, const char *pText, ColorRGBA Color, int Corners, float Size, int Align, const SLabelProperties &Props, bool Icon = false);
 };
 
 #endif

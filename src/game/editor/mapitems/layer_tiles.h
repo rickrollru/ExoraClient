@@ -76,10 +76,12 @@ protected:
 
 public:
 	// XClient: call after direct writes to the tile array as well as brush edits.
+	const std::vector<int> *XcSparseCells();
 	void XcTilesChanged() const { ++m_XcTileRevision; }
 	uint64_t XcTileRevision() const { return m_XcTileRevision; }
 
 	CLayerTiles(CEditorMap *pMap, int w, int h);
+	CLayerTiles(CEditorMap *pMap, int w, int h, bool Clear); // XClient: map loading fills every cell
 	CLayerTiles(const CLayerTiles &Other);
 	~CLayerTiles() override;
 

@@ -237,6 +237,7 @@ void CEditorBrushDrawAction::Apply(bool Undo)
 			Map()->m_pTuneLayer->m_pTiles[Index].m_Index = Data.m_Index;
 		}
 	}
+	Map()->OnModify(); // XClient: refresh entity buffers and live test after undo/redo.
 }
 
 // -------------------------------------------

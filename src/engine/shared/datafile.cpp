@@ -19,8 +19,12 @@
 
 #include <zlib.h>
 
+#include <algorithm>
+#include <atomic>
+#include <thread>
 #include <cstdlib>
 #include <limits>
+#include <mutex>
 #include <unordered_set>
 
 static constexpr int MAX_ITEM_TYPE = 0xFFFF;
@@ -196,6 +200,17 @@ public:
 		return Size;
 	}
 
+	// XClient: the editor inflates distinct, validated tile blocks in parallel.
+	// Only the seek/read pair shares a file cursor. Decoding stays outside the lock.
+	unsigned ReadDataBlock(int Index, void *pBuffer, unsigned Size) const
+	{
+		static std::mutex s_CursorLock;
+		const std::lock_guard<std::mutex> Guard(s_CursorLock);
+		if(io_seek(m_File, m_DataStartOffset + m_Info.m_pDataOffsets[Index], EIoSeekOrigin::START) != 0)
+			return 0;
+		return io_read(m_File, pBuffer, Size);
+	}
+
 	void *GetData(int Index, bool Swap) const
 	{
 		// Invalid data indices may appear in map items
@@ -239,11 +254,7 @@ public:
 				m_pDataSizes[Index] = -1;
 				return nullptr;
 			}
-			unsigned ActualDataSize = 0;
-			if(io_seek(m_File, m_DataStartOffset + m_Info.m_pDataOffsets[Index], EIoSeekOrigin::START) == 0)
-			{
-				ActualDataSize = io_read(m_File, pCompressedData, DataSize);
-			}
+			const unsigned ActualDataSize = ReadDataBlock(Index, pCompressedData, DataSize);
 			if(DataSize != ActualDataSize)
 			{
 				log_error("datafile", "truncation error. could not read all compressed data. index=%d wanted=%d got=%d", Index, DataSize, ActualDataSize);
@@ -285,11 +296,7 @@ public:
 				m_pDataSizes[Index] = -1;
 				return nullptr;
 			}
-			unsigned ActualDataSize = 0;
-			if(io_seek(m_File, m_DataStartOffset + m_Info.m_pDataOffsets[Index], EIoSeekOrigin::START) == 0)
-			{
-				ActualDataSize = io_read(m_File, m_ppDataPtrs[Index], DataSize);
-			}
+			const unsigned ActualDataSize = ReadDataBlock(Index, m_ppDataPtrs[Index], DataSize);
 			if(DataSize != ActualDataSize)
 			{
 				log_error("datafile", "truncation error. could not read all uncompressed data. index=%d wanted=%d got=%d", Index, DataSize, ActualDataSize);
@@ -1227,14 +1234,38 @@ static int CompressionLevelToZlib(CDataFileWriter::ECompressionLevel Compression
 	}
 }
 
+void XcProcessDataBlocks(size_t Count, bool Parallel, const std::function<void(size_t)> &Process)
+{
+	const size_t Workers = Parallel ? std::min<size_t>({4, Count, std::thread::hardware_concurrency()}) : 1;
+	if(Workers < 2)
+	{
+		for(size_t i = 0; i < Count; ++i)
+			Process(i);
+		return;
+	}
+	std::atomic<size_t> Next{0};
+	const auto Work = [&]() {
+		for(size_t i = Next.fetch_add(1); i < Count; i = Next.fetch_add(1))
+			Process(i);
+	};
+	std::vector<std::jthread> vThreads;
+	for(size_t i = 1; i < Workers; ++i)
+		vThreads.emplace_back(Work);
+	Work();
+}
+
 void CDataFileWriter::Finish()
 {
 	dbg_assert((bool)m_File, "File not open");
 
 	// Compress data. This takes the majority of the time when saving a datafile,
 	// so it's delayed until the end so it can be off-loaded to another thread.
-	for(CDataInfo &DataInfo : m_vDatas)
-	{
+	// XClient: keep the original block order and zlib format on disk.
+	const bool Parallel = std::any_of(m_vDatas.begin(), m_vDatas.end(), [](const CDataInfo &Info) {
+		return Info.m_CompressionLevel == COMPRESSION_BEST && Info.m_UncompressedSize >= 1024 * 1024;
+	});
+	XcProcessDataBlocks(m_vDatas.size(), Parallel, [&](size_t Index) {
+		CDataInfo &DataInfo = m_vDatas[Index];
 		unsigned long CompressedSize = compressBound(DataInfo.m_UncompressedSize);
 		DataInfo.m_pCompressedData = malloc(CompressedSize);
 		const int Result = compress2(static_cast<Bytef *>(DataInfo.m_pCompressedData), &CompressedSize, static_cast<Bytef *>(DataInfo.m_pUncompressedData), DataInfo.m_UncompressedSize, CompressionLevelToZlib(DataInfo.m_CompressionLevel));
@@ -1242,7 +1273,12 @@ void CDataFileWriter::Finish()
 		free(DataInfo.m_pUncompressedData);
 		DataInfo.m_pUncompressedData = nullptr;
 		dbg_assert(Result == Z_OK, "datafile zlib compression failed with error %d", Result);
-	}
+		if(Result == Z_OK && CompressedSize < (unsigned)DataInfo.m_UncompressedSize / 2)
+		{
+			if(void *pSmall = realloc(DataInfo.m_pCompressedData, CompressedSize))
+				DataInfo.m_pCompressedData = pSmall;
+		}
+	});
 
 	// Calculate total size of items
 	int64_t ItemSize = 0;

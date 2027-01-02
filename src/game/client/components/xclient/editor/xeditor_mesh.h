@@ -3,6 +3,9 @@
 
 #include <base/color.h>
 
+#include <cstdint>
+#include <vector>
+
 class CEditorMap;
 class CLayerTiles;
 class CLayerQuads;
@@ -13,6 +16,8 @@ class CXcEditorMesh
 {
 	IGraphics *m_pGraphics;
 	void *m_pCache;
+	uint64_t m_SparseRevision = 0;
+	std::vector<int> m_vCells;
 
 public:
 	explicit CXcEditorMesh(IGraphics *pGraphics);
@@ -20,6 +25,7 @@ public:
 	CXcEditorMesh(const CXcEditorMesh &) = delete;
 	CXcEditorMesh &operator=(const CXcEditorMesh &) = delete;
 
+	const std::vector<int> *SparseCells(const CLayerTiles &Layer);
 	void Tiles(const CLayerTiles &Layer, ColorRGBA Color);
 	void Quads(const CLayerQuads &Layer, const CEditorMap &Map, bool Textured);
 };

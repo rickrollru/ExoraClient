@@ -145,21 +145,6 @@ bool CLayerTele::XcRenderOverlay(int OverlayRenderFlags)
 {
 	if(!(OverlayRenderFlags & OVERLAYRENDERFLAG_TEXT))
 		return false;
-	// which pairs the map has, looked up again twice a second (a whole layer is too much for every frame)
-	SExtCache &Cache = s_ExtCache[this];
-	const int64_t Now = time_get();
-	if(Now - Cache.m_Time > time_freq() / 2)
-	{
-		Cache.m_Time = Now;
-		Cache.m_Used.reset();
-		for(int y = 0; y < m_Height; y++)
-			for(int x = 0; x < m_Width; x++)
-				if(const int Number = PairedNumber(m_pTeleTile, m_Width, m_Height, x, y, false))
-					Cache.m_Used.set(Number);
-	}
-	if(Cache.m_Used.none())
-		return false;
-
 	IGraphics *pGraphics = Editor()->Graphics();
 	ITextRender *pTextRender = Editor()->TextRender();
 	const CScreenRect ScreenRect = pGraphics->GetScreen();
@@ -174,6 +159,21 @@ bool CLayerTele::XcRenderOverlay(int OverlayRenderFlags)
 	StartX = std::max(0, StartX);
 	EndY = std::min(m_Height, EndY);
 	EndX = std::min(m_Width, EndX);
+
+	// which pairs the map has, looked up again twice a second (a whole layer is too much for every frame)
+	SExtCache &Cache = s_ExtCache[this];
+	const int64_t Now = time_get();
+	if(Now - Cache.m_Time > time_freq() / 2)
+	{
+		Cache.m_Time = Now;
+		Cache.m_Used.reset();
+		for(int y = 0; y < m_Height; y++)
+			for(int x = 0; x < m_Width; x++)
+				if(const int Number = PairedNumber(m_pTeleTile, m_Width, m_Height, x, y, false))
+					Cache.m_Used.set(Number);
+	}
+	if(Cache.m_Used.none())
+		return false;
 
 	const float Size = g_Config.m_ClTextEntitiesSize / 100.f;
 	char aBuf[16];

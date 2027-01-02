@@ -174,6 +174,7 @@ void CLayerSwitch::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerSwitch::RecordStateChange(int x, int y, SSwitchTileStateChange::SData Previous, SSwitchTileStateChange::SData Current)
 {
+	XcTilesChanged(); // XClient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = SSwitchTileStateChange{true, Previous, Current};
 	else

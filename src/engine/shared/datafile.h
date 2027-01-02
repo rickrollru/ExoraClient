@@ -15,6 +15,9 @@
 #include <map>
 #include <vector>
 
+// XClient: bounded parallel work on independent map data blocks.
+void XcProcessDataBlocks(size_t Count, bool Parallel, const std::function<void(size_t)> &Process);
+
 enum
 {
 	ITEMTYPE_EX = 0xFFFF,

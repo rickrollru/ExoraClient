@@ -3863,6 +3863,15 @@ void CEditor::Render()
 		return;
 	}
 
+	// XClient: the UI owns these buffers and clears them on window changes.
+	if(!m_pXcButtons)
+		m_pXcButtons = Ui()->GetNewUIElement(2 * XC_BUTTON_SLOTS);
+	if(m_XcButtonScale != Ui()->Screen()->h)
+	{
+		Ui()->ResetUIElement(*m_pXcButtons);
+		m_XcButtonScale = Ui()->Screen()->h;
+	}
+	m_XcButtonSlot = 0;
 	m_XcUi.BackgroundUpdate(); // XClient: apply shared map changes before rendering.
 	// basic start
 	Graphics()->Clear(0.0f, 0.0f, 0.0f);
@@ -5152,6 +5161,7 @@ void CEditor::OnRender()
 		Ui()->DoBackButton();
 
 	Render();
+	m_XcButtonSlot = XC_BUTTON_SLOTS;
 
 	MapView()->ResetMouseDeltaWorld();
 

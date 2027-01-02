@@ -130,10 +130,22 @@ void CXcEditorMesh::Tiles(const CLayerTiles &Layer, ColorRGBA Color)
 {
 	SContext Ctx{m_pGraphics, nullptr, Color};
 	const SFrame Draw = Frame(Ctx);
-	// Entity tools also write directly to specialized arrays. Keep exact
-	// comparisons on those layers, including during unfinished strokes.
-	const bool Entities = Layer.m_HasGame || Layer.m_HasFront || Layer.m_HasTele || Layer.m_HasSpeedup || Layer.m_HasSwitch || Layer.m_HasTune;
-	xc_mesh_tiles(m_pCache, &Draw, Layer.m_pTiles, Layer.m_Width, Layer.m_Height, Entities ? 0 : Layer.XcTileRevision());
+	xc_mesh_tiles(m_pCache, &Draw, Layer.m_pTiles, Layer.m_Width, Layer.m_Height, Layer.XcTileRevision());
+}
+
+// Sparse untextured art and tune overlays need no full-screen tile walk.
+const std::vector<int> *CXcEditorMesh::SparseCells(const CLayerTiles &Layer)
+{
+	constexpr size_t Limit = 16384;
+	if(m_SparseRevision != Layer.XcTileRevision())
+	{
+		m_vCells.clear();
+		for(int i = 0; i < Layer.m_Width * Layer.m_Height && m_vCells.size() <= Limit; ++i)
+			if(Layer.m_pTiles[i].m_Index)
+				m_vCells.push_back(i);
+		m_SparseRevision = Layer.XcTileRevision();
+	}
+	return m_vCells.size() <= Limit ? &m_vCells : nullptr;
 }
 
 void CXcEditorMesh::Quads(const CLayerQuads &Layer, const CEditorMap &Map, bool Textured)

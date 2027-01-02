@@ -24,6 +24,27 @@ void CLayerTune::XcRenderZones()
 	Graphics()->TextureClear();
 	Graphics()->QuadsBegin();
 	int Last = -1;
+	if(const auto *pCells = XcSparseCells())
+	{
+		for(int Cell : *pCells)
+		{
+			const int X = Cell % m_Width, Y = Cell / m_Width;
+			const int Zone = m_pTuneTile[Cell].m_Number;
+			if(!Zone || m_pTiles[Cell].m_Index != TILE_TUNE || X < Left || X >= Right || Y < Top || Y >= Bottom)
+				continue;
+			if(Last != Zone)
+			{
+				ColorRGBA Tint = XcZoneColor(Zone);
+				Tint.a = Zone == Editor()->m_TuningNumber ? 0.54f : 0.32f;
+				Graphics()->SetColor(Tint);
+				Last = Zone;
+			}
+			IGraphics::CQuadItem Tile(X * 32.0f, Y * 32.0f, 32.0f, 32.0f);
+			Graphics()->QuadsDrawTL(&Tile, 1);
+		}
+		Graphics()->QuadsEnd();
+		return;
+	}
 	for(int y = Top; y < Bottom; ++y)
 	{
 		const auto ZoneAt = [&](int x) {
@@ -215,6 +236,7 @@ void CLayerTune::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerTune::RecordStateChange(int x, int y, STuneTileStateChange::SData Previous, STuneTileStateChange::SData Current)
 {
+	XcTilesChanged(); // XClient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = STuneTileStateChange{true, Previous, Current};
 	else

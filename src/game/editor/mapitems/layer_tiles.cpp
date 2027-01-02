@@ -19,6 +19,11 @@
 #include <numeric>
 
 CLayerTiles::CLayerTiles(CEditorMap *pMap, int w, int h) :
+	CLayerTiles(pMap, w, h, true)
+{
+}
+
+CLayerTiles::CLayerTiles(CEditorMap *pMap, int w, int h, bool Clear) :
 	CLayer(pMap, LAYERTYPE_TILES)
 {
 	m_aName[0] = '\0';
@@ -44,7 +49,8 @@ CLayerTiles::CLayerTiles(CEditorMap *pMap, int w, int h) :
 	m_AutoAutomapper = false;
 
 	m_pTiles = new CTile[m_Width * m_Height];
-	mem_zero(m_pTiles, (size_t)m_Width * m_Height * sizeof(CTile));
+	if(Clear) // XClient
+		mem_zero(m_pTiles, (size_t)m_Width * m_Height * sizeof(CTile));
 }
 
 CLayerTiles::CLayerTiles(const CLayerTiles &Other) :
@@ -177,6 +183,15 @@ bool CLayerTiles::XcCanBufferOverview()
 	return m_XcSparseOverview;
 }
 
+const std::vector<int> *CLayerTiles::XcSparseCells()
+{
+	if(!g_Config.m_XcEditorMesh || !m_pTiles || (size_t)m_Width * m_Height < 65536)
+		return nullptr;
+	if(!m_pXcMesh)
+		m_pXcMesh = std::make_unique<CXcEditorMesh>(Graphics());
+	return m_pXcMesh->SparseCells(*this);
+}
+
 void CLayerTiles::Render(const CEditorMap *pRenderMap)
 {
 	IGraphics::CTextureHandle Texture;
@@ -228,7 +243,24 @@ void CLayerTiles::Render(const CEditorMap *pRenderMap)
 		Graphics()->IsTileBufferingEnabled() && Graphics()->HasTextureArraysSupport() &&
 		VisibleW > 0 && VisibleH > 0 && m_pTiles &&
 		(VisibleW * VisibleH <= XC_TILE_BUDGET || XcCanBufferOverview());
-	if(Buffered)
+	const auto *pCells = !Texture.IsValid() && m_Image < 0 && !m_HasGame && !m_HasFront && !m_HasTele && !m_HasSpeedup && !m_HasSwitch && !m_HasTune ? XcSparseCells() : nullptr;
+	if(pCells)
+	{
+		Graphics()->TextureClear();
+		Graphics()->QuadsBegin();
+		Graphics()->SetColor(Color);
+		for(int Cell : *pCells)
+		{
+			const float X = (Cell % m_Width) * 32.0f;
+			const float Y = (Cell / m_Width) * 32.0f;
+			if(X + 32 <= View.m_TopLeft.x || X >= View.m_BottomRight.x || Y + 32 <= View.m_TopLeft.y || Y >= View.m_BottomRight.y)
+				continue;
+			IGraphics::CQuadItem Tile(X, Y, 32, 32);
+			Graphics()->QuadsDrawTL(&Tile, 1);
+		}
+		Graphics()->QuadsEnd();
+	}
+	else if(Buffered)
 	{
 		if(!m_pXcMesh)
 			m_pXcMesh = std::make_unique<CXcEditorMesh>(Graphics());

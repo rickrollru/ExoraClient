@@ -172,6 +172,7 @@ void CLayerSpeedup::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerSpeedup::RecordStateChange(int x, int y, SSpeedupTileStateChange::SData Previous, SSpeedupTileStateChange::SData Current)
 {
+	XcTilesChanged(); // XClient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = SSpeedupTileStateChange{true, Previous, Current};
 	else

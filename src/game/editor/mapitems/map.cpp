@@ -107,6 +107,17 @@ CEditorMap::CEditorMap(CEditor *pEditor) :
 
 void CEditorMap::OnModify()
 {
+	// XClient: history and entity tools can write directly into physics layers.
+	const auto Invalidate = [](const auto &pLayer) {
+		if(pLayer)
+			pLayer->XcTilesChanged();
+	};
+	Invalidate(m_pGameLayer);
+	Invalidate(m_pFrontLayer);
+	Invalidate(m_pTeleLayer);
+	Invalidate(m_pTuneLayer);
+	Invalidate(m_pSwitchLayer);
+	Invalidate(m_pSpeedupLayer);
 	m_Modified = true;
 	m_ModifiedAuto = true;
 	m_LastModifiedTime = Editor()->Client()->GlobalTime();

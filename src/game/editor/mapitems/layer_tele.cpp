@@ -174,6 +174,7 @@ void CLayerTele::BrushDraw(CLayer *pBrush, vec2 WorldPos)
 
 void CLayerTele::RecordStateChange(int x, int y, STeleTileStateChange::SData Previous, STeleTileStateChange::SData Current)
 {
+	XcTilesChanged(); // XClient
 	if(!m_History[y][x].m_Changed)
 		m_History[y][x] = STeleTileStateChange{true, Previous, Current};
 	else

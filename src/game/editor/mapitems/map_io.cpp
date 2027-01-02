@@ -145,7 +145,7 @@ bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler)
 		else
 		{
 			dbg_assert(pImg->m_Format == CImageInfo::FORMAT_RGBA, "Embedded images must be in RGBA format");
-			Item.m_ImageData = Writer.AddData(pImg->DataSize(), pImg->m_pData);
+			Item.m_ImageData = Writer.AddData(pImg->DataSize(), pImg->m_pData, CDataFileWriter::COMPRESSION_BEST);
 		}
 		Writer.AddItem(MAPITEMTYPE_IMAGE, i, sizeof(Item), &Item);
 	}
@@ -241,22 +241,22 @@ bool CEditorMap::Save(const char *pFilename, const FErrorHandler &ErrorHandler)
 				{
 					CTile *pEmptyTiles = (CTile *)calloc((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height, sizeof(CTile));
 					mem_zero(pEmptyTiles, (size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile));
-					Item.m_Data = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile), pEmptyTiles);
+					Item.m_Data = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile), pEmptyTiles, CDataFileWriter::COMPRESSION_BEST);
 					free(pEmptyTiles);
 
 					if(pLayerTiles->m_HasTele)
-						Item.m_Tele = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTeleTile), std::static_pointer_cast<CLayerTele>(pLayerTiles)->m_pTeleTile);
+						Item.m_Tele = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTeleTile), std::static_pointer_cast<CLayerTele>(pLayerTiles)->m_pTeleTile, CDataFileWriter::COMPRESSION_BEST);
 					else if(pLayerTiles->m_HasSpeedup)
-						Item.m_Speedup = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CSpeedupTile), std::static_pointer_cast<CLayerSpeedup>(pLayerTiles)->m_pSpeedupTile);
+						Item.m_Speedup = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CSpeedupTile), std::static_pointer_cast<CLayerSpeedup>(pLayerTiles)->m_pSpeedupTile, CDataFileWriter::COMPRESSION_BEST);
 					else if(pLayerTiles->m_HasFront)
-						Item.m_Front = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile), pLayerTiles->m_pTiles);
+						Item.m_Front = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile), pLayerTiles->m_pTiles, CDataFileWriter::COMPRESSION_BEST);
 					else if(pLayerTiles->m_HasSwitch)
-						Item.m_Switch = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CSwitchTile), std::static_pointer_cast<CLayerSwitch>(pLayerTiles)->m_pSwitchTile);
+						Item.m_Switch = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CSwitchTile), std::static_pointer_cast<CLayerSwitch>(pLayerTiles)->m_pSwitchTile, CDataFileWriter::COMPRESSION_BEST);
 					else if(pLayerTiles->m_HasTune)
-						Item.m_Tune = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTuneTile), std::static_pointer_cast<CLayerTune>(pLayerTiles)->m_pTuneTile);
+						Item.m_Tune = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTuneTile), std::static_pointer_cast<CLayerTune>(pLayerTiles)->m_pTuneTile, CDataFileWriter::COMPRESSION_BEST);
 				}
 				else
-					Item.m_Data = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile), pLayerTiles->m_pTiles);
+					Item.m_Data = Writer.AddData((size_t)pLayerTiles->m_Width * pLayerTiles->m_Height * sizeof(CTile), pLayerTiles->m_pTiles, CDataFileWriter::COMPRESSION_BEST);
 
 				// save layer name
 				StrToInts(Item.m_aName, std::size(Item.m_aName), pLayerTiles->m_aName);
@@ -680,6 +680,10 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 
 	// load groups
 	{
+		// XClient: CMap validates unique tile indices. Defer art layers until
+		// other item reads are finished, then decode without touching UI state.
+		std::vector<std::pair<CLayerTiles *, int>> vArt;
+		size_t ArtBytes = 0;
 		int LayersStart, LayersNum;
 		pMap->GetType(MAPITEMTYPE_LAYER, &LayersStart, &LayersNum);
 
@@ -756,7 +760,9 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 					}
 					else
 					{
-						pTiles = std::make_shared<CLayerTiles>(this, pTilemapItem->m_Width, pTilemapItem->m_Height);
+						pTiles = std::make_shared<CLayerTiles>(this, pTilemapItem->m_Width, pTilemapItem->m_Height, false);
+						vArt.emplace_back(pTiles.get(), pTilemapItem->m_Data);
+						ArtBytes += (size_t)pTiles->m_Width * pTiles->m_Height * sizeof(CTile);
 						pTiles->m_Color = pTilemapItem->m_Color;
 						pTiles->m_ColorEnv = pTilemapItem->m_ColorEnv;
 						pTiles->m_ColorEnvOffset = pTilemapItem->m_ColorEnvOffset;
@@ -863,7 +869,7 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 							pMap->UnloadData(pTilemapItem->m_Tune);
 						}
 					}
-					else // regular tile layer or game layer
+					else if(pTiles->m_HasGame) // XClient: regular layers are decoded below
 					{
 						const void *pData = pMap->GetData(pTilemapItem->m_Data);
 						if(pData != nullptr)
@@ -1011,6 +1017,17 @@ bool CEditorMap::Load(const char *pFilename, int StorageType, const FErrorHandle
 				}
 			}
 		}
+
+		// XClient: bound simultaneous inflate buffers and keep small files serial.
+		XcProcessDataBlocks(vArt.size(), ArtBytes >= 16 * 1024 * 1024, [&](size_t i) {
+			const auto [pLayer, Index] = vArt[i];
+			const size_t Bytes = (size_t)pLayer->m_Width * pLayer->m_Height * sizeof(CTile);
+			if(const void *pData = pMap->GetData(Index))
+				mem_copy(pLayer->m_pTiles, pData, Bytes);
+			else
+				mem_zero(pLayer->m_pTiles, Bytes);
+			pMap->UnloadData(Index);
+		});
 	}
 
 	// load envelopes
