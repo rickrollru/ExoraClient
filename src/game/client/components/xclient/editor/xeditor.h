@@ -93,6 +93,7 @@ public:
 	bool CoopActive() const { return m_Coop.Role() != CXcCoop::ROLE_NONE; }
 	void RenderClassicOverlay(CUIRect View);
 	void RenderMapExtras(CUIRect View);
+	bool BlocksShortcuts() const { return m_Typing || m_ClassicBusy || DialogOpen() || m_SettingTyping; }
 	bool ClassicBusy() const { return m_ClassicBusy; }
 	bool PlacingHints() const { return m_HintMode; }
 	void SelectTool(int Tool);
@@ -411,6 +412,7 @@ private:
 	void RenderSolvePath();
 
 public:
+	CXcLiveEdit &Live() { return m_Live; }
 	void RenderInGame(); // playing together: the cursors of the friends in the world
 
 private:

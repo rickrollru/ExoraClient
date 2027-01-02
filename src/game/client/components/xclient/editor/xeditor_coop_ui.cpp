@@ -350,6 +350,7 @@ void CXcEditorUi::RenderCoopTees()
 // in the game, playing the map together: the cursors of the friends who edit it, in the world
 void CXcEditorUi::RenderInGame()
 {
+	m_Live.Render();
 	if(m_Coop.State() != CXcCoop::STATE_ONLINE || !m_Coop.PlayingNow())
 		return;
 	CEditor &E = *m_pEditor;

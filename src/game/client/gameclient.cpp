@@ -566,6 +566,10 @@ void CGameClient::OnUpdate()
 
 void CGameClient::OnInput(const IInput::CEvent &Event)
 {
+	// XClient: only capture presses in a local test. Releases always reach binds.
+	if(m_pEditor && (Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_RELEASE)) &&
+		m_pEditor->XcBuildInput(Event.m_Key, (Event.m_Flags & IInput::FLAG_PRESS) != 0) && !(Event.m_Flags & IInput::FLAG_RELEASE))
+		return;
 	for(auto &pComponent : m_vpInput)
 	{
 		// Events with flag `FLAG_RELEASE` must always be forwarded to all components so keys being
@@ -1166,7 +1170,10 @@ void CGameClient::XcOnLiveTiles(CUnpacker *pUnpacker)
 		return;
 	}
 	const int OldHighestSwitch = m_Collision.m_HighestSwitchNumber;
-	m_Collision.XcRefresh();
+	// XClient: collision already points at the live game and front tiles.
+	// Only the extra layers may need the teleporter and switch indices rebuilt.
+	if(CellSize > (int)sizeof(CTile))
+		m_Collision.XcRefresh();
 	if(m_Collision.m_HighestSwitchNumber > OldHighestSwitch)
 		m_GameWorld.m_Core.InitSwitchers(m_Collision.m_HighestSwitchNumber);
 	m_MapLayersBackground.XcMarkDirty(Group, Layer);

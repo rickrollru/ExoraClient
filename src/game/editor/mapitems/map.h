@@ -93,6 +93,7 @@ public:
 	float m_LastModifiedTime;
 	float m_LastSaveTime;
 	void OnModify();
+	void XcMarkModified(); // XClient: the edited layer already invalidated its own buffers.
 	void ResetModifiedState();
 
 	// UI elements

@@ -20,6 +20,11 @@
 
 #include <generated/protocol.h>
 
+#include <game/client/gameclient.h>
+#include <game/client/components/xclient/ui/lang.h>
+#include <game/editor/editor_actions.h>
+#include <game/editor/mapitems/layer_game.h>
+#include <cmath>
 #include <cstring>
 
 namespace
@@ -54,6 +59,7 @@ void CXcLiveEdit::Start(CEditorMap *pMap, uint32_t CoopMapId, const char *pMapNa
 	m_CoopMapId = CoopMapId;
 	m_MapName = pMapName;
 	TakeSnapshot(pMap);
+	m_Hint = true;
 	log_info("xc_live", "live editing of '%s' started", pMapName);
 }
 
@@ -61,6 +67,9 @@ void CXcLiveEdit::Stop()
 {
 	m_pMap = nullptr;
 	m_CoopMapId = 0;
+	m_Build = m_Wheel = m_Hint = false;
+	m_Button = 0;
+	m_NextDiff = 0;
 	m_vSnaps.clear();
 	m_vQueue.clear();
 }
@@ -92,6 +101,8 @@ void CXcLiveEdit::TakeSnapshot(CEditorMap *pMap)
 			if(!pLayer || !pLayer->m_pTiles)
 				continue;
 			SSnap Snap;
+			Snap.m_Revision = pLayer->XcTileRevision();
+			Snap.m_pIdentity = pLayer;
 			Snap.m_Group = g;
 			Snap.m_Layer = l;
 			Snap.m_Width = pLayer->m_Width;
@@ -107,7 +118,7 @@ void CXcLiveEdit::TakeSnapshot(CEditorMap *pMap)
 }
 
 // the changed cells since the last look, straight from the layers: whole rows are compared first, a map that did not
-// change costs one memcmp per row
+// change only needs a revision check for each layer
 void CXcLiveEdit::Diff(CEditorMap *pMap)
 {
 	std::vector<uint8_t> vPacked;
@@ -119,6 +130,10 @@ void CXcLiveEdit::Diff(CEditorMap *pMap)
 		if(!pLayer || !pLayer->m_pTiles || pLayer->m_Width != Snap.m_Width || pLayer->m_Height != Snap.m_Height ||
 			(int)sizeof(CTile) + XcEditorTiles::ExtraSize(pLayer) != Snap.m_CellSize || LayerFlags(pLayer) != Snap.m_Flags || pLayer->m_Image != Snap.m_Image || Snap.m_Name != pLayer->m_aName)
 			continue;
+		if(Snap.m_pIdentity == pLayer && Snap.m_Revision == pLayer->XcTileRevision())
+			continue;
+		Snap.m_Revision = pLayer->XcTileRevision();
+		Snap.m_pIdentity = pLayer;
 		const int Extra = Snap.m_CellSize - (int)sizeof(CTile);
 		const uint8_t *pTiles = (const uint8_t *)pLayer->m_pTiles;
 		const uint8_t *pExtra = Extra ? XcEditorTiles::ExtraData(pLayer) : nullptr;
@@ -203,22 +218,17 @@ void CXcLiveEdit::Update()
 	}
 	// only into the map that is played, on the local server
 	IClient *pClient = E.Client();
-	// only the host (logged into rcon on his server) sends, the server takes the blocks from him only
-	const bool OnServer = pClient->State() == IClient::STATE_ONLINE && pClient->RconAuthed() && net_addr_is_local(&pClient->ServerAddress()) && str_comp(pClient->ServerInfo().m_aMap, m_MapName.c_str()) == 0;
-	if(!OnServer)
-		return;
-	const float Now = pClient->GlobalTime();
-	// with the editor closed (playing) the map only changes by the blocks of the friends, which mark it as changed:
-	// it is only looked at then; with the editor open every 0.1 s
-	const bool EditorOpen = g_Config.m_ClEditor;
-	if(Now >= m_NextDiff && (EditorOpen || pMap->m_LastModifiedTime != m_DiffedModified))
+	if(!OnServer())
 	{
-		m_NextDiff = Now + 0.1f;
-		if(m_vQueue.size() < 64)
-		{
-			m_DiffedModified = pMap->m_LastModifiedTime;
-			Diff(pMap);
-		}
+		m_Build = m_Wheel = false;
+		m_Button = 0;
+		return;
+	}
+	const float Now = pClient->GlobalTime();
+	if(Now >= m_NextDiff && m_vQueue.size() < 64)
+	{
+		m_NextDiff = Now + 0.033f;
+		Diff(pMap);
 	}
 	// a big fill goes out over a few frames, the server must not take it for a flood
 	for(int Sent = 0; Sent < 12 && !m_vQueue.empty(); Sent++)
@@ -228,4 +238,159 @@ void CXcLiveEdit::Update()
 		pClient->SendMsgActive(&Msg, MSGFLAG_VITAL);
 		m_vQueue.pop_front();
 	}
+}
+
+namespace
+{
+constexpr int s_aBlocks[] = {TILE_SOLID, TILE_NOHOOK, TILE_FREEZE, TILE_UNFREEZE, TILE_DEATH, TILE_START, TILE_FINISH, TILE_AIR};
+constexpr const char *s_apNames[] = {"Solid", "No hook", "Freeze", "Unfreeze", "Death", "Race start", "Finish", "Eraser"};
+}
+
+bool CXcLiveEdit::OnServer() const
+{
+	IClient *pClient = m_pEditor->Client();
+	return pClient->State() == IClient::STATE_ONLINE && pClient->RconAuthed() &&
+		net_addr_is_local(&pClient->ServerAddress()) && str_comp(pClient->ServerInfo().m_aMap, m_MapName.c_str()) == 0;
+}
+
+bool CXcLiveEdit::CanBuild()
+{
+	if(g_Config.m_ClEditor || g_Config.m_ClDummy || !OnServer())
+		return false;
+	auto *pGame = static_cast<CGameClient *>(m_pEditor->Kernel()->RequestInterface<IGameClient>());
+	return !pGame->m_Menus.IsActive() && !pGame->m_GameConsole.IsActive() && !pGame->m_Chat.IsActive() &&
+		!pGame->m_Snap.m_SpecInfo.m_Active && pGame->m_Snap.m_pLocalCharacter && CurrentMap();
+}
+
+bool CXcLiveEdit::Input(int Key, bool Press)
+{
+	if(!Active())
+		return false;
+	if(!Press)
+	{
+		if(Key == KEY_MOUSE_3)
+			m_Wheel = false;
+		if(Key == m_Button)
+			m_Button = 0;
+		return false;
+	}
+	if(!CanBuild())
+		return false;
+	if(Key == KEY_F6 || (m_Build && Key == KEY_ESCAPE))
+	{
+		m_Build = !m_Build;
+		m_Wheel = false;
+		m_Button = 0;
+		return true;
+	}
+	if(!m_Build)
+		return false;
+	if(Key == KEY_MOUSE_3)
+	{
+		m_Wheel = true;
+		m_Button = 0;
+		return true;
+	}
+	if(Key != KEY_MOUSE_1 && Key != KEY_MOUSE_2)
+		return false;
+	if(!m_Wheel)
+	{
+		m_Button = Key;
+		auto *pGame = static_cast<CGameClient *>(m_pEditor->Kernel()->RequestInterface<IGameClient>());
+		const vec2 Target = pGame->m_Controls.m_aTargetPos[0];
+		Paint(CurrentMap(), (int)std::floor(Target.x / 32.0f), (int)std::floor(Target.y / 32.0f));
+	}
+	return true;
+}
+
+void CXcLiveEdit::Paint(CEditorMap *pMap, int X, int Y)
+{
+	auto &pLayer = pMap->m_pGameLayer;
+	if(!pLayer || pLayer->m_Readonly || X < 0 || Y < 0 || X >= pLayer->m_Width || Y >= pLayer->m_Height)
+		return;
+	const int Block = m_Button == KEY_MOUSE_2 ? TILE_AIR : s_aBlocks[m_Selected];
+	if(pLayer->GetTile(X, Y).m_Index == Block)
+		return;
+	for(const SSnap &Snap : m_vSnaps)
+	{
+		if(!(Snap.m_Flags & 1) || XcEditorTiles::TileLayer(pMap, Snap.m_Group, Snap.m_Layer) != pLayer.get() ||
+			Snap.m_Width != pLayer->m_Width || Snap.m_Height != pLayer->m_Height)
+			continue;
+		pLayer->SetTile(X, Y, CTile{(unsigned char)Block});
+		pMap->XcMarkModified(); // SetTile already invalidated the game and affected front layer.
+		pMap->m_EditorHistory.RecordAction(std::make_shared<CEditorBrushDrawAction>(pMap, Snap.m_Group));
+		break;
+	}
+}
+
+void CXcLiveEdit::Render()
+{
+	if(!Active())
+		return;
+	if(!CanBuild())
+	{
+		m_Wheel = false;
+		m_Button = 0;
+		return;
+	}
+	auto *pGame = static_cast<CGameClient *>(m_pEditor->Kernel()->RequestInterface<IGameClient>());
+	if(m_Hint)
+	{
+		pGame->m_Chat.Echo(XcUi::Tr("Live test: F6 toggles building. Hold middle mouse for blocks."));
+		m_Hint = false;
+	}
+	if(!m_Build)
+		return;
+	auto *pG = m_pEditor->Graphics();
+	auto *pText = m_pEditor->TextRender();
+	const auto Previous = pG->GetScreen();
+	const vec2 Target = pGame->m_Controls.m_aTargetPos[0];
+	const int X = (int)std::floor(Target.x / 32.0f);
+	const int Y = (int)std::floor(Target.y / 32.0f);
+	if(!m_Wheel && m_Button)
+		Paint(CurrentMap(), X, Y);
+	const ColorRGBA Accent(1.0f, 0.55f, 0.15f, 0.92f);
+	const ColorRGBA Panel(0.06f, 0.07f, 0.09f, 0.90f);
+	if(!m_Wheel)
+	{
+		pG->MapScreenToInterface(pGame->m_Camera.m_Center.x, pGame->m_Camera.m_Center.y, pGame->m_Camera.m_Zoom);
+		pG->DrawRect(X * 32.0f, Y * 32.0f, 32, 32, ColorRGBA(1.0f, 0.6f, 0.2f, 0.40f), 0, 0);
+	}
+	const float Width = pG->ScreenAspect() * 400.0f;
+	pG->MapScreen(CScreenRect(0, 0, Width, 400));
+	const vec2 Center(Width / 2, 200);
+	const auto Icon = [&](int Index, vec2 Pos) {
+		const int Id = s_aBlocks[Index];
+		pG->DrawRect(Pos.x - 18, Pos.y - 18, 36, 36, Index == m_Selected ? Accent : Panel, IGraphics::CORNER_ALL, 8);
+		if(Id == TILE_AIR)
+		{
+			pText->Text(Pos.x - 5, Pos.y - 8, 16, "X");
+			return;
+		}
+		pG->TextureSet(m_pEditor->GetEntitiesTexture());
+		pG->QuadsBegin();
+		const float U = (Id % 16) / 16.0f, V = (Id / 16) / 16.0f;
+		pG->QuadsSetSubset(U, V, U + 1 / 16.0f, V + 1 / 16.0f);
+		IGraphics::CQuadItem Quad(Pos.x - 13, Pos.y - 13, 26, 26);
+		pG->QuadsDrawTL(&Quad, 1);
+		pG->QuadsEnd();
+	};
+	if(m_Wheel)
+	{
+		const vec2 Aim = pGame->m_Controls.m_aMousePos[0];
+		constexpr int Count = std::size(s_aBlocks);
+		constexpr float Step = 2.0f * pi / Count;
+		if(length(Aim) > 10)
+			m_Selected = ((int)std::round(std::atan2(Aim.y, Aim.x) / Step) + Count) % Count;
+		for(int i = 0; i < Count; ++i)
+			Icon(i, Center + direction(i * Step) * 68.0f);
+	}
+	else
+		Icon(m_Selected, vec2(Width / 2, 347));
+	const char *pLabel = XcUi::Tr(s_apNames[m_Selected]);
+	const float W = pText->TextWidth(10, pLabel);
+	const float Top = m_Wheel ? 190 : 369;
+	pG->DrawRect(Center.x - W / 2 - 7, Top, W + 14, 20, Panel, IGraphics::CORNER_ALL, 5);
+	pText->Text(Center.x - W / 2, Top + 5, 10, pLabel);
+	pG->MapScreen(Previous);
 }

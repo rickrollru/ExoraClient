@@ -2810,7 +2810,10 @@ void CGameContext::OnXcLiveTilesNetMessage(CUnpacker *pUnpacker, int ClientId)
 	if(!XcLiveEdit::Apply(&m_Layers, Group, Layer, CellSize, vRuns, &vChanges))
 		return;
 	const int OldHighestSwitch = m_Collision.m_HighestSwitchNumber;
-	m_Collision.XcRefresh();
+	// XClient: collision already points at the live game and front tiles.
+	// Only the extra layers may need the teleporter and switch indices rebuilt.
+	if(CellSize > (int)sizeof(CTile))
+		m_Collision.XcRefresh();
 	// new switch numbers: the switchers are made again (this resets their states)
 	if(m_Collision.m_HighestSwitchNumber > OldHighestSwitch)
 		m_World.m_Core.InitSwitchers(m_Collision.m_HighestSwitchNumber);

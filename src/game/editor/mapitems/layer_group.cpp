@@ -53,6 +53,12 @@ CScreenRect CLayerGroup::Mapping() const
 		Graphics()->ScreenAspect(), Editor()->MapView()->GetWorldZoom());
 
 	ScreenRect = ScreenRect.Move(Editor()->MapView()->GetEditorOffset());
+	// XClient: center the camera in its comparison pane.
+	const CUIRect &Pane = Editor()->m_XcPane;
+	if(Pane.w > 0)
+	{
+		ScreenRect = ScreenRect.Move(Editor()->m_XcPaneOffset * ScreenRect.Size());
+	}
 	return ScreenRect;
 }
 
@@ -79,11 +85,20 @@ void CLayerGroup::Render(const CEditorMap *pRenderMap)
 		int ClipX = (int)std::round(Left * Graphics()->ScreenWidth() / ScreenWidth);
 		int ClipY = (int)std::round(Top * Graphics()->ScreenHeight() / ScreenHeight);
 
-		Graphics()->ClipEnable(
-			ClipX,
-			ClipY,
-			(int)std::round(Right * Graphics()->ScreenWidth() / ScreenWidth) - ClipX,
-			(int)std::round(Bottom * Graphics()->ScreenHeight() / ScreenHeight) - ClipY);
+		int EndX = (int)std::round(Right * Graphics()->ScreenWidth() / ScreenWidth);
+		int EndY = (int)std::round(Bottom * Graphics()->ScreenHeight() / ScreenHeight);
+		const auto &Pane = Editor()->m_XcPane;
+		if(Pane.w > 0)
+		{
+			const float Scale = Graphics()->ScreenHeight() / Editor()->Ui()->Screen()->h;
+			ClipX = std::max(ClipX, round_to_int(Pane.x * Scale));
+			ClipY = std::max(ClipY, round_to_int(Pane.y * Scale));
+			EndX = std::min(EndX, round_to_int((Pane.x + Pane.w) * Scale));
+			EndY = std::min(EndY, round_to_int((Pane.y + Pane.h) * Scale));
+			if(EndX <= ClipX || EndY <= ClipY)
+				return;
+		}
+		Graphics()->ClipEnable(ClipX, ClipY, EndX - ClipX, EndY - ClipY);
 	}
 
 	for(auto &pLayer : m_vpLayers)
@@ -121,7 +136,12 @@ void CLayerGroup::Render(const CEditorMap *pRenderMap)
 	}
 
 	if(m_UseClipping)
-		Graphics()->ClipDisable();
+	{
+		if(Editor()->m_XcPane.w > 0)
+			Editor()->XcClipPane();
+		else
+			Graphics()->ClipDisable();
+	}
 }
 
 void CLayerGroup::AddLayer(const std::shared_ptr<CLayer> &pLayer)

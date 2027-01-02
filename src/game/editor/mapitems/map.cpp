@@ -118,6 +118,11 @@ void CEditorMap::OnModify()
 	Invalidate(m_pTuneLayer);
 	Invalidate(m_pSwitchLayer);
 	Invalidate(m_pSpeedupLayer);
+	XcMarkModified();
+}
+
+void CEditorMap::XcMarkModified()
+{
 	m_Modified = true;
 	m_ModifiedAuto = true;
 	m_LastModifiedTime = Editor()->Client()->GlobalTime();

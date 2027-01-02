@@ -22,6 +22,8 @@
 
 #include <algorithm>
 #include <vector>
+#include <sstream>
+#include <array>
 
 namespace
 {
@@ -110,6 +112,230 @@ int SameTiles(const CLayerTiles *pLayer, int TileX, int TileY, bool Global, std:
 	return Count;
 }
 } // namespace
+
+
+namespace
+{
+constexpr int NUM_KEYS = CEditor::XC_NUM_TOOLS + 1;
+using TKeys = std::array<int, NUM_KEYS>;
+
+TKeys EditorKeys()
+{
+	TKeys Keys{};
+	std::istringstream Saved(g_Config.m_XcEditorKeys);
+	for(int &Key : Keys)
+	{
+		int Value;
+		if(!(Saved >> Value))
+			break;
+		if((Value / 100 == 1 || Value / 100 == 2) && Value % 100 >= KEY_A && Value % 100 <= KEY_0)
+			Key = Value;
+	}
+	return Keys;
+}
+}
+
+bool CEditor::XcShortcut(int Key)
+{
+	if(m_XcCompare || m_Dialog != DIALOG_NONE || Ui()->IsPopupOpen() || CLineInput::GetActiveInput() || m_XcUi.BlocksShortcuts())
+		return false;
+	if(m_XcKeys && m_XcKeySlot < 0)
+		return false;
+	const bool Clear = Key == KEY_DELETE || Key == KEY_BACKSPACE;
+	const bool Chord = Key >= KEY_A && Key <= KEY_0 && Input()->AltIsPressed() && (Input()->ModifierIsPressed() != Input()->ShiftIsPressed());
+	if(!Chord && !(m_XcKeys && Clear))
+		return false;
+	const int Value = Clear ? 0 : (Input()->ModifierIsPressed() ? 100 : 200) + Key;
+	TKeys Keys = EditorKeys();
+	if(m_XcKeys)
+	{
+		for(int i = 0; i < NUM_KEYS; ++i)
+		{
+			if(Value && i != m_XcKeySlot && Keys[i] == Value)
+			{
+				m_XcConflict = true;
+				return true;
+			}
+		}
+		Keys[m_XcKeySlot] = Value;
+		std::string Saved;
+		for(int Binding : Keys)
+			Saved += std::to_string(Binding) + " ";
+		str_copy(g_Config.m_XcEditorKeys, Saved.c_str());
+		m_XcKeySlot = -1;
+		m_XcConflict = false;
+		return true;
+	}
+	for(int i = 0; i < NUM_KEYS; ++i)
+	{
+		if(Keys[i] != Value)
+			continue;
+		if(i == XC_NUM_TOOLS)
+			XcOpenComparison();
+		else
+			m_XcUi.SelectTool(i);
+		m_XcShortcutUsed = true;
+		return true;
+	}
+	return false;
+}
+
+void CEditor::XcOpenComparison()
+{
+	if(m_vpMaps.size() < 2)
+		return;
+	m_XcCompare = true;
+	m_XcFocus = 0;
+	m_aXcTabs[0] = m_SelectedMap;
+	m_aXcTabs[1] = (m_SelectedMap + m_vpMaps.size() - 1) % m_vpMaps.size();
+	// Prefer a real map over the blank tab left by startup.
+	for(size_t i = 0; i + 1 < m_vpMaps.size(); ++i)
+	{
+		const auto Candidate = (m_SelectedMap + m_vpMaps.size() - 1 - i) % m_vpMaps.size();
+		if(m_vpMaps[Candidate]->m_aFilename[0] || m_vpMaps[Candidate]->m_Modified)
+		{
+			m_aXcTabs[1] = Candidate;
+			break;
+		}
+	}
+}
+
+void CEditor::XcClipPane()
+{
+	const float Scale = Graphics()->ScreenHeight() / m_UI.Screen()->h;
+	const int X = round_to_int(m_XcPane.x * Scale);
+	const int Y = round_to_int(m_XcPane.y * Scale);
+	Graphics()->ClipEnable(X, Y, round_to_int((m_XcPane.x + m_XcPane.w) * Scale) - X,
+		round_to_int((m_XcPane.y + m_XcPane.h) * Scale) - Y);
+}
+
+void CEditor::XcRenderWorkspace()
+{
+	using XcUi::Tr;
+	m_XcUi.BackgroundUpdate();
+	Graphics()->Clear(0.06f, 0.07f, 0.09f);
+	Ui()->MapScreen();
+	CUIRect Screen = *Ui()->Screen();
+	m_CursorType = CURSOR_NORMAL;
+	const bool Modern = XcNewUi();
+	const auto Button = [&](CUIRect Box, const char *pText, bool Selected = false) {
+		Box.Margin(1.0f, &Box);
+		const bool Hover = Ui()->MouseInside(&Box);
+		const float Shade = (Modern ? 0.14f : 0.38f) + (Hover ? 0.13f : 0);
+		Box.Draw(Selected ? (Modern ? XcEditorStyle::Accent(0.65f) : ColorRGBA(0.55f, 0.05f, 0.04f, 1)) :
+			ColorRGBA(Shade, Shade, Shade + 0.02f, 1), IGraphics::CORNER_ALL, Modern ? 5 : 2);
+		Ui()->DoLabel(&Box, pText, 10, TEXTALIGN_MC, {.m_MaxWidth = Box.w - 6, .m_EllipsisAtEnd = true});
+		return Hover && Ui()->MouseButtonClicked(0);
+	};
+	CUIRect Bar, Exit;
+	Screen.HSplitTop(24, &Bar, &Screen);
+	Bar.VSplitRight(72, &Bar, &Exit);
+	const bool Back = Button(Exit, Tr("Back")) || Input()->KeyPress(KEY_ESCAPE);
+	if(Back)
+	{
+		if(m_XcKeySlot < 0)
+			m_XcKeys = m_XcCompare = false;
+		m_XcKeySlot = -1;
+		m_XcConflict = false;
+		RenderMousePointer();
+		return;
+	}
+	if(m_XcKeys)
+	{
+		Ui()->DoLabel(&Bar, Tr("Editor shortcuts"), 12, TEXTALIGN_MC);
+		Screen.VMargin(std::max(0.0f, (Screen.w - 420) * 0.5f), &Screen);
+		CUIRect Row;
+		Screen.HSplitTop(36, &Row, &Screen);
+		Ui()->DoLabel(&Row, Tr("Ctrl+Alt or Shift+Alt and a letter or digit. Delete clears the extra shortcut."), 10, TEXTALIGN_MC);
+		const auto Keys = EditorKeys();
+		const float Height = std::min(28.0f, (Screen.h - 36) / NUM_KEYS);
+		for(int i = 0; i < NUM_KEYS; ++i)
+		{
+			CUIRect Label;
+			Screen.HSplitTop(Height, &Row, &Screen);
+			Row.VSplitMid(&Label, &Row);
+			Ui()->DoLabel(&Label, Tr(i < XC_NUM_TOOLS ? s_aTools[i].m_pName : "Compare maps"), 11, TEXTALIGN_ML);
+			const std::string Binding = Keys[i] ? std::string(Keys[i] < 200 ? "Ctrl+Alt+" : "Shift+Alt+") + Input()->KeyName(Keys[i] % 100) : "—";
+			if(Button(Row, m_XcKeySlot == i ? (m_XcConflict ? Tr("Already assigned") : "...") : Binding.c_str(), m_XcKeySlot == i))
+			{
+				m_XcKeySlot = i;
+				m_XcConflict = false;
+			}
+		}
+		Screen.HSplitTop(28, &Row, &Screen);
+		Ui()->DoLabel(&Row, Tr("Live test: F6 toggles building. Hold middle mouse for blocks."), 10, TEXTALIGN_MC);
+	}
+	else if(m_aXcTabs[0] < m_vpMaps.size() && m_aXcTabs[1] < m_vpMaps.size())
+	{
+		const char *apLayouts[] = {"1 : 1", "2 : 1", "1 : 2", "1 / 1"};
+		for(int i = 0; i < 4; ++i)
+		{
+			CUIRect Slot;
+			Bar.VSplitLeft(42, &Slot, &Bar);
+			if(Button(Slot, apLayouts[i], m_XcSplit == i))
+				m_XcSplit = i;
+		}
+		if(Bar.w > 390)
+			Ui()->DoLabel(&Bar, Tr("Drag to pan. Scroll to zoom. Click a title to change maps."), 9, TEXTALIGN_MC);
+		CUIRect aPanes[2];
+		if(m_XcSplit == 3)
+			Screen.HSplitMid(&aPanes[0], &aPanes[1], 2);
+		else
+		{
+			Screen.VSplitLeft(Screen.w * (m_XcSplit == 0 ? 0.5f : m_XcSplit == 1 ? 2 / 3.0f : 1 / 3.0f), &aPanes[0], &aPanes[1]);
+			aPanes[0].VSplitRight(2, &aPanes[0], nullptr);
+		}
+		for(int i = 0; i < 2; ++i)
+		{
+			CUIRect Title;
+			aPanes[i].HSplitTop(20, &Title, &aPanes[i]);
+			if(Button(Title, m_vpMaps[m_aXcTabs[i]]->m_aDisplayName, m_XcFocus == i))
+			{
+				m_XcFocus = i;
+				do
+					m_aXcTabs[i] = (m_aXcTabs[i] + 1) % m_vpMaps.size();
+				while(m_aXcTabs[i] == m_aXcTabs[1 - i]);
+			}
+			m_SelectedMap = m_aXcTabs[i];
+			if(Ui()->MouseInside(&aPanes[i]))
+			{
+				const int Scroll = Input()->KeyPress(KEY_MOUSE_WHEEL_DOWN) - Input()->KeyPress(KEY_MOUSE_WHEEL_UP);
+				if(Scroll || Ui()->MouseButtonClicked(0))
+					m_XcFocus = i;
+				if(Scroll)
+					MapView()->Zoom()->ScaleValue(Scroll > 0 ? 1.2f : 1 / 1.2f);
+				if(Ui()->MouseButton(0) && m_XcFocus == i)
+				{
+					const float Scale = Map()->m_pGameGroup->Mapping().Width() / Ui()->Screen()->w;
+					MapView()->OffsetWorld(vec2(Ui()->MouseDeltaX(), Ui()->MouseDeltaY()) * -Scale);
+				}
+			}
+			MapView()->UpdateZoom();
+			m_XcPane = aPanes[i];
+			m_XcPaneOffset = vec2(0.5f - (m_XcPane.x + m_XcPane.w / 2) / Ui()->Screen()->w,
+				0.5f - (m_XcPane.y + m_XcPane.h / 2) / Ui()->Screen()->h);
+			XcClipPane();
+			XcRenderCanvas(*Ui()->Screen());
+			for(auto &pGroup : Map()->m_vpGroups)
+				if(pGroup->m_Visible)
+					pGroup->Render(Map());
+			if(Map()->m_pGameGroup->m_Visible)
+			{
+				Map()->m_pGameGroup->MapScreen();
+				for(auto &pLayer : Map()->m_pGameGroup->m_vpLayers)
+					if(pLayer->m_Visible && pLayer->IsEntitiesLayer())
+						pLayer->Render(Map());
+			}
+			Graphics()->ClipDisable();
+			m_XcPane = {};
+			Ui()->MapScreen();
+		}
+		m_SelectedMap = m_aXcTabs[m_XcFocus];
+	}
+	else
+		m_XcCompare = false;
+	RenderMousePointer();
+}
 
 bool CEditor::XcPhotoshopLayout() const
 {

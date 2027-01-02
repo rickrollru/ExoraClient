@@ -271,16 +271,7 @@ void CXcEditorUi::TestMap()
 	if(PlayTogether())
 		m_Coop.RequestPlay();
 	else
-	{
 		E.m_QuickActionTestMapLocally.Call();
-		// alone: the saved map is played, the blocks drawn from now on go to the server live
-		if(const char *pName = str_startswith(E.Map()->m_aFilename, "maps/"))
-		{
-			char aMapName[IO_MAX_PATH_LENGTH];
-			fs_split_file_extension(pName, aMapName, sizeof(aMapName));
-			m_Live.Start(E.Map(), 0, aMapName);
-		}
-	}
 }
 
 bool CXcEditorUi::RenderKogTools(CUIRect *pView)
@@ -347,7 +338,7 @@ void CXcEditorUi::OpenClassicMenu(bool Kog, const CUIRect &Button)
 	};
 	m_ClassicKog = Kog;
 	const int Rows = 8 + !m_IdealRoute.m_vPath.empty() + !m_vSolveHints.empty() + !m_vSolvePath.empty();
-	m_pEditor->Ui()->DoPopupMenu(&s_aIds[Kog], Button.x, Button.y + Button.h, Kog ? 370.0f : 212.0f, Kog ? Rows * 14.0f + 10.0f : 231.0f, this, Popup);
+	m_pEditor->Ui()->DoPopupMenu(&s_aIds[Kog], Button.x, Button.y + Button.h, Kog ? 370.0f : 212.0f, Kog ? Rows * 14.0f + 10.0f : 259.0f, this, Popup);
 }
 
 void CXcEditorUi::SelectTool(int Tool)
@@ -422,6 +413,10 @@ bool CXcEditorUi::ClassicExora(CUIRect View)
 	if(Item("Background theme..."))
 		m_ThemesRequest = true;
 	View.HSplitTop(2.0f, nullptr, &View);
+	if(Item("Compare maps", false, E.m_vpMaps.size() >= 2))
+		E.XcOpenComparison();
+	if(Item("Editor shortcuts"))
+		E.m_XcKeys = true;
 	if(Item("Editor wiki"))
 		OpenWiki();
 
@@ -1085,6 +1080,10 @@ float CXcEditorUi::RenderMenus(float x, float Mid)
 					m_CoopRequest = true;
 				QuickActionItem(E.m_QuickActionCloseMap, Tr("Close the map"), "Ctrl+F4");
 				ImGui::Separator();
+				if(ImGui::MenuItem(Tr("Compare maps"), nullptr, false, E.m_vpMaps.size() >= 2))
+					E.XcOpenComparison();
+				if(ImGui::MenuItem(Tr("Editor shortcuts")))
+					E.m_XcKeys = true;
 				if(ImGui::MenuItem(Tr("Editor wiki: automapper...")))
 					OpenWiki();
 				QuickActionItem(E.m_QuickActionShowHelp, Tr("Help (DDNet wiki)"), "F1");

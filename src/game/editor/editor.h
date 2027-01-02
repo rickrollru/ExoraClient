@@ -261,6 +261,7 @@ public:
 	void OnActivate() override;
 	void OnWindowResize() override;
 	void OnClose() override;
+	bool XcBuildInput(int Key, bool Press) override { return m_XcUi.Live().Input(Key, Press); }
 	void XcBackgroundUpdate() override;
 	void XcRenderInGame() override; // XClient
 	void OnDialogClose();
@@ -436,6 +437,21 @@ public:
 	IGraphics::CTextureHandle m_XcCanvasTexture;
 	int m_aXcCanvasColors[2] = {-1, -1};
 	void XcRenderCanvas(CUIRect View);
+	// XClient: separate workspace for inspecting open tabs without painting.
+	bool m_XcCompare = false;
+	bool m_XcKeys = false;
+	int m_XcKeySlot = -1;
+	vec2 m_XcPaneOffset{};
+	bool m_XcConflict = false;
+	int m_XcSplit = 0;
+	size_t m_aXcTabs[2]{};
+	int m_XcFocus = 0;
+	CUIRect m_XcPane{};
+	void XcOpenComparison();
+	void XcRenderWorkspace();
+	bool XcShortcut(int Key);
+	void XcClipPane();
+	bool m_XcShortcutUsed = false;
 	void XcCanvasControls(CUIRect Row);
 	void XcEditorActions(CUIRect Row);
 	static CUi::EPopupMenuFunctionResult XcPopupScale(void *pContext, CUIRect View, bool Active);

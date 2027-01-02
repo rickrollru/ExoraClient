@@ -25,11 +25,15 @@ public:
 	void Start(CEditorMap *pMap, uint32_t CoopMapId, const char *pMapName);
 	void Stop();
 	void Update();
+	bool Input(int Key, bool Press);
+	void Render();
 	bool Active() const { return m_pMap != nullptr || m_CoopMapId != 0; }
 
 private:
 	struct SSnap
 	{
+		uint64_t m_Revision;
+		const void *m_pIdentity;
 		int m_Group;
 		int m_Layer;
 		int m_Width;
@@ -50,8 +54,16 @@ private:
 	std::vector<SSnap> m_vSnaps;
 	std::deque<std::vector<uint8_t>> m_vQueue; // packed tiles, one message each
 	float m_NextDiff = 0.0f;
-	float m_DiffedModified = -1.0f; // the change time of the map at the last look
 
+
+	bool m_Build = false;
+	bool m_Wheel = false;
+	bool m_Hint = false;
+	int m_Button = 0;
+	int m_Selected = 0;
+	bool OnServer() const;
+	bool CanBuild();
+	void Paint(CEditorMap *pMap, int X, int Y);
 	CEditorMap *CurrentMap();
 	void TakeSnapshot(CEditorMap *pMap);
 	void Diff(CEditorMap *pMap);

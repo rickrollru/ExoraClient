@@ -23,6 +23,7 @@ public:
 	virtual void OnIngameMoved() = 0;
 	virtual void ResetIngameMoved() = 0;
 	virtual void XcBackgroundUpdate() {} // XClient: editing together keeps running while the editor is closed
+	virtual bool XcBuildInput(int Key, bool Press) { return false; } // XClient: local map test
 	virtual void XcRenderInGame() {} // XClient: playing together, the cursors of the friends in the world
 };
 

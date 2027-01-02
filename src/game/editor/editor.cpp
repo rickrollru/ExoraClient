@@ -3856,6 +3856,11 @@ void CEditor::Exit()
 
 void CEditor::Render()
 {
+	if(m_XcCompare || m_XcKeys)
+	{
+		XcRenderWorkspace();
+		return;
+	}
 	// XClient: the new interface draws the whole frame itself
 	if(XcNewUi())
 	{
@@ -5099,6 +5104,14 @@ void CEditor::OnUpdate()
 
 void CEditor::OnInput(const IInput::CEvent &Event)
 {
+	// XClient: keep workspace keys out of editing tools and popup menus.
+	if(!(Event.m_Flags & IInput::FLAG_RELEASE))
+	{
+		if((Event.m_Flags & IInput::FLAG_PRESS) && !(Event.m_Flags & IInput::FLAG_REPEAT) && XcShortcut(Event.m_Key))
+			return;
+		if(m_XcCompare || m_XcKeys)
+			return;
+	}
 	if(XcNewUi() || m_XcUi.ClassicInput()) // XClient
 		m_XcUi.OnInput(Event);
 	if(!XcNewUi() && m_XcUi.ClassicBusy() && !(Event.m_Flags & IInput::FLAG_RELEASE))
@@ -5124,6 +5137,11 @@ void CEditor::OnInput(const IInput::CEvent &Event)
 
 void CEditor::OnRender()
 {
+	if(m_XcShortcutUsed) // XClient: consume the shortcut before legacy polling.
+	{
+		Input()->Clear();
+		m_XcShortcutUsed = false;
+	}
 	Graphics()->XcSetWorldAspect(0.0f); // XClient: the editor always shows the map as it is
 	Ui()->SetMouseSlow(false);
 	// XClient: the editor draws its text in the menu font
@@ -5132,7 +5150,7 @@ void CEditor::OnRender()
 		TextRender()->SetCustomFace(XcEditorStyle::FontFace());
 
 	// toggle gui
-	if(m_Dialog == DIALOG_NONE &&
+	if(!m_XcKeys && !m_XcCompare && m_Dialog == DIALOG_NONE &&
 		CLineInput::GetActiveInput() == nullptr &&
 		!Input()->ModifierIsPressed() &&
 		!Input()->ShiftIsPressed() &&
@@ -5212,6 +5230,8 @@ void CEditor::XcRenderInGame()
 
 void CEditor::OnClose()
 {
+	m_XcKeys = m_XcCompare = false;
+	m_XcKeySlot = -1;
 	m_ColorPipetteActive = false;
 
 	if(m_ToolbarPreviewSound >= 0 && Sound()->IsPlaying(m_ToolbarPreviewSound))

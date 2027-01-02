@@ -247,6 +247,7 @@ void CEditor::TestMapLocally()
 			g_Config.m_ClEditor = 0;
 			char aMapChange[IO_MAX_PATH_LENGTH + 64];
 			str_format(aMapChange, sizeof(aMapChange), "change_map %s", aFilenameNoExt);
+			m_XcUi.Live().Start(Map(), 0, aFilenameNoExt); // XClient
 			Client()->Rcon("sv_xc_live_edit 1"); // XClient: live map editing
 			Client()->Rcon(aMapChange);
 			return;
@@ -263,11 +264,12 @@ void CEditor::TestMapLocally()
 	{
 		char aMapChange[IO_MAX_PATH_LENGTH + 64];
 		str_format(aMapChange, sizeof(aMapChange), "change_map %s", aFilenameNoExt);
-		if(pGameClient->m_LocalServer.RunServer({"sv_register 0", "sv_xc_live_edit 1" /* XClient */, aMapChange}))
+		if(pGameClient->m_LocalServer.RunServer({"bindaddr 127.0.0.1", "sv_register 0", "sv_xc_live_edit 1" /* XClient */, aMapChange}))
 		{
+			m_XcUi.Live().Start(Map(), 0, aFilenameNoExt); // XClient
 			OnClose();
 			g_Config.m_ClEditor = 0;
-			Client()->Connect("localhost");
+			Client()->Connect("127.0.0.1"); // XClient: same address family as the local test server.
 		}
 		else
 		{
